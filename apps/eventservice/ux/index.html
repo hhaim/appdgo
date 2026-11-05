@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Event service · AppDGo</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/appdgo.css">
+  <link rel="stylesheet" href="./app.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <main class="app-page">
+    <header class="app-header"><a href="/?view=apps">← All apps</a><a href="/?view=settings">Home Assistant settings</a></header>
+    <p class="eyebrow" id="app-id">AUTOMATION</p>
+    <h1>Event service</h1>
+    <p class="app-description">Run a Home Assistant service when your event arrives or your daily schedule is due.</p>
+    <p id="notice" role="status" aria-live="polite" hidden></p>
+    <section class="panel">
+      <div class="panel-heading"><h2>Your automation</h2><span class="state-badge" id="result">Loading</span></div>
+      <div class="app-content"><dl class="connection-details" id="details"></dl><div class="form-actions"><button class="primary-button" id="trigger" disabled>Run service now</button></div></div>
+    </section>
+  </main>
+</body>
+</html>

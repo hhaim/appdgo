@@ -1,0 +1,55 @@
+services:
+  hass-sim:
+    profiles: [sim]
+    build:
+      context: .
+      dockerfile: Dockerfile.simulator
+    image: appdgo-hass-sim:local
+    command: ["-listen", "0.0.0.0:8123", "-data", "/data/home.json", "-appdgo-url", "${APPDGO_SIM_PUBLIC_URL:-http://127.0.0.1:8081}"]
+    ports:
+      - "127.0.0.1:${HASS_SIM_PORT:-8124}:8123"
+    environment:
+      HASS_SIM_TOKEN: "${HASS_SIM_TOKEN:?Set HASS_SIM_TOKEN in .env}"
+    volumes:
+      - hass-sim-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8123/healthz"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    logging:
+      driver: local
+      options: {max-size: "10m", max-file: "3"}
+  appdgo:
+    profiles: [sim]
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: appdgo:local
+    command: ["-listen", "0.0.0.0:8080", "-db", "/data/appdgo-sim.sqlite", "-local-container", "-profile", "sim"]
+    depends_on:
+      hass-sim:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${APPDGO_SIM_PORT:-8081}:8080"
+    environment:
+      APPDGO_ADMIN_PASSWORD: "${APPDGO_ADMIN_PASSWORD:-}"
+      APPDGO_SIM_HASS_URL: "${APPDGO_SIM_HASS_URL:-http://hass-sim:8123}"
+      APPDGO_SIM_UI_URL: "${APPDGO_SIM_UI_URL:-http://127.0.0.1:8124}"
+      APPDGO_SIM_TIMEZONE: "${APPDGO_SIM_TIMEZONE:-Asia/Jerusalem}"
+      HASS_SIM_TOKEN: "${HASS_SIM_TOKEN:?Set HASS_SIM_TOKEN in .env}"
+    volumes:
+      - appdgo-sim-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/healthz"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+      start_period: 5s
+    logging:
+      driver: local
+      options: {max-size: "10m", max-file: "3"}
+
+volumes:
+  hass-sim-data:
+  appdgo-sim-data:

@@ -1,0 +1,382 @@
+package appdgo
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"io"
+	"slices"
+	"sort"
+	"strings"
+
+	"appdgo/internal/model"
+	"appdgo/internal/storage"
+)
+
+// AppType is compiled into the host. New only validates/configures a fresh
+// object; I/O and runtime registrations belong in AppSpec.Initialize.
+type AppType struct {
+	ID                string                                         `json:"id" yaml:"id"`
+	Name              string                                         `json:"name" yaml:"label"`
+	Description       string                                         `json:"description" yaml:"description"`
+	ConfigDescription string                                         `json:"config_description" yaml:"config_description"`
+	SchemaVersion     int                                            `json:"schema_version" yaml:"schema_version"`
+	Types             map[string]ConfigType                          `json:"types,omitempty" yaml:"types"`
+	Fields            ConfigFields                                   `json:"fields" yaml:"fields"`
+	New               func(string, json.RawMessage) (AppSpec, error) `json:"-" yaml:"-"`
+}
+
+type AppConfig = model.AppConfig
+type InstanceInput struct {
+	ID               string          `json:"id"`
+	Type             string          `json:"type"`
+	Name             string          `json:"name"`
+	Enabled          bool            `json:"enabled"`
+	ExpectedRevision int64           `json:"expected_revision"`
+	SchemaVersion    int             `json:"schema_version,omitempty"`
+	Config           json.RawMessage `json:"config"`
+}
+
+// DecodeConfig rejects extra fields instead of silently dropping JSON edits.
+func DecodeConfig(raw json.RawMessage, out any) error {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.DisallowUnknownFields()
+	if err := d.Decode(out); err != nil {
+		return err
+	}
+	if d.Decode(new(any)) != io.EOF {
+		return errors.New("configuration must contain one JSON object")
+	}
+	return nil
+}
+
+func (r *Runtime) buildInstance(a AppConfig) (spec AppSpec, err error) {
+	defer func() {
+		if recover() != nil {
+			spec = AppSpec{}
+			err = errors.New("app factory panicked")
+		}
+	}()
+	t, ok := r.appTypes[a.Type]
+	if !ok {
+		return spec, errors.New("app type is not registered in this host")
+	}
+	if a.SchemaVersion != t.SchemaVersion {
+		return spec, errors.New("configuration schema version is unsupported; an explicit migration is required")
+	}
+	config, err := t.normalize(a.Config)
+	if err != nil {
+		return spec, err
+	}
+	spec, err = t.New(a.ID, config)
+	if err != nil {
+		return spec, err
+	}
+	if err := validateCounters(spec.Counters); err != nil {
+		return spec, err
+	}
+	if spec.ID != a.ID || spec.Initialize == nil {
+		return spec, errors.New("factory returned an invalid app specification")
+	}
+	if len(spec.ReadDependencies) > 256 {
+		return spec, ErrBusy
+	}
+	for _, id := range spec.ReadDependencies {
+		if !model.ValidEntity(id) {
+			return spec, errors.New("invalid read dependency")
+		}
+	}
+	spec.Title = a.Name
+	return spec, nil
+}
+
+func (r *Runtime) RegisterType(ctx context.Context, t AppType) error {
+	if !appID.MatchString(t.ID) || strings.TrimSpace(t.Name) == "" || strings.TrimSpace(t.Description) == "" || strings.TrimSpace(t.ConfigDescription) == "" || t.New == nil || len(t.Fields) > 64 {
+		return errors.New("app type ID, name, fields and factory are required")
+	}
+	if t.SchemaVersion == 0 {
+		t.SchemaVersion = 1
+	}
+	if err := t.validateSchema(); err != nil {
+		return err
+	}
+	// Copy metadata and defaults: no caller-owned slices/maps escape into G1.
+	factory := t.New
+	normalizers := map[string]func(json.RawMessage) (json.RawMessage, error){}
+	for id, typ := range t.Types {
+		normalizers[id] = typ.Normalize
+	}
+	b, err := json.Marshal(t)
+	if err != nil {
+		return err
+	}
+	if len(b) > maxSDKPayload {
+		return ErrBusy
+	}
+	if err = json.Unmarshal(b, &t); err != nil {
+		return err
+	}
+	t.New = factory
+	for id, fn := range normalizers {
+		typ := t.Types[id]
+		typ.Normalize = fn
+		t.Types[id] = typ
+	}
+	_, err = r.call(ctx, func() (any, error) {
+		if _, ok := r.appTypes[t.ID]; ok {
+			return nil, errors.New("app type already registered")
+		}
+		if len(r.appTypes) >= 64 {
+			return nil, ErrBusy
+		}
+		r.appTypes[t.ID] = t
+		ids := []string{}
+		for id, a := range r.instances {
+			if a.Type == t.ID {
+				ids = append(ids, id)
+			}
+		}
+		sort.Strings(ids)
+		before := r.entityIDs()
+		for _, id := range ids {
+			a := r.instances[id]
+			if a.Enabled {
+				spec, err := r.buildInstance(a)
+				if err == nil {
+					err = r.installInstance(a, spec)
+				}
+				if err != nil {
+					r.instanceErrors[id] = r.redact(err.Error())
+				}
+			}
+		}
+		r.refreshAppSubscriptions(before)
+		return nil, nil
+	})
+	return err
+}
+
+func (r *Runtime) AppTypes(ctx context.Context) (json.RawMessage, error) {
+	v, err := r.call(ctx, func() (any, error) {
+		types := []AppType{}
+		for _, t := range r.appTypes {
+			types = append(types, t)
+		}
+		sort.Slice(types, func(i, j int) bool { return types[i].ID < types[j].ID })
+		return json.Marshal(types)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return v.([]byte), nil
+}
+
+func (r *Runtime) AppInstances(ctx context.Context) (json.RawMessage, error) {
+	v, err := r.call(ctx, func() (any, error) {
+		apps := []AppConfig{}
+		for _, a := range r.instances {
+			apps = append(apps, a)
+		}
+		sort.Slice(apps, func(i, j int) bool { return apps[i].ID < apps[j].ID })
+		return json.Marshal(apps)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return v.([]byte), nil
+}
+
+func (r *Runtime) instanceCapacity(a AppConfig, spec AppSpec) error {
+	count := len(r.apps)
+	if _, ok := r.apps[a.ID]; ok {
+		count--
+	}
+	if a.Enabled {
+		count++
+	}
+	if count > 32 {
+		return ErrBusy
+	}
+	set := map[string]bool{}
+	for id := range r.entities {
+		set[id] = true
+	}
+	for id, app := range r.apps {
+		if id != a.ID {
+			for _, entity := range app.spec.ReadDependencies {
+				set[entity] = true
+			}
+		}
+	}
+	if a.Enabled {
+		for _, id := range spec.ReadDependencies {
+			set[id] = true
+		}
+	}
+	if len(set) > 512 {
+		return ErrBusy
+	}
+	return nil
+}
+
+func (r *Runtime) installInstance(a AppConfig, spec AppSpec) error {
+	if err := r.instanceCapacity(a, spec); err != nil {
+		return err
+	}
+	r.removeOwned(a.ID)
+	delete(r.apps, a.ID)
+	delete(r.instanceErrors, a.ID)
+	if a.Enabled {
+		r.appGeneration++
+		r.apps[a.ID] = r.newAppInstance(spec, r.appGeneration)
+		r.apps[a.ID].appliedConfig = append(json.RawMessage(nil), a.Config...)
+		r.apps[a.ID].appliedRevision = a.Revision
+	}
+	r.refreshTrackedEntities()
+	return nil
+}
+
+func (r *Runtime) refreshAppSubscriptions(before []string) {
+	if r.settings.Revision > 0 && !slices.Equal(before, r.entityIDs()) {
+		r.restart()
+	} else {
+		r.initializeApps()
+	}
+}
+
+func (r *Runtime) SaveInstance(ctx context.Context, in InstanceInput, create bool) (string, error) {
+	in.Config = append(json.RawMessage(nil), in.Config...)
+	v, err := r.call(ctx, func() (any, error) {
+		if r.instancePending[in.ID] {
+			return nil, ErrBusy
+		}
+		if !appID.MatchString(in.ID) || in.ID == "system" || in.ID == "ui" || strings.TrimSpace(in.Name) == "" || len(in.Name) > 200 {
+			return nil, errors.New("valid instance ID and display name are required")
+		}
+		old, exists := r.instances[in.ID]
+		if (create && exists) || (!create && !exists) || old.Revision != in.ExpectedRevision {
+			return nil, storage.ErrConflict
+		}
+		if _, ephemeral := r.apps[in.ID]; ephemeral && !exists {
+			return nil, errors.New("ID belongs to a compiled app instance")
+		}
+		if create && len(r.instances)+len(r.instancePending) >= 32 {
+			return nil, ErrBusy
+		}
+		t, ok := r.appTypes[in.Type]
+		if !ok {
+			return nil, errors.New("unknown app type")
+		}
+		if exists && old.Type != in.Type {
+			return nil, errors.New("an instance's app type cannot be changed")
+		}
+		if in.SchemaVersion != 0 && in.SchemaVersion != t.SchemaVersion {
+			return nil, errors.New("configuration schema version mismatch")
+		}
+		config, err := t.normalize(in.Config)
+		if err != nil {
+			return nil, err
+		}
+		a := AppConfig{ID: in.ID, Type: in.Type, Name: strings.TrimSpace(in.Name), Enabled: in.Enabled, Config: config, SchemaVersion: t.SchemaVersion}
+		// Construct/validate before committing, without touching a running object.
+		spec, err := r.buildInstance(a)
+		if err != nil {
+			return nil, err
+		}
+		if err = r.instanceCapacity(a, spec); err != nil {
+			return nil, err
+		}
+		active := r.apps[a.ID]
+		replace := !exists || old.Enabled != a.Enabled || (a.Enabled && active == nil)
+		var apply func()
+		if !replace && active != nil && a.Enabled && t.canApplyLive(active.appliedConfig, config) {
+			if sameConfig(active.appliedConfig, config) {
+				apply = func() {}
+			} else if active.spec.PrepareConfig != nil {
+				apply, err = prepareConfig(active.spec.PrepareConfig, config)
+				if err != nil {
+					return nil, err
+				}
+			}
+		}
+		var operation string
+		operation, err = r.persist("save_app_instance", func(db *sql.DB) (any, error) { return storage.SaveApp(db, a, in.ExpectedRevision, create) }, func(result storage.Result) {
+			committed := result.Value.(AppConfig)
+			r.instances[a.ID] = committed
+			if replace {
+				before := r.entityIDs()
+				if err := r.installInstance(committed, spec); err != nil {
+					r.instanceErrors[a.ID] = r.redact(err.Error())
+					r.finish(operation, "failed", "configuration saved, but app could not be applied: "+err.Error())
+					return
+				}
+				r.refreshAppSubscriptions(before)
+			} else if apply != nil && r.apps[a.ID] == active {
+				if err := installConfig(apply); err != nil {
+					// A broken app hook must not take down the owner. Its state
+					// is uncertain; stop only this instance and require restart.
+					before := r.entityIDs()
+					r.removeOwned(a.ID)
+					delete(r.apps, a.ID)
+					r.refreshTrackedEntities()
+					r.refreshAppSubscriptions(before)
+					r.instanceErrors[a.ID] = err.Error()
+					r.finish(operation, "failed", "configuration saved, but live application failed; restart this app")
+					return
+				}
+				active.appliedConfig = append(json.RawMessage(nil), config...)
+				active.appliedRevision = committed.Revision
+				active.spec.Title = committed.Name
+			}
+			r.instanceOperationResult(operation, a.ID)
+		})
+		if err == nil {
+			r.trackInstanceWrite(in.ID, operation)
+		}
+		return operation, err
+	})
+	if err != nil {
+		return "", err
+	}
+	return v.(string), nil
+}
+
+func (r *Runtime) DeleteInstance(ctx context.Context, id string, expected int64) (string, error) {
+	v, err := r.call(ctx, func() (any, error) {
+		if r.instancePending[id] {
+			return nil, ErrBusy
+		}
+		a, ok := r.instances[id]
+		if !ok {
+			return nil, ErrNotFound
+		}
+		if a.Revision != expected {
+			return nil, storage.ErrConflict
+		}
+		operation, err := r.persist("delete_app_instance", func(db *sql.DB) (any, error) { return nil, storage.DeleteApp(db, id, expected) }, func(storage.Result) {
+			before := r.entityIDs()
+			r.removeOwned(id)
+			delete(r.apps, id)
+			delete(r.instances, id)
+			delete(r.instanceErrors, id)
+			r.refreshTrackedEntities()
+			r.refreshAppSubscriptions(before)
+		})
+		if err == nil {
+			r.trackInstanceWrite(id, operation)
+		}
+		return operation, err
+	})
+	if err != nil {
+		return "", err
+	}
+	return v.(string), nil
+}
+
+func (r *Runtime) trackInstanceWrite(id, operation string) {
+	r.instancePending[id] = true
+	callback := r.dbCallbacks[operation]
+	r.dbCallbacks[operation] = func(result storage.Result) { defer delete(r.instancePending, id); callback(result) }
+}

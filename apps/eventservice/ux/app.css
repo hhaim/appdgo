@@ -1,0 +1,14 @@
+.app-page { max-width:960px; margin:0 auto; padding:32px 24px; }
+.app-header { display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:36px; }
+.app-header a { color:var(--accent); }
+.app-description { margin:12px 0 28px; color:var(--muted); }
+.app-content { padding:24px; }
+.app-content .form-actions { margin-top:24px; }
+.app-page #notice { padding:14px 18px; border-radius:10px; background:#e9f6ee; color:#1a5936; }
+.app-page #notice.error { background:#fff0ef; color:#9b2820; }
+.app-page h1 { margin-bottom:0; }
+@media (max-width:540px) {
+  .app-page { padding:24px 14px; }
+  .app-header { margin-bottom:24px; }
+  .app-content { padding:18px; }
+}

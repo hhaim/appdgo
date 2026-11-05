@@ -1,0 +1,46 @@
+id: event-service
+schema_version: 1
+label: Event service
+description: Call a Home Assistant service on an event and optionally at a daily clock time.
+config_description: Select the HA event, target and service. Daily time uses the runtime timezone.
+fields:
+  event_type:
+    type: string
+    required: true
+    label: Event type
+    help: Exact HA event name, for example appdgo_activate.
+    apply: restart
+  at:
+    type: time
+    label: Daily time
+    help: Optional HH:MM or HH:MM:SS in the configured timezone.
+    apply: restart
+    ui: {widget: time_picker}
+  entity_id:
+    type: entity
+    required: true
+    label: Target entity
+    help: The service target. It need not be included in the watch list.
+    apply: live
+    ui: {widget: entity_picker}
+  domain:
+    type: string
+    required: true
+    label: Service domain
+    default: homeassistant
+    help: Home Assistant domain, for example light or homeassistant.
+    apply: live
+  service:
+    type: select
+    required: true
+    label: Service name
+    default: turn_on
+    options: [turn_on, turn_off, toggle]
+    help: Action sent to the selected target.
+    apply: live
+  schedule:
+    type: Schedule@1
+    label: Additional schedule
+    help: Optionally call the service at the start of shared weekly or calendar-event windows.
+    apply: restart
+    ui: {group: Schedule}

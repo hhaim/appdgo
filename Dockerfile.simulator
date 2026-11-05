@@ -1,0 +1,19 @@
+ARG GO_VERSION=1.25
+FROM golang:${GO_VERSION}-alpine AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/hasssim ./cmd/hasssim
+
+FROM alpine:3.20
+RUN addgroup -g 10001 appuser \
+    && adduser -D -H -u 10001 -G appuser appuser \
+    && mkdir -p /data \
+    && chown appuser:appuser /data
+COPY --from=build /out/hasssim /usr/local/bin/hasssim
+USER appuser
+WORKDIR /app
+EXPOSE 8123
+ENTRYPOINT ["/usr/local/bin/hasssim"]
+CMD ["-listen", "0.0.0.0:8123", "-data", "/data/home.json"]

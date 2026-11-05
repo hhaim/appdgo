@@ -1,0 +1,117 @@
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+const phases = {unconfigured:"Not configured",connecting:"Connecting",authenticating:"Authenticating",synchronizing:"Connected · synchronizing",ready:"Ready",reconnecting:"Reconnecting",auth_error:"Token rejected"};
+let snapshot, initialized=false, dirty=false, polling=false, pendingSettings=false, formRevision=0;
+const busyEntities=new Set();
+
+api("/api/profile").then(value=>{
+  $("profile-name").textContent=value.profile==="sim"?"Simulation":"Real";
+  if(value.profile==="sim"&&value.simulator_url){$("simulator-link").href=value.simulator_url;$("simulator-link").hidden=false;}
+}).catch(err=>notice(err.message,true));
+
+function notice(message,error=false) { $("notice").textContent=message; $("notice").classList.toggle("error",error); $("notice").hidden=!message; }
+function showView(view) {
+  for(const name of ["entities","apps","settings"]) $(name+"-view").hidden=name!==view;
+  document.querySelectorAll("[data-view]").forEach(el=>el.classList.toggle("active",el.dataset.view===view));
+  $("page-name").textContent=$("page-title").textContent=view==="settings"?"Settings":view==="apps"?"Apps":"Entities";
+  $("page-description").textContent=view==="settings"?"Connect Home Assistant and choose how time is displayed.":view==="apps"?"Your automations, each with its own controls.":"Watch your devices, control their state, and schedule a turn-off.";
+}
+async function api(path,method="GET",body) {
+  const response=await fetch(path,{method,headers:{"Content-Type":"application/json","X-AppdGo":"1"},body:body===undefined?undefined:JSON.stringify(body)});
+  const result=await response.json().catch(()=>({error:`Request failed (${response.status})`}));
+  if(!response.ok) throw new Error(result.error||`Request failed (${response.status})`);
+  return result;
+}
+async function waitOperation(id) {
+  for(let i=0;i<100;i++) {
+    const op=await api("/api/operations/"+encodeURIComponent(id));
+    if(op.finished_at) {
+      if(["failed","conflict","unknown"].includes(op.status)) throw new Error(op.error||op.status);
+      return op;
+    }
+    await new Promise(resolve=>setTimeout(resolve,250));
+  }
+  return {status:"pending"};
+}
+async function command(path,method="POST",body) { const result=await api(path,method,body); return result.operation_id?waitOperation(result.operation_id):result; }
+function time(value) {
+  if(!value) return "—";
+  try { return new Intl.DateTimeFormat(undefined,{dateStyle:"short",timeStyle:"medium",timeZone:snapshot?.settings.timezone||"UTC"}).format(new Date(value)); } catch { return "—"; }
+}
+function settingsInput() {
+  const result={expected_revision:formRevision,hass_url:$("hass-url").value,timezone:$("timezone").value};
+  if($("access-token").value) result.access_token=$("access-token").value;
+  return result;
+}
+function renderEntities() {
+  if(document.activeElement?.matches(".timer-minutes")) return;
+  const delays=new Map([...document.querySelectorAll(".timer-minutes")].map(el=>[el.dataset.id,el.value]));
+  $("empty-entities").hidden=snapshot.entities.length>0;
+  $("entity-rows").innerHTML=snapshot.entities.map(e=>{
+    const id=esc(e.entity_id), state=e.state, usable=state.usable&&snapshot.status.ready;
+    const controllable=["switch","light","input_boolean","fan","automation","script","scene","media_player"].includes(e.entity_id.split(".")[0]);
+    const disabled=!usable||busyEntities.has(e.entity_id), dis=disabled?"disabled":"";
+    return `<tr><td><span class="entity-title">${esc(e.name||e.entity_id)}</span><small class="entity-id">${id}</small></td>
+      <td><span class="state-badge ${!usable?"unusable":state.value==="on"?"on":""}">${esc(usable?state.value:state.value?state.value+" · stale":"Not observed")}</span></td>
+      <td>${controllable?`<div class="button-group"><button data-action="turn_on" data-id="${id}" ${dis}>On</button><button data-action="turn_off" data-id="${id}" ${dis}>Off</button></div>`:'<span class="muted">Read only</span>'}</td>
+      <td>${controllable?`<div class="button-group"><input class="timer-minutes" data-id="${id}" type="number" min="0" max="527040" step="any" value="${esc(delays.get(e.entity_id)||"10")}" aria-label="Minutes until turn off for ${id}"><span>min</span><button data-action="timer" data-id="${id}" ${dis}>Schedule</button></div>`:"—"}</td>
+      <td><button class="danger-button" data-action="remove" data-id="${id}" ${busyEntities.has(e.entity_id)?"disabled":""} aria-label="Remove ${id}">Remove</button></td></tr>`;
+  }).join("");
+}
+function render() {
+  const {status,settings,entities,timers,operations}=snapshot, phase=phases[status.phase]||status.phase;
+  $("header-status").textContent=$("connection-phase").textContent=phase;
+  $("status-dot").classList.toggle("unready",!status.ready);
+  $("connection-url").textContent=settings.hass_url||"No server configured";
+  $("entity-count").textContent=entities.length; $("timer-count").textContent=timers.length; $("local-time").textContent=time(status.local_time);
+  if(!dirty&&!pendingSettings) { formRevision=settings.revision; $("hass-url").value=settings.hass_url||""; $("timezone").value=settings.timezone||Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC"; }
+  $("token-help").textContent=settings.token_configured?"Token saved. Leave blank to keep it, or enter a replacement.":"Required for the first connection. The saved token is never shown.";
+  $("access-token").placeholder=settings.token_configured?"Saved token · enter only to replace":"Enter a long-lived access token";
+  $("save-button").textContent=settings.revision?"Save and apply":"Save and connect"; $("reconnect-button").disabled=!settings.revision;
+  renderEntities();
+  if(window.renderAppInstances) window.renderAppInstances(snapshot.apps);
+  else $("app-list").textContent="Loading apps…";
+  $("timer-list").innerHTML=timers.length?timers.map(t=>`<div class="list-row"><div><strong>${esc(t.entity_id)}</strong><small>Turn off at ${esc(time(t.deadline))}</small></div><button data-cancel-timer="${esc(t.handle)}">Cancel</button></div>`).join(""):'<p class="field-help">No scheduled turn-offs.</p>';
+  $("operations").innerHTML=operations.length?operations.map(op=>`<div class="list-row"><div><strong>${esc(op.kind.replaceAll("_"," "))}</strong><small>${esc(time(op.created_at))}${op.error?" · "+esc(op.error):""}</small></div><span class="state-badge">${esc(op.status)}</span></div>`).join(""):'<p class="field-help">Activity appears here when you save settings, control an entity, or schedule a timer.</p>';
+  const details=[["Status",phase],["Server",status.hass_url||"Not configured"],["HA version",status.ha_version||"—"],["Authenticated",status.authenticated?"Yes":"No"],["State stream",status.ready?"Subscriptions active · cache synchronized":"Waiting for synchronization"],["Connected since",time(status.connected_at)],["Last heartbeat",time(status.last_heartbeat_at)],["Settings",`Saved revision ${status.saved_revision} / Applied revision ${status.applied_revision}`],["Reconnect attempts",status.reconnect_attempt],["Last error",status.last_error||"None"],["Storage",status.storage_error||"Healthy"]];
+  $("connection-details").innerHTML=details.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
+  if(!initialized) { initialized=true; const requested=new URLSearchParams(location.search).get("view"); showView(["entities","apps","settings"].includes(requested)?requested:settings.revision?"entities":"settings"); }
+}
+async function refresh() {
+  if(polling) return; polling=true;
+  try { snapshot=await api("/api/snapshot"); render(); } catch(err) { $("header-status").textContent="Service unavailable"; notice(err.message,true); } finally { polling=false; }
+}
+document.querySelectorAll("[data-view]").forEach(el=>el.addEventListener("click",()=>showView(el.dataset.view)));
+$("settings-form").addEventListener("input",()=>{dirty=true;});
+$("settings-form").addEventListener("submit",async event=>{
+  event.preventDefault(); if(pendingSettings) return; const input=settingsInput(); pendingSettings=true; for(const field of $("settings-form").elements) field.disabled=true; notice("Saving settings…");
+  try { const op=await command("/api/settings/runtime","PUT",input); if(op.status==="pending") { notice("Save is still pending. Check recent activity."); } else { dirty=false; $("access-token").value=""; notice("Settings saved. Connection progress is shown above."); } } catch(err) { notice(err.message,true); }
+  finally { pendingSettings=false; for(const field of $("settings-form").elements) field.disabled=false; await refresh(); }
+});
+$("test-button").addEventListener("click",async()=>{
+  const draft=JSON.stringify(settingsInput()); $("test-button").disabled=true; notice("Testing draft connection…");
+  try { const op=await command("/api/settings/runtime/test","POST",settingsInput()); notice(draft===JSON.stringify(settingsInput())?(op.status==="pending"?"Test is still running. Check recent activity.":"Draft connection test passed — not saved."):"Settings changed during the test. Test the current draft again."); } catch(err) { notice(err.message,true); }
+  finally { $("test-button").disabled=false; await refresh(); }
+});
+$("reconnect-button").addEventListener("click",async()=>{try { await command("/api/runtime/reconnect"); notice("Reconnect requested."); await refresh(); } catch(err) { notice(err.message,true); }});
+$("entity-form").addEventListener("submit",async event=>{
+  event.preventDefault(); const button=event.submitter; button.disabled=true;
+  try { await command("/api/entities","POST",{entity_id:$("entity-id").value.trim(),name:$("entity-name").value.trim()}); $("entity-form").reset(); notice("Entity saved. Its state stream is synchronizing."); await refresh(); } catch(err) { notice(err.message,true); } finally { button.disabled=false; }
+});
+$("entity-rows").addEventListener("click",async event=>{
+  const button=event.target.closest("button[data-action]"); if(!button) return;
+  const id=button.dataset.id, action=button.dataset.action, base="/api/entities/"+encodeURIComponent(id);
+  const field=[...document.querySelectorAll(".timer-minutes")].find(el=>el.dataset.id===id), minutes=Number(field?.value);
+  busyEntities.add(id); renderEntities();
+  try {
+    if(action==="remove") { await command(base,"DELETE"); notice("Entity removed."); }
+    else if(action==="timer") { if(!field?.value||!Number.isFinite(minutes)||minutes<0) throw new Error("Enter a valid nonnegative delay."); await command(base+"/timer","POST",{seconds:minutes*60}); notice("Relative turn-off timer scheduled."); }
+    else { const op=await command(base+"/action","POST",{action}); notice(op.status==="pending"?"Command is still pending. Check recent activity.":"Home Assistant acknowledged the command. Observed state is shown separately."); }
+  } catch(err) { notice(err.message,true); } finally { busyEntities.delete(id); await refresh(); }
+});
+$("timer-list").addEventListener("click",async event=>{
+  const button=event.target.closest("button[data-cancel-timer]"); if(!button) return;
+  try { await api("/api/timers/"+encodeURIComponent(button.dataset.cancelTimer),"DELETE"); notice("Timer cancelled."); await refresh(); } catch(err) { notice(err.message,true); }
+});
+refresh(); setInterval(refresh,2000);

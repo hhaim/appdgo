@@ -1,0 +1,505 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Application SDK quick reference</title><style>
+:root{color-scheme:light;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#202735;background:#f3f5f9}
+*{box-sizing:border-box}body{margin:0;font-size:15px;line-height:1.65}
+main{max-width:1120px;margin:32px auto;padding:38px 48px 60px;background:#fff;border:1px solid #e2e7ef;border-radius:12px}
+nav{font-size:13px;color:#64748b;margin-bottom:22px}nav a{margin-left:16px}h1{font-size:30px;line-height:1.25;margin:0 0 16px;letter-spacing:-.6px}
+h2{font-size:21px;line-height:1.35;margin:36px 0 14px;padding-bottom:9px;border-bottom:1px solid #e4e9f0}p{margin:12px 0}a{color:#245bc2;text-underline-offset:3px}
+code{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-size:.87em;background:#edf1f7;padding:2px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{background:#111c2e;color:#dae4f5;padding:20px 22px;border-radius:9px;overflow-x:auto;line-height:1.65;border:1px solid #20304b}
+pre code{font-size:13px;display:block;background:transparent;color:inherit;padding:0;border-radius:0;overflow-wrap:normal}
+table{width:100%;border-collapse:collapse;font-size:14px;margin:16px 0 22px}th{text-align:left;background:#edf2f9;color:#34435a;font-size:12px;letter-spacing:.035em;text-transform:uppercase}
+th,td{padding:11px 13px;border:1px solid #dfe6ee;vertical-align:top}td:first-child{min-width:160px}tbody tr:nth-child(even){background:#fafbfd}
+.tok-keyword{color:#7c3aed;font-weight:600}.tok-string{color:#087b55}.tok-number,.tok-constant{color:#b45309}.tok-type{color:#0d6a94}.tok-function{color:#1857bd}.tok-comment{color:#728095;font-style:italic}.tok-operator{color:#974775}
+pre .tok-keyword{color:#c5a5ff}pre .tok-string{color:#91dfb4}pre .tok-number,pre .tok-constant{color:#ffc489}pre .tok-type{color:#7ed7ee}pre .tok-function{color:#94bcff}pre .tok-comment{color:#8e9db5}pre .tok-operator{color:#e4a3ce}
+@media(max-width:760px){body{font-size:14px}main{margin:0;border:0;border-radius:0;padding:24px 16px}h1{font-size:26px}table{font-size:12px}th,td{padding:8px}td:first-child{min-width:100px}pre{padding:15px}}
+@media print{body{background:#fff}main{max-width:none;margin:0;padding:0;border:0}pre{white-space:pre-wrap;break-inside:avoid}h2{break-after:avoid}tr{break-inside:avoid}nav{display:none}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style></head><body><main><nav>Go syntax highlighting<a href="sdk-api-reference.md">Markdown source</a></nav><h1>Application SDK quick reference</h1>
+<p><a href="sdk-api-reference.html">View the reference with Go syntax highlighting</a>.</p>
+<p>All <strong>36 public AppContext methods</strong>, with app configuration, UX metadata and registration helpers. Checked against the local <code>appdgo</code> source on 2026-11-05.</p>
+<p>Use <code class="inline-go">c <span class="tok-operator">*</span>appdgo.<span class="tok-type">AppContext</span></code> only in the active callback. Store handles and private data in your app object, then use the fresh context passed to each callback. Callbacks run serially in G1: return promptly and keep network/file I/O outside them. Examples are independent fragments; table examples omit error handling for brevity.</p>
+<h2>1. App registration</h2>
+<pre><code class="language-go"><span class="tok-comment">// Imports: &quot;context&quot;, &quot;appdgo&quot;. runtime is a running *appdgo.Runtime.</span>
+err <span class="tok-operator">:=</span> runtime.<span class="tok-function">RegisterApp</span>(context.<span class="tok-function">Background</span>(), appdgo.<span class="tok-type">AppSpec</span>{
+    <span class="tok-type">ID</span>: <span class="tok-string">&quot;kitchen&quot;</span>, <span class="tok-type">Title</span>: <span class="tok-string">&quot;Kitchen automation&quot;</span>,
+    <span class="tok-type">ReadDependencies</span>: []<span class="tok-type">string</span>{<span class="tok-string">&quot;binary_sensor.motion&quot;</span>, <span class="tok-string">&quot;light.kitchen&quot;</span>, <span class="tok-string">&quot;sun.sun&quot;</span>},
+    <span class="tok-type">Initialize</span>: <span class="tok-keyword">func</span>(c <span class="tok-operator">*</span>appdgo.<span class="tok-type">AppContext</span>) <span class="tok-type">error</span> {
+        c.<span class="tok-function">Log</span>(<span class="tok-string">&quot;kitchen initialized&quot;</span>)
+        <span class="tok-keyword">return</span> <span class="tok-constant">nil</span>
+    },
+})
+</code></pre>
+<p>Declare exact entity IDs you read/listen to. Write-only targets need not be dependencies. Initialization waits for HA readiness and usable inputs, and can run again after reconnect. Stopping/replacing an app removes its timers, listeners and schedules.</p>
+<p><code>AppSpec</code> also supports <code>PrepareConfig</code> (live configuration), <code>HTTP</code> (app API), <code>UX</code> (immutable <code class="inline-go">fs.<span class="tok-type">FS</span></code> rooted at <code>index.html</code>) and <code>Counters</code> (optional prebuilt counter vector).</p>
+<h2>2. Logs and cached state</h2>
+<table>
+<thead>
+<tr>
+<th>API</th>
+<th>Example</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Log</code></td>
+<td><code class="inline-go">c.<span class="tok-function">Log</span>(<span class="tok-string">&quot;state=%s&quot;</span>, state.<span class="tok-type">Value</span>)</code></td>
+<td>Formatted log; no level parameter.</td>
+</tr>
+<tr>
+<td><code>LogError</code></td>
+<td><code class="inline-go">c.<span class="tok-function">LogError</span>(<span class="tok-string">&quot;turn on failed&quot;</span>, err)</code></td>
+<td>Logs message and error.</td>
+</tr>
+<tr>
+<td><code>GetState</code></td>
+<td><code class="inline-go">state, err <span class="tok-operator">:=</span> c.<span class="tok-function">GetState</span>(<span class="tok-string">&quot;light.kitchen&quot;</span>)</code></td>
+<td>Immediate copied cache snapshot; no HA request.</td>
+</tr>
+</tbody></table>
+<pre><code class="language-go">state, err <span class="tok-operator">:=</span> c.<span class="tok-function">GetState</span>(<span class="tok-string">&quot;light.kitchen&quot;</span>)
+<span class="tok-keyword">if</span> err <span class="tok-operator">!=</span> <span class="tok-constant">nil</span> { <span class="tok-keyword">return</span> err }
+<span class="tok-keyword">if</span> state.<span class="tok-type">Usable</span> <span class="tok-operator">&amp;&amp;</span> state.<span class="tok-type">Value</span> <span class="tok-operator">==</span> <span class="tok-string">&quot;on&quot;</span> {
+    c.<span class="tok-function">Log</span>(<span class="tok-string">&quot;brightness=%v&quot;</span>, state.<span class="tok-type">Attributes</span>[<span class="tok-string">&quot;brightness&quot;</span>])
+}
+</code></pre>
+<p><code>StateSnapshot</code> contains <code>EntityID</code>, <code>Value</code>, <code>Attributes</code>, <code>Usable</code>, <code>Revision</code>, <code>Session</code> and <code>ReceivedAt</code>. Check <code>Usable</code> before acting on the value.</p>
+<h2>3. Entity change callbacks</h2>
+<pre><code class="language-go">listener, err <span class="tok-operator">:=</span> c.<span class="tok-function">ListenState</span>(appdgo.<span class="tok-type">StateSpec</span>{
+    <span class="tok-type">Entity</span>: <span class="tok-string">&quot;binary_sensor.motion&quot;</span>, <span class="tok-type">Old</span>: <span class="tok-string">&quot;off&quot;</span>, <span class="tok-type">New</span>: <span class="tok-string">&quot;on&quot;</span>,
+}, <span class="tok-keyword">func</span>(c <span class="tok-operator">*</span>appdgo.<span class="tok-type">AppContext</span>, change appdgo.<span class="tok-type">StateChange</span>) {
+    <span class="tok-keyword">if</span> <span class="tok-operator">!</span>change.<span class="tok-type">New</span>.<span class="tok-type">Usable</span> { <span class="tok-keyword">return</span> }
+    c.<span class="tok-function">Log</span>(<span class="tok-string">&quot;%s: %s -&gt; %s&quot;</span>, change.<span class="tok-type">EntityID</span>, change.<span class="tok-type">Old</span>.<span class="tok-type">Value</span>, change.<span class="tok-type">New</span>.<span class="tok-type">Value</span>)
+    <span class="tok-keyword">if</span> _, err <span class="tok-operator">:=</span> c.<span class="tok-function">TurnOn</span>(<span class="tok-string">&quot;light.kitchen&quot;</span>, <span class="tok-constant">nil</span>); err <span class="tok-operator">!=</span> <span class="tok-constant">nil</span> {
+        c.<span class="tok-function">LogError</span>(<span class="tok-string">&quot;turn on&quot;</span>, err)
+    }
+})
+</code></pre>
+<p><code>ListenState</code> returns <code>(ListenerHandle, error)</code>. Empty <code>Old</code>/<code>New</code> means no filter. <code>Attribute: &quot;&quot;</code> or <code>&quot;state&quot;</code> observes value changes; <code>Attribute: &quot;all&quot;</code> also delivers attribute changes. Named individual attributes are unsupported: inspect <code>change.New.Attributes</code> in an <code>&quot;all&quot;</code> callback. Use <code>GetState</code> for the initial value.</p>
+<table>
+<thead>
+<tr>
+<th>API</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>InfoListener</code></td>
+<td><code class="inline-go">info, err <span class="tok-operator">:=</span> c.<span class="tok-function">InfoListener</span>(listener)</code> — <code>Ready</code> and <code>Error</code>.</td>
+</tr>
+<tr>
+<td><code>CancelListener</code></td>
+<td><code class="inline-go">removed, err <span class="tok-operator">:=</span> c.<span class="tok-function">CancelListener</span>(listener)</code> — state or event listener.</td>
+</tr>
+</tbody></table>
+<h2>4. Timers, dates and selected weekdays</h2>
+<p>Scheduling methods return <code>(TimerHandle, error)</code>. Import <code>time</code> and use this callback shape:</p>
+<pre><code class="language-go">callback <span class="tok-operator">:=</span> <span class="tok-keyword">func</span>(c <span class="tok-operator">*</span>appdgo.<span class="tok-type">AppContext</span>, event appdgo.<span class="tok-type">TimerEvent</span>) {
+    c.<span class="tok-function">Log</span>(<span class="tok-string">&quot;timer fired: %s&quot;</span>, event.<span class="tok-type">Handle</span>)
+}
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>API and example</th>
+<th>Behavior</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code class="inline-go">timer, err <span class="tok-operator">:=</span> c.<span class="tok-function">RunIn</span>(<span class="tok-number">10</span><span class="tok-operator">*</span>time.<span class="tok-type">Minute</span>, callback)</code></td>
+<td>Once after a relative delay.</td>
+</tr>
+<tr>
+<td><code class="inline-go">timer, err <span class="tok-operator">:=</span> c.<span class="tok-function">RunAt</span>(<span class="tok-string">&quot;18:30&quot;</span>, callback)</code></td>
+<td>Once at the next local clock occurrence.</td>
+</tr>
+<tr>
+<td><code class="inline-go">timer, err <span class="tok-operator">:=</span> c.<span class="tok-function">RunIt</span>(<span class="tok-string">&quot;07:00&quot;</span>, callback)</code></td>
+<td>Every day at this local time.</td>
+</tr>
+<tr>
+<td><code class="inline-go">timer, err <span class="tok-operator">:=</span> c.<span class="tok-function">RunDaily</span>(<span class="tok-string">&quot;07:00&quot;</span>, []time.<span class="tok-type">Weekday</span>{time.<span class="tok-type">Sunday</span>, time.<span class="tok-type">Monday</span>, time.<span class="tok-type">Tuesday</span>, time.<span class="tok-type">Wednesday</span>, time.<span class="tok-type">Thursday</span>}, callback)</code></td>
+<td>Selected weekdays; nil/empty means every day.</td>
+</tr>
+<tr>
+<td><code class="inline-go">now, err <span class="tok-operator">:=</span> c.<span class="tok-function">Now</span>()</code></td>
+<td>Current time in the configured IANA timezone.</td>
+</tr>
+<tr>
+<td><code class="inline-go">timer, err <span class="tok-operator">:=</span> c.<span class="tok-function">RunAtTime</span>(now.<span class="tok-function">AddDate</span>(<span class="tok-number">0</span>, <span class="tok-number">0</span>, <span class="tok-number">2</span>), callback)</code></td>
+<td>Once at a future absolute instant.</td>
+</tr>
+<tr>
+<td><code class="inline-go">info, err <span class="tok-operator">:=</span> c.<span class="tok-function">InfoTimer</span>(timer)</code></td>
+<td>Copied <code>Handle</code>, <code>EntityID</code>, <code>Deadline</code>, <code>Waiting</code>.</td>
+</tr>
+<tr>
+<td><code class="inline-go">err <span class="tok-operator">:=</span> c.<span class="tok-function">ResetTimer</span>(timer, <span class="tok-number">20</span><span class="tok-operator">*</span>time.<span class="tok-type">Minute</span>)</code></td>
+<td>Reset an existing relative <code>RunIn</code> timer.</td>
+</tr>
+<tr>
+<td><code class="inline-go">removed, err <span class="tok-operator">:=</span> c.<span class="tok-function">CancelTimer</span>(timer)</code></td>
+<td>Cancel any owned relative/calendar/sun timer.</td>
+</tr>
+</tbody></table>
+<p>Clocks accept <code>HH:MM[:SS]</code>; Go weekdays use Sunday=0. Calendar schedules follow the configured timezone; timezone edits preserve absolute instants and relative deadlines. DST gaps are skipped; ambiguous clocks use the first occurrence. Cancel/recreate calendar and sun timers to change them. Timers are in memory and use a 100 ms tick.</p>
+<h2>5. Sun queries and schedules</h2>
+<p>Include <code>&quot;sun.sun&quot;</code> in <code>ReadDependencies</code>. Queries use HA&#39;s sun integration and location.</p>
+<table>
+<thead>
+<tr>
+<th>API and example</th>
+<th>Behavior</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code class="inline-go">down, err <span class="tok-operator">:=</span> c.<span class="tok-function">SunDown</span>()</code></td>
+<td>Cached sun is below the horizon.</td>
+</tr>
+<tr>
+<td><code class="inline-go">up, err <span class="tok-operator">:=</span> c.<span class="tok-function">SunUp</span>()</code></td>
+<td>Cached sun is above the horizon.</td>
+</tr>
+<tr>
+<td><code class="inline-go">at, err <span class="tok-operator">:=</span> c.<span class="tok-function">Sunset</span>()</code></td>
+<td>Next cached sunset in the runtime timezone.</td>
+</tr>
+<tr>
+<td><code class="inline-go">at, err <span class="tok-operator">:=</span> c.<span class="tok-function">Sunrise</span>()</code></td>
+<td>Next cached sunrise in the runtime timezone.</td>
+</tr>
+<tr>
+<td><code class="inline-go">timer, err <span class="tok-operator">:=</span> c.<span class="tok-function">RunAtSunset</span>(<span class="tok-operator">-</span><span class="tok-number">15</span><span class="tok-operator">*</span>time.<span class="tok-type">Minute</span>, callback)</code></td>
+<td>Repeat 15 minutes before sunset.</td>
+</tr>
+<tr>
+<td><code class="inline-go">timer, err <span class="tok-operator">:=</span> c.<span class="tok-function">RunAtSunrise</span>(<span class="tok-number">30</span><span class="tok-operator">*</span>time.<span class="tok-type">Minute</span>, callback)</code></td>
+<td>Repeat 30 minutes after sunrise.</td>
+</tr>
+</tbody></table>
+<p>Offsets must be strictly between -24h and +24h. Timers follow actual HA predictions; <code>InfoTimer.Waiting</code> means the next usable prediction has not arrived. Queries return errors for missing, unusable or stale sun data.</p>
+<h2>6. Weekly on/off windows and calendar events</h2>
+<pre><code class="language-go"><span class="tok-comment">// Additional import: &quot;appdgo/ada&quot;.</span>
+schedule, err <span class="tok-operator">:=</span> c.<span class="tok-function">RegisterSchedule</span>(ada.<span class="tok-type">ScheduleConfig</span>{
+    <span class="tok-type">Rules</span>: []ada.<span class="tok-type">Rule</span>{{
+        <span class="tok-type">Start</span>: ada.<span class="tok-type">Point</span>{<span class="tok-type">Day</span>: <span class="tok-number">7</span>, <span class="tok-type">Time</span>: <span class="tok-string">&quot;22:00&quot;</span>}, <span class="tok-comment">// Saturday</span>
+        <span class="tok-type">End</span>:   ada.<span class="tok-type">Point</span>{<span class="tok-type">Day</span>: <span class="tok-number">1</span>, <span class="tok-type">Time</span>: <span class="tok-string">&quot;06:00&quot;</span>}, <span class="tok-comment">// Sunday</span>
+        <span class="tok-type">Mode</span>: <span class="tok-string">&quot;night&quot;</span>,
+    }},
+}, <span class="tok-keyword">func</span>(c <span class="tok-operator">*</span>appdgo.<span class="tok-type">AppContext</span>, event appdgo.<span class="tok-type">ScheduleEvent</span>) {
+    c.<span class="tok-function">Log</span>(<span class="tok-string">&quot;schedule=%s mode=%s&quot;</span>, event.<span class="tok-type">State</span>, event.<span class="tok-type">Mode</span>) <span class="tok-comment">// on/off</span>
+})
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>API</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>RegisterSchedule</code></td>
+<td>Above; returns <code>(ScheduleHandle, error)</code>.</td>
+</tr>
+<tr>
+<td><code>InfoSchedule</code></td>
+<td><code class="inline-go">info, err <span class="tok-operator">:=</span> c.<span class="tok-function">InfoSchedule</span>(schedule)</code> — config, state, mode, timers, error.</td>
+</tr>
+<tr>
+<td><code>CancelSchedule</code></td>
+<td><code class="inline-go">removed, err <span class="tok-operator">:=</span> c.<span class="tok-function">CancelSchedule</span>(schedule)</code> — removes its timers/listener.</td>
+</tr>
+</tbody></table>
+<p>Schedule days use <strong>Sunday=1 through Saturday=7</strong>, unlike Go weekdays. Weekly end points wrap into the next week when needed. The first matching rule wins; start is inclusive, end exclusive. Startup emits the effective state after initialization returns unless <code>DisableStartup: true</code>. Each controller accepts 1–64 rules.</p>
+<p>For dated event-template windows, set both rule days to <code>0</code>. <code>EventType</code> defaults to <code>hebcal.event</code>. A producer sends <code>{&quot;state&quot;:&quot;pre&quot;,&quot;start&quot;:&quot;2026-11-13T17:00:00+02:00&quot;,&quot;end&quot;:&quot;2026-11-14T19:00:00+02:00&quot;}</code>; <code>{&quot;state&quot;:&quot;off&quot;}</code> closes the period. See <a href="schedule-sdk.md">schedule behavior details</a> for late starts/reconnect behavior.</p>
+<h2>7. Event callbacks and firing events</h2>
+<pre><code class="language-go">listener, err <span class="tok-operator">:=</span> c.<span class="tok-function">ListenEvent</span>(appdgo.<span class="tok-type">EventSpec</span>{
+    <span class="tok-type">Type</span>: <span class="tok-string">&quot;alarm.water&quot;</span>, <span class="tok-type">Data</span>: <span class="tok-keyword">map</span>[<span class="tok-type">string</span>]<span class="tok-type">any</span>{<span class="tok-string">&quot;state&quot;</span>: <span class="tok-string">&quot;on&quot;</span>},
+}, <span class="tok-keyword">func</span>(c <span class="tok-operator">*</span>appdgo.<span class="tok-type">AppContext</span>, event appdgo.<span class="tok-type">Event</span>) {
+    c.<span class="tok-function">Log</span>(<span class="tok-string">&quot;%s source=%v&quot;</span>, event.<span class="tok-type">Type</span>, event.<span class="tok-type">Data</span>[<span class="tok-string">&quot;source&quot;</span>])
+})
+operation, err <span class="tok-operator">:=</span> c.<span class="tok-function">FireHAEvent</span>(<span class="tok-string">&quot;alarm.water&quot;</span>, <span class="tok-keyword">map</span>[<span class="tok-type">string</span>]<span class="tok-type">any</span>{
+    <span class="tok-string">&quot;state&quot;</span>: <span class="tok-string">&quot;on&quot;</span>, <span class="tok-string">&quot;source&quot;</span>: <span class="tok-string">&quot;water-monitor&quot;</span>,
+}, <span class="tok-constant">nil</span>)
+</code></pre>
+<p><code>ListenEvent</code> selects an explicit event type and optional exact top-level data matches. Events contain <code>Type</code>, <code>Data</code>, <code>Origin</code> and <code>TimeFired</code>. Use <code>InfoListener</code> for subscription readiness and <code>CancelListener</code> to unsubscribe.</p>
+<p><code>FireHAEvent(type, data, done)</code> returns <code>(OperationHandle, error)</code> and publishes to HA&#39;s bus. <code>FireEvent</code> is an alias: <code class="inline-go">operation, err <span class="tok-operator">:=</span> c.<span class="tok-function">FireEvent</span>(<span class="tok-string">&quot;custom.ready&quot;</span>, <span class="tok-constant">nil</span>, <span class="tok-constant">nil</span>)</code>. Publication acknowledgement and received event callbacks occur separately.</p>
+<h2>8. Service calls, state writes and completion</h2>
+<pre><code class="language-go">done <span class="tok-operator">:=</span> <span class="tok-keyword">func</span>(c <span class="tok-operator">*</span>appdgo.<span class="tok-type">AppContext</span>, result appdgo.<span class="tok-type">OperationResult</span>) {
+    c.<span class="tok-function">Log</span>(<span class="tok-string">&quot;operation=%s status=%s error=%s&quot;</span>, result.<span class="tok-type">ID</span>, result.<span class="tok-type">Status</span>, result.<span class="tok-type">Error</span>)
+    <span class="tok-comment">// result.Result contains returned JSON, when available.</span>
+}
+operation, err <span class="tok-operator">:=</span> c.<span class="tok-function">CallService</span>(appdgo.<span class="tok-type">ServiceCall</span>{
+    <span class="tok-type">Domain</span>: <span class="tok-string">&quot;light&quot;</span>, <span class="tok-type">Service</span>: <span class="tok-string">&quot;turn_on&quot;</span>,
+    <span class="tok-type">Target</span>: <span class="tok-keyword">map</span>[<span class="tok-type">string</span>]<span class="tok-type">any</span>{<span class="tok-string">&quot;entity_id&quot;</span>: <span class="tok-string">&quot;light.kitchen&quot;</span>},
+    <span class="tok-type">Data</span>: <span class="tok-keyword">map</span>[<span class="tok-type">string</span>]<span class="tok-type">any</span>{<span class="tok-string">&quot;brightness&quot;</span>: <span class="tok-number">128</span>},
+    <span class="tok-type">ReturnResponse</span>: <span class="tok-constant">false</span>, <span class="tok-comment">// true only for services supporting responses</span>
+}, done)
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>API</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>TurnOn</code></td>
+<td><code class="inline-go">operation, err <span class="tok-operator">:=</span> c.<span class="tok-function">TurnOn</span>(<span class="tok-string">&quot;light.kitchen&quot;</span>, done)</code></td>
+</tr>
+<tr>
+<td><code>TurnOff</code></td>
+<td><code class="inline-go">operation, err <span class="tok-operator">:=</span> c.<span class="tok-function">TurnOff</span>(<span class="tok-string">&quot;light.kitchen&quot;</span>, <span class="tok-constant">nil</span>)</code></td>
+</tr>
+<tr>
+<td><code>GetOperation</code></td>
+<td><code class="inline-go">result, err <span class="tok-operator">:=</span> c.<span class="tok-function">GetOperation</span>(operation)</code></td>
+</tr>
+<tr>
+<td><code>SetState</code></td>
+<td>Below; returns <code>(OperationHandle, error)</code>.</td>
+</tr>
+</tbody></table>
+<pre><code class="language-go">operation, err <span class="tok-operator">:=</span> c.<span class="tok-function">SetState</span>(<span class="tok-string">&quot;sensor.water_bursts&quot;</span>, appdgo.<span class="tok-type">StateWrite</span>{
+    <span class="tok-type">State</span>: <span class="tok-string">&quot;12&quot;</span>, <span class="tok-type">Attributes</span>: <span class="tok-keyword">map</span>[<span class="tok-type">string</span>]<span class="tok-type">any</span>{<span class="tok-string">&quot;unit_of_measurement&quot;</span>: <span class="tok-string">&quot;L&quot;</span>},
+    <span class="tok-type">ForceUpdate</span>: <span class="tok-constant">true</span>,
+}, done)
+</code></pre>
+<p><code>SetState</code> changes HA&#39;s state representation; use a service call to operate a device. Nil attributes omit that field; an empty map supplies <code>{}</code> explicitly. Only HA observations update the cache.</p>
+<p>Commands return immediately with admission status; completion arrives later through <code>done</code> or <code>GetOperation</code>. <code>done</code> may be nil. Handle immediate errors such as <code>ErrBusy</code>, <code>ErrNotReady</code>, <code>ErrNotFound</code> and <code>ErrStopped</code>. Disconnects/timeouts can leave an unknown remote outcome; commands are not automatically replayed. JSON command payloads are limited to 64 KiB.</p>
+<h2>9. Notifications</h2>
+<pre><code class="language-go">operation, err <span class="tok-operator">:=</span> c.<span class="tok-function">Notify</span>(<span class="tok-string">&quot;Water monitor started&quot;</span>, done)
+operation, err <span class="tok-operator">=</span> c.<span class="tok-function">NotifyPageFire</span>(appdgo.<span class="tok-type">PageFireEvent</span>{
+    <span class="tok-type">IncidentKey</span>: <span class="tok-string">&quot;water-leak&quot;</span>, <span class="tok-type">Event</span>: <span class="tok-string">&quot;start&quot;</span>, <span class="tok-type">Severity</span>: <span class="tok-string">&quot;high&quot;</span>,
+    <span class="tok-type">Summary</span>: <span class="tok-string">&quot;Continuous water flow&quot;</span>, <span class="tok-type">Details</span>: <span class="tok-string">&quot;Flow exceeded the configured limit.&quot;</span>,
+    <span class="tok-type">RepeatIntervalSeconds</span>: <span class="tok-number">300</span>,
+}, done)
+</code></pre>
+<p><code>Notify</code> sends low-severity info. <code>NotifyPageFire</code> supports events <code>start</code>/<code>stop</code>/<code>info</code>, optional <code>EventID</code> and severities <code>low</code>/<code>mid</code>/<code>high</code>. Configure/enable PageFire in service settings. Event and incident IDs are prefixed with the app instance ID.</p>
+<h2>10. Counters and Grafana</h2>
+<pre><code class="language-go"><span class="tok-comment">// Define in Initialize; increment in any active app callback.</span>
+<span class="tok-keyword">if</span> err <span class="tok-operator">:=</span> c.<span class="tok-function">AddCount</span>(<span class="tok-string">&quot;leaks_total&quot;</span>, <span class="tok-string">&quot;Leak incidents detected.&quot;</span>); err <span class="tok-operator">!=</span> <span class="tok-constant">nil</span> {
+    <span class="tok-keyword">return</span> err
+}
+<span class="tok-keyword">if</span> err <span class="tok-operator">:=</span> c.<span class="tok-function">Inc</span>(<span class="tok-string">&quot;leaks_total&quot;</span>, <span class="tok-number">1</span>); err <span class="tok-operator">!=</span> <span class="tok-constant">nil</span> { <span class="tok-keyword">return</span> err }
+</code></pre>
+<p><code>AddCount(name, help)</code> defines an app-owned counter; <code>Inc(name, delta int64)</code> adds a nonnegative value. Names start with a lowercase letter, use lowercase letters/digits/single underscores, end in <code>_total</code>, and fit in 64 characters. Identical redefinitions preserve values across reconnect initialization; app replacement/process restart resets them. There can be 256 custom counters per app, including prebuilt counters.</p>
+<p>The shared UX shows per-app debug counters. <code>GET /api/apps/kitchen/counters?meta=1</code> returns values/descriptions; <code>GET /api/counters?app=kitchen&amp;meta=1</code> is equivalent. Prometheus scrapes <code>GET /metrics</code>; Grafana can query:</p>
+<pre><code class="language-promql">rate(appdgo_app_dynamic_leaks_total{app=&quot;kitchen&quot;}[5m])
+</code></pre>
+<p>Optional <code>AppSpec.Counters</code> accepts a prebuilt vector for numeric app fields; see the <a href="../apps/simpletimeroff/main.go">SimpleTimerOff constructor</a>. Runtime counters for reads, callbacks, services, notifications, state writes and event publications are automatic.</p>
+<h2>11. Configuration UX metadata</h2>
+<p>Each app ships typed Go config plus embedded <code>config.meta.yaml</code>. Metadata describes the generated configuration form; SQLite stores each instance&#39;s normalized values and revision. The catalogue is <code>GET /api/app-types</code>; saved instances are <code>GET /api/app-instances</code>.</p>
+<p>Example <code>config.meta.yaml</code>:</p>
+<pre><code class="language-yaml">id: water-example
+schema_version: 1
+label: Water example
+description: Monitor a water meter against a daily limit.
+config_description: Select the meter and tune its daily limit.
+fields:
+  meter:
+    type: entity
+    label: Water meter
+    help: Cumulative water sensor to observe.
+    required: true
+    apply: restart
+    ui: {widget: entity_picker, domains: [sensor], group: Connections}
+  max_day:
+    type: integer
+    label: Daily limit
+    help: Limit used by subsequent checks.
+    required: true
+    default: 2000
+    minimum: 100
+    maximum: 3000
+    unit: L
+    apply: live
+    ui: {widget: slider, step: 1, show_number_input: true, group: Limits}
+  schedule:
+    type: Schedule@1
+    label: Operating schedule
+    help: Optional weekly or calendar-event operating windows.
+    apply: restart
+    ui: {widget: schedule_editor, group: Schedule}
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Metadata</th>
+<th>Purpose / supported values</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>id</code>, <code>schema_version</code>, <code>label</code>, <code>description</code>, <code>config_description</code></td>
+<td>Type identity/version, catalogue title, form guidance.</td>
+</tr>
+<tr>
+<td>Field <code>label</code>, <code>help</code></td>
+<td>Required display name and guidance for every field.</td>
+</tr>
+<tr>
+<td><code>type</code></td>
+<td><code>string</code>, <code>entity</code>, <code>entity_list</code>, <code>integer</code>, <code>number</code>, <code>boolean</code>, <code>time</code>, <code>select</code>, <code>json</code>, <code>object</code>, <code>array</code>, or a named reusable type.</td>
+</tr>
+<tr>
+<td><code>required</code>, <code>default</code></td>
+<td>Presence validation and materialized saved defaults.</td>
+</tr>
+<tr>
+<td><code>minimum</code>, <code>maximum</code>, <code>unit</code></td>
+<td>Numeric validation and displayed unit.</td>
+</tr>
+<tr>
+<td><code>options</code></td>
+<td>Allowed strings for <code>select</code>, e.g. <code>[eco, normal]</code>.</td>
+</tr>
+<tr>
+<td><code>fields</code>, <code>items</code>, <code>min_items</code>, <code>max_items</code></td>
+<td>Nested object fields and array element/count constraints.</td>
+</tr>
+<tr>
+<td><code>apply</code></td>
+<td><code>live</code> or <code>restart</code> (default). Dependency/schedule changes should require restart.</td>
+</tr>
+<tr>
+<td><code>ui.widget</code></td>
+<td><code>slider</code>, <code>number_input</code>, <code>entity_picker</code>, <code>entity_multi_picker</code>, <code>time_picker</code>, <code>weekday_picker</code>, <code>schedule_editor</code>. Other types use default controls.</td>
+</tr>
+<tr>
+<td><code>ui.step</code>, <code>ui.show_number_input</code></td>
+<td>Numeric step and accompanying number box for sliders. Sliders require numeric type plus both bounds.</td>
+</tr>
+<tr>
+<td><code>ui.group</code>, <code>ui.domains</code></td>
+<td>Form grouping and entity picker suggestions; domains do not impose backend domain validation.</td>
+</tr>
+<tr>
+<td>Top-level <code>types</code></td>
+<td>Shared object definitions referenced by name, e.g. <code>type: Limits@1</code>. <code>Schedule@1</code> is built in and reserved.</td>
+</tr>
+</tbody></table>
+<p>Optional objects/arrays remain absent until enabled in the UX. Add <code>required: true</code> to the example schedule to require it. Nested/reusable types use the same field metadata. The backend enforces types, bounds and schedule invariants for form and JSON edits.</p>
+<p>A reusable object definition looks like this (merge <code>types</code> and the field into the same metadata document):</p>
+<pre><code class="language-yaml">types:
+  Limits@1:
+    fields:
+      daily:
+        type: integer
+        label: Daily limit
+        help: Maximum daily volume in liters.
+        minimum: 100
+        maximum: 3000
+        default: 2000
+fields:
+  limits:
+    type: Limits@1
+    label: Limits
+    help: Shared volume limits.
+</code></pre>
+<h2>12. Read configuration and apply live edits</h2>
+<pre><code class="language-go"><span class="tok-comment">// Imports: &quot;appdgo&quot;, &quot;appdgo/ada&quot;, _ &quot;embed&quot;, &quot;encoding/json&quot;.</span>
+<span class="tok-comment">//go:embed config.meta.yaml</span>
+<span class="tok-keyword">var</span> metadata []<span class="tok-type">byte</span>
+
+<span class="tok-keyword">type</span> <span class="tok-type">Config</span> <span class="tok-keyword">struct</span> {
+    <span class="tok-type">Meter</span>    <span class="tok-type">string</span>              <span class="tok-string">`json:&quot;meter&quot;`</span>
+    <span class="tok-type">MaxDay</span>   <span class="tok-type">int</span>                 <span class="tok-string">`json:&quot;max_day&quot;`</span>
+    <span class="tok-type">Schedule</span> <span class="tok-operator">*</span>ada.<span class="tok-type">ScheduleConfig</span> <span class="tok-string">`json:&quot;schedule,omitempty&quot;`</span>
+}
+<span class="tok-keyword">type</span> app <span class="tok-keyword">struct</span> { config <span class="tok-type">Config</span> }
+
+<span class="tok-keyword">func</span> <span class="tok-function">Type</span>() (appdgo.<span class="tok-type">AppType</span>, <span class="tok-type">error</span>) {
+    <span class="tok-keyword">return</span> appdgo.<span class="tok-function">LoadAppType</span>(metadata, <span class="tok-keyword">func</span>(id <span class="tok-type">string</span>, raw json.<span class="tok-type">RawMessage</span>) (appdgo.<span class="tok-type">AppSpec</span>, <span class="tok-type">error</span>) {
+        <span class="tok-keyword">var</span> cfg <span class="tok-type">Config</span>
+        <span class="tok-keyword">if</span> err <span class="tok-operator">:=</span> appdgo.<span class="tok-function">DecodeConfig</span>(raw, <span class="tok-operator">&amp;</span>cfg); err <span class="tok-operator">!=</span> <span class="tok-constant">nil</span> {
+            <span class="tok-keyword">return</span> appdgo.<span class="tok-type">AppSpec</span>{}, err
+        }
+        a <span class="tok-operator">:=</span> <span class="tok-operator">&amp;</span>app{config: cfg}
+        <span class="tok-keyword">return</span> appdgo.<span class="tok-type">AppSpec</span>{
+            <span class="tok-type">ID</span>: id, <span class="tok-type">ReadDependencies</span>: []<span class="tok-type">string</span>{cfg.<span class="tok-type">Meter</span>},
+            <span class="tok-type">Initialize</span>: <span class="tok-keyword">func</span>(c <span class="tok-operator">*</span>appdgo.<span class="tok-type">AppContext</span>) <span class="tok-type">error</span> {
+                c.<span class="tok-function">Log</span>(<span class="tok-string">&quot;meter=%s limit=%d&quot;</span>, a.config.<span class="tok-type">Meter</span>, a.config.<span class="tok-type">MaxDay</span>)
+                <span class="tok-keyword">return</span> <span class="tok-constant">nil</span> <span class="tok-comment">// Register automation listeners/schedules here.</span>
+            },
+            <span class="tok-type">PrepareConfig</span>: <span class="tok-keyword">func</span>(raw json.<span class="tok-type">RawMessage</span>) (<span class="tok-keyword">func</span>(), <span class="tok-type">error</span>) {
+                <span class="tok-keyword">var</span> next <span class="tok-type">Config</span>
+                <span class="tok-keyword">if</span> err <span class="tok-operator">:=</span> appdgo.<span class="tok-function">DecodeConfig</span>(raw, <span class="tok-operator">&amp;</span>next); err <span class="tok-operator">!=</span> <span class="tok-constant">nil</span> { <span class="tok-keyword">return</span> <span class="tok-constant">nil</span>, err }
+                <span class="tok-keyword">return</span> <span class="tok-keyword">func</span>() { a.config <span class="tok-operator">=</span> next }, <span class="tok-constant">nil</span>
+            },
+        }, <span class="tok-constant">nil</span>
+    })
+}
+</code></pre>
+<p>Host registration: <code class="inline-go">typ, err <span class="tok-operator">:=</span> <span class="tok-function">Type</span>()</code>, then <code class="inline-go">err <span class="tok-operator">=</span> runtime.<span class="tok-function">RegisterType</span>(ctx, typ)</code>. Create an instance through the shared UX or:</p>
+<pre><code class="language-go">operation, err <span class="tok-operator">:=</span> runtime.<span class="tok-function">SaveInstance</span>(ctx, appdgo.<span class="tok-type">InstanceInput</span>{
+    <span class="tok-type">ID</span>: <span class="tok-string">&quot;water1&quot;</span>, <span class="tok-type">Type</span>: typ.<span class="tok-type">ID</span>, <span class="tok-type">Name</span>: <span class="tok-string">&quot;Water&quot;</span>, <span class="tok-type">Enabled</span>: <span class="tok-constant">true</span>,
+    <span class="tok-type">Config</span>: json.<span class="tok-function">RawMessage</span>(<span class="tok-string">`{&quot;meter&quot;:&quot;sensor.water_total&quot;,&quot;max_day&quot;:2000}`</span>),
+}, <span class="tok-constant">true</span>)
+</code></pre>
+<p>Updates use <code>create=false</code>, the complete config and <code>ExpectedRevision</code> from the saved instance. <code>LoadAppType</code> validates metadata and supplies <code>Schedule@1</code>; <code>DecodeConfig</code> rejects unknown JSON fields.</p>
+<p><code>PrepareConfig</code> prepares independent config without I/O/mutation; its installer only assigns it after SQLite commits. Callbacks read <code>a.config</code> so future work uses live values. Live edits preserve app fields/timers and existing deadlines. If a changed field requires restart or the hook is absent, the saved candidate waits for <code class="inline-go">runtime.<span class="tok-function">RestartInstance</span>(ctx, id, revision)</code>.</p>
+<p>The UX displays saved <code>revision</code>, <code>applied_revision</code>, <code>restart_required</code> and <code>config_pending</code>. Unsupported schema versions require an explicit migration. Configuration persistence does not persist timer handles, counters or private app state. See the <a href="../examples/configuration/watermonitor/config.meta.yaml">complete metadata example</a> and <a href="configuration-metadata.md">configuration lifecycle</a>.</p>
+<h2>13. App HTTP API and custom screen</h2>
+<pre><code class="language-go">handler <span class="tok-operator">:=</span> <span class="tok-keyword">func</span>(c <span class="tok-operator">*</span>appdgo.<span class="tok-type">AppContext</span>, req appdgo.<span class="tok-type">AppRequest</span>) (appdgo.<span class="tok-type">AppResponse</span>, <span class="tok-type">error</span>) {
+    <span class="tok-keyword">if</span> req.<span class="tok-type">Method</span> <span class="tok-operator">==</span> <span class="tok-string">&quot;GET&quot;</span> <span class="tok-operator">&amp;&amp;</span> req.<span class="tok-type">Path</span> <span class="tok-operator">==</span> <span class="tok-string">&quot;status&quot;</span> {
+        <span class="tok-keyword">return</span> appdgo.<span class="tok-function">JSONResponse</span>(<span class="tok-number">200</span>, <span class="tok-keyword">map</span>[<span class="tok-type">string</span>]<span class="tok-type">any</span>{<span class="tok-string">&quot;status&quot;</span>: <span class="tok-string">&quot;ready&quot;</span>})
+    }
+    <span class="tok-keyword">return</span> appdgo.<span class="tok-type">AppResponse</span>{}, appdgo.<span class="tok-type">ErrNotFound</span>
+}
+<span class="tok-comment">// Assign handler to AppSpec.HTTP. Request: GET /api/apps/kitchen/status.</span>
+</code></pre>
+<p><code>AppRequest</code> contains <code>Method</code>, relative <code>Path</code> and copied JSON <code>Body</code>. Handlers receive an active context. <code>JSONResponse(status, value)</code> serializes the response; requests/responses are limited to 64 KiB. Embed assets with <code>//go:embed ux/*</code>, take <code class="inline-go">fs.<span class="tok-function">Sub</span>(assets, <span class="tok-string">&quot;ux&quot;</span>)</code> and set <code>AppSpec.UX</code> to serve <code>/apps/kitchen/</code>. Metadata drives the shared configuration form; <code>UX</code> supplies the custom app screen.</p>
+<h2>14. Host lifecycle and schedule helpers</h2>
+<p>These calls sit outside app callbacks:</p>
+<table>
+<thead>
+<tr>
+<th>API</th>
+<th>Example / purpose</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>New</code> / <code>Runtime.Run</code> / <code>Runtime.Done</code></td>
+<td><code class="inline-go">runtime, err <span class="tok-operator">:=</span> appdgo.<span class="tok-function">New</span>(<span class="tok-string">&quot;appdgo.db&quot;</span>)</code>; <code class="inline-go"><span class="tok-keyword">go</span> runtime.<span class="tok-function">Run</span>(ctx)</code>; cancel <code>ctx</code>, then <code class="inline-go"><span class="tok-operator">&lt;-</span>runtime.<span class="tok-function">Done</span>()</code> to stop.</td>
+</tr>
+<tr>
+<td><code>Runtime.RegisterApp</code> / <code>StopApp</code></td>
+<td>Register the spec above; <code class="inline-go">err <span class="tok-operator">:=</span> runtime.<span class="tok-function">StopApp</span>(ctx, <span class="tok-string">&quot;kitchen&quot;</span>)</code>.</td>
+</tr>
+<tr>
+<td><code>Runtime.RegisterType</code></td>
+<td>Register metadata/factory for saved app instances.</td>
+</tr>
+<tr>
+<td><code>Runtime.AppTypes</code> / <code>AppInstances</code></td>
+<td><code class="inline-go">catalogue, err <span class="tok-operator">:=</span> runtime.<span class="tok-function">AppTypes</span>(ctx)</code>; <code class="inline-go">instances, err <span class="tok-operator">:=</span> runtime.<span class="tok-function">AppInstances</span>(ctx)</code> return JSON.</td>
+</tr>
+<tr>
+<td><code>Runtime.SaveInstance</code> / <code>RestartInstance</code> / <code>DeleteInstance</code></td>
+<td>Save as above; <code class="inline-go">operation, err <span class="tok-operator">:=</span> runtime.<span class="tok-function">RestartInstance</span>(ctx, <span class="tok-string">&quot;water1&quot;</span>, revision)</code>; <code class="inline-go">operation, err <span class="tok-operator">:=</span> runtime.<span class="tok-function">DeleteInstance</span>(ctx, <span class="tok-string">&quot;water1&quot;</span>, revision)</code>.</td>
+</tr>
+<tr>
+<td><code>Runtime.RequestApp</code> / <code>AppUX</code></td>
+<td><code class="inline-go">response, err <span class="tok-operator">:=</span> runtime.<span class="tok-function">RequestApp</span>(ctx, <span class="tok-string">&quot;kitchen&quot;</span>, appdgo.<span class="tok-type">AppRequest</span>{<span class="tok-type">Method</span>: <span class="tok-string">&quot;GET&quot;</span>, <span class="tok-type">Path</span>: <span class="tok-string">&quot;status&quot;</span>})</code>; <code class="inline-go">assets, err <span class="tok-operator">:=</span> runtime.<span class="tok-function">AppUX</span>(ctx, <span class="tok-string">&quot;kitchen&quot;</span>)</code>.</td>
+</tr>
+<tr>
+<td><code>Runtime.Operation</code> / <code>Snapshot</code></td>
+<td><code class="inline-go">result, err <span class="tok-operator">:=</span> runtime.<span class="tok-function">Operation</span>(ctx, operation)</code>; <code class="inline-go">snapshot, err <span class="tok-operator">:=</span> runtime.<span class="tok-function">Snapshot</span>(ctx)</code> inspect host operations/status.</td>
+</tr>
+<tr>
+<td><code>Runtime.Counters</code> / <code>Metrics</code></td>
+<td><code class="inline-go">values, err <span class="tok-operator">:=</span> runtime.<span class="tok-function">Counters</span>(ctx, <span class="tok-string">&quot;kitchen&quot;</span>, <span class="tok-constant">true</span>, <span class="tok-constant">true</span>)</code> includes metadata/zero values; <code class="inline-go">text, err <span class="tok-operator">:=</span> runtime.<span class="tok-function">Metrics</span>(ctx)</code>.</td>
+</tr>
+<tr>
+<td><code class="inline-go">ada.<span class="tok-type">ScheduleConfig</span>.<span class="tok-type">Validated</span></code></td>
+<td><code class="inline-go">normalized, err <span class="tok-operator">:=</span> config.<span class="tok-function">Validated</span>()</code> validates/defaults a copied schedule.</td>
+</tr>
+<tr>
+<td><code class="inline-go">ada.<span class="tok-type">ParseClock</span></code> / <code>DayOfWeek</code></td>
+<td><code class="inline-go">clock, err <span class="tok-operator">:=</span> ada.<span class="tok-function">ParseClock</span>(<span class="tok-string">&quot;07:30&quot;</span>)</code>; <code class="inline-go">day, err <span class="tok-operator">:=</span> ada.<span class="tok-function">DayOfWeek</span>(<span class="tok-number">1</span>)</code> converts legacy Sunday=1.</td>
+</tr>
+<tr>
+<td><code class="inline-go">ada.<span class="tok-type">CivilDate</span></code> / <code>ClockOnDate</code></td>
+<td><code class="inline-go">date <span class="tok-operator">:=</span> ada.<span class="tok-function">CivilDate</span>(now)</code>; <code class="inline-go">at, valid <span class="tok-operator">:=</span> ada.<span class="tok-function">ClockOnDate</span>(date, clock, now.<span class="tok-function">Location</span>())</code> resolves a local clock with DST handling.</td>
+</tr>
+</tbody></table>
+<p>Source: <a href="../sdk.go">SDK</a>, <a href="../calendar.go">calendar</a>, <a href="../sun.go">sun</a>, <a href="../schedule.go">schedules</a>, <a href="../events.go">events</a>, <a href="../services.go">services</a>, <a href="../state_write.go">state writes</a>, <a href="../app_counters.go">counters</a>, <a href="../config_schema.go">configuration schema</a>.</p>
+</main></body></html>

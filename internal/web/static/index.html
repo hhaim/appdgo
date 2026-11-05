@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>AppDGo · Home Assistant</title>
+    <link rel="stylesheet" href="/static/styles.css">
+    <link rel="stylesheet" href="/static/appdgo.css">
+    <script src="/static/app.js" defer></script>
+    <script src="/static/platform.js" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <div class="shell">
+      <aside class="sidebar">
+        <div class="brand"><span class="brand-mark" aria-hidden="true">⌁</span><div><strong>AppDGo</strong><small>HOME AUTOMATION</small></div></div>
+        <nav class="sidebar-nav" aria-label="Main navigation"><div class="nav-label">Workspace</div><button class="tab nav-link active" data-view="entities">Entities</button><button class="tab nav-link" data-view="apps">Apps</button><button class="tab nav-link" data-view="settings">Settings</button></nav>
+        <div class="sidebar-foot"><strong>One place for your automations.</strong><span>Connected to Home Assistant.</span></div>
+      </aside>
+      <div class="workspace">
+        <header class="topbar"><div class="breadcrumb">Home / <strong id="page-name">Entities</strong> · <strong id="profile-name">Real</strong> <a id="simulator-link" hidden target="_blank" rel="noopener">Open simulator ↗</a></div><span class="badge" id="header-status">Loading</span></header>
+        <main class="main" id="main">
+          <nav class="mobile-tabs" aria-label="Mobile navigation"><button data-view="entities">Entities</button><button data-view="apps">Apps</button><button data-view="settings">Settings</button></nav>
+          <div class="workspace-heading"><p class="eyebrow">YOUR HOME, CONNECTED</p><h1 id="page-title">Entities</h1><p id="page-description">Watch your devices, control their state, and schedule a turn-off.</p></div>
+          <section class="live-strip" aria-label="Connection status"><div class="live-connection"><strong><span class="status-dot" id="status-dot"></span><span id="connection-phase">Loading</span></strong><small id="connection-url">No server configured</small></div><div class="live-item"><span>Tracked entities</span><strong id="entity-count">0</strong></div><div class="live-item"><span>Relative timers</span><strong id="timer-count">0</strong></div><div class="live-item"><span>Local time</span><div id="local-time">—</div></div></section>
+          <p id="notice" role="status" aria-live="polite" hidden></p>
+          <section id="entities-view">
+            <section class="panel"><div class="panel-heading"><div><h2>Add an entity</h2><p>Track an existing Home Assistant entity by its ID.</p></div></div><form id="entity-form" class="entity-form"><label>Entity ID<input id="entity-id" placeholder="switch.desk_lamp" required maxlength="255" autocomplete="off"></label><label>Display name (optional)<input id="entity-name" placeholder="Desk lamp" maxlength="200"></label><button class="primary-button" type="submit">Add entity</button></form></section>
+            <section class="panel"><div class="panel-heading"><div><h2>Your entities</h2><p>Observed state updates from Home Assistant. Commands are acknowledged separately.</p></div></div><div class="table-scroll"><table class="data-table"><thead><tr><th>Entity</th><th>Observed state</th><th>Controls</th><th>Turn off later</th><th></th></tr></thead><tbody id="entity-rows"></tbody></table></div><div id="empty-entities" class="empty-state" hidden><strong>No entities yet</strong><p>Configure Home Assistant in Settings, then add your first entity above.</p></div></section>
+            <section class="panel"><div class="panel-heading"><h2>Scheduled turn-offs</h2></div><div id="timer-list" class="list-content"></div></section>
+          </section>
+          <section id="apps-view" hidden>
+            <section class="panel"><div class="panel-heading"><div><h2>App types</h2><p>Choose an automation type and create as many configured instances as you need.</p></div></div><div id="app-type-list" class="list-content"></div></section>
+            <section id="instance-editor" class="panel" hidden>
+              <div class="panel-heading"><div><h2 id="instance-editor-title">Create instance</h2><p>Configuration is saved in SQLite. Live settings preserve runtime state; connection and schedule changes require app restart.</p></div><button type="button" id="close-instance-editor">Discard changes</button></div>
+              <form id="instance-form" class="platform-form">
+                <label>App type<select id="instance-type" required></select></label>
+                <p id="type-description" class="field-help"></p>
+                <label>Instance ID<input id="instance-id" required pattern="[a-z][a-z0-9_-]{0,63}" maxlength="64" placeholder="bedroom-timer"></label>
+                <label>Display name<input id="instance-name" required maxlength="200" placeholder="Bedroom timer"></label>
+                <label class="checkbox-label"><input id="instance-enabled" type="checkbox" checked> Enabled</label>
+                <p id="config-description" class="field-help"></p>
+                <div id="instance-fields"></div><p id="instance-apply-help" class="field-help"></p>
+                <details><summary>Configuration JSON</summary><p class="field-help">The form and JSON describe the same configuration. Editing JSON selects it as the source for the next save.</p><textarea id="instance-json" rows="10" spellcheck="false"></textarea><label class="checkbox-label"><input type="checkbox" id="instance-use-json"> Save this JSON</label></details>
+                <div class="form-actions"><button class="primary-button" id="save-instance" type="submit">Save instance</button></div>
+              </form>
+            </section>
+            <section class="panel"><div class="panel-heading"><div><h2>Your apps</h2><p>Open an app to view its inputs, timers, and controls.</p></div></div><div id="app-list" class="list-content"></div></section>
+            <section id="counter-panel" class="panel" hidden><div class="panel-heading"><div><h2 id="counter-title">Debug counters</h2><p>Live runtime and app-defined counters. Values refresh automatically.</p></div><button id="close-counters">Close</button></div><div class="table-scroll"><table class="data-table"><thead><tr><th>Counter</th><th>Value</th><th>Description</th></tr></thead><tbody id="counter-rows"></tbody></table></div></section>
+          </section>
+          <section id="settings-view" hidden>
+            <section class="panel settings-panel"><div class="panel-heading"><div><h2>Home Assistant</h2><p>Save your connection details and preferred timezone.</p></div></div><form id="settings-form"><label>Server URL<input id="hass-url" type="url" required placeholder="http://homeassistant.local:8123" autocomplete="off"></label><p class="field-help">Enter the base URL. Changing servers reinitializes apps and cancels their timers.</p><label>Access token<input id="access-token" type="password" placeholder="Enter a long-lived access token" autocomplete="new-password"></label><p class="field-help" id="token-help">Required for the first connection. The saved token is never shown.</p><label>Timezone<input id="timezone" required list="timezone-options" placeholder="Asia/Jerusalem"></label><datalist id="timezone-options"><option value="Asia/Jerusalem"><option value="UTC"><option value="Europe/London"><option value="America/New_York"><option value="America/Los_Angeles"></datalist><div class="form-actions"><button id="test-button" type="button">Test connection</button><button class="primary-button" id="save-button" type="submit">Save and connect</button></div></form></section>
+            <section class="panel"><div class="panel-heading"><h2>Live connection</h2><button id="reconnect-button">Reconnect</button></div><dl class="connection-details" id="connection-details"></dl></section>
+            <section class="panel settings-panel"><div class="panel-heading"><div><h2>PageFire notifications</h2><p>Connect the PageFire Home Events interface for app notifications.</p></div></div><form id="pagefire-form" class="platform-form"><label class="checkbox-label"><input type="checkbox" id="pagefire-enabled"> Enable PageFire notifications</label><label>PageFire base URL<input id="pagefire-url" type="url" placeholder="http://pagefire:3000"></label><label>Event ingestion key<input id="pagefire-key" type="password" autocomplete="new-password" placeholder="Enter ingestion key"></label><p id="pagefire-help" class="field-help">The saved key is never returned. Leave blank to keep it.</p><div class="form-actions"><button class="primary-button" id="save-pagefire">Save notifications</button><button type="button" id="test-pagefire" disabled>Send test notification</button></div><p class="field-help">The test sends an info event using the saved settings.</p></form></section>
+          </section>
+          <section class="panel"><div class="panel-heading"><div><h2>Recent activity</h2><p>Saved settings, command results, and timer events.</p></div></div><div id="operations" class="list-content"></div></section>
+        </main>
+      </div>
+    </div>
+  </body>
+</html>

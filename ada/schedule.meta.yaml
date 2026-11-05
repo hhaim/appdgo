@@ -1,0 +1,39 @@
+ui: {widget: schedule_editor}
+fields:
+  disable_startup:
+    type: boolean
+    label: Skip startup reconciliation
+    help: Do not emit the current schedule state when the app initializes.
+    default: false
+  event_type:
+    type: string
+    label: Calendar event
+    help: HA event used to expand event-template rules.
+    default: hebcal.event
+  rules:
+    type: array
+    label: Rules
+    help: Rules are ordered; the first matching rule wins. Day zero uses a calendar event template.
+    required: true
+    min_items: 1
+    max_items: 64
+    items:
+      type: object
+      fields:
+        start:
+          type: object
+          required: true
+          label: Start
+          help: Start weekday and local clock time.
+          fields:
+            d: {type: integer, required: true, minimum: 0, maximum: 7, label: Day, help: 'Sunday=1 through Saturday=7; event template=0.', ui: {widget: weekday_picker}}
+            t: {type: time, required: true, label: Time, help: Local start time., ui: {widget: time_picker}}
+        end:
+          type: object
+          required: true
+          label: End
+          help: End weekday and local clock time.
+          fields:
+            d: {type: integer, required: true, minimum: 0, maximum: 7, label: Day, help: 'Sunday=1 through Saturday=7; event template=0.', ui: {widget: weekday_picker}}
+            t: {type: time, required: true, label: Time, help: Local end time., ui: {widget: time_picker}}
+        mode: {type: string, label: Mode, help: Mode passed to the app callback., default: default}

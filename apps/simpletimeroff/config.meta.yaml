@@ -1,0 +1,27 @@
+id: simple-timer-off
+schema_version: 1
+label: Simple timer off
+description: Turn off selected switches after an input starts a countdown.
+config_description: Choose a start input, an input containing minutes, and the switches to turn off.
+fields:
+  input_start:
+    type: entity
+    required: true
+    label: Start input
+    help: An on transition starts a timer. Off cancels it.
+    apply: restart
+    ui: {widget: entity_picker, group: Connections}
+  input_time:
+    type: entity
+    required: true
+    label: Duration input
+    help: Numeric HA input containing the duration in minutes. Whole minutes are used.
+    apply: restart
+    ui: {widget: entity_picker, group: Connections}
+  switchs:
+    type: entity_list
+    required: true
+    label: Switches
+    help: One entity ID per line. At expiry only usable on switches are turned off.
+    apply: restart
+    ui: {widget: entity_multi_picker, group: Outputs}

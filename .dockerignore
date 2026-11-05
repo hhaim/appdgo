@@ -1,0 +1,15 @@
+.git
+.agents
+.env
+.env.*
+data
+bin
+appdgo
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+docs
+*.md
+**/*_test.go
+internal/web/testdata
+internal/hasssim/testdata

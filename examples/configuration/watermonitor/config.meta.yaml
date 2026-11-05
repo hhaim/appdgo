@@ -1,0 +1,84 @@
+id: water-monitor
+schema_version: 1
+label: Water monitor
+description: Monitor water usage, bursts and leakage.
+config_description: Select water sensors and tap switches, then tune usage limits and watchdog thresholds.
+fields:
+  sensor_water_total:
+    type: entity
+    required: true
+    label: Water meter
+    help: Cumulative water meter reading in liters.
+    apply: restart
+    ui: {widget: entity_picker, domains: [sensor], group: Connections}
+  sensor_water_leak_detector:
+    type: entity
+    required: true
+    label: Leak output
+    help: Entity receiving leakage reports.
+    apply: restart
+    ui: {widget: entity_picker, group: Connections}
+  sensor_water_bursts:
+    type: entity
+    required: true
+    label: Burst output
+    help: Entity receiving completed burst volumes.
+    apply: restart
+    ui: {widget: entity_picker, group: Connections}
+  taps_switchs:
+    type: entity_list
+    label: Tap switches
+    help: Any active switch selects the higher burst limit.
+    default: []
+    apply: restart
+    ui: {widget: entity_multi_picker, domains: [switch], group: Connections}
+  max_day:
+    type: integer
+    required: true
+    label: Daily water limit
+    help: Usage threshold checked by the water monitor.
+    default: 2000
+    minimum: 100
+    maximum: 3000
+    unit: L
+    apply: live
+    ui: {widget: slider, step: 1, show_number_input: true, group: Limits}
+  max_burst_l0:
+    type: integer
+    required: true
+    label: Normal burst limit
+    help: Burst volume limit with no tap switch active.
+    default: 400
+    minimum: 1
+    unit: L
+    apply: live
+    ui: {widget: number_input, group: Limits}
+  max_burst_l1:
+    type: integer
+    required: true
+    label: Active tap burst limit
+    help: Burst volume limit when a tap switch is active.
+    default: 800
+    minimum: 1
+    unit: L
+    apply: live
+    ui: {widget: number_input, group: Limits}
+  watchdog_duration_min:
+    type: integer
+    required: true
+    label: Maximum flow duration
+    help: Duration threshold used by the next watchdog check.
+    default: 50
+    minimum: 1
+    unit: min
+    apply: live
+    ui: {widget: number_input, group: Watchdog}
+  watchdog_leakage_ticks:
+    type: integer
+    required: true
+    label: Leakage ticks
+    help: Leakage count threshold used by the next check.
+    default: 3
+    minimum: 1
+    apply: live
+    ui: {widget: number_input, group: Watchdog}

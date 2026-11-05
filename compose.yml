@@ -1,0 +1,28 @@
+services:
+  appdgo:
+    profiles: [real]
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: appdgo:local
+    command: ["-listen", "0.0.0.0:8080", "-db", "/data/appdgo.sqlite", "-local-container", "-profile", "real"]
+    ports:
+      - "127.0.0.1:${APPDGO_PORT:-8080}:8080"
+    environment:
+      APPDGO_ADMIN_PASSWORD: "${APPDGO_ADMIN_PASSWORD:-}"
+    volumes:
+      - appdgo-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  appdgo-data:
