@@ -47,7 +47,8 @@ func TestCalendarSchedulesOwnershipAndTimezoneRecalculation(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer r.store.Close()
-	c := &AppContext{r, "ui", r.targetGeneration, true}
+	r.status.Ready = true
+	c := &AppContext{r, "ui", r.targetGeneration, true, r.epoch}
 	fired := 0
 	daily, err := c.RunIt("20:00", func(c *AppContext, event TimerEvent) {
 		fired++
@@ -124,7 +125,7 @@ func TestReusedAppIDCannotReceiveOldDeferredCompletion(t *testing.T) {
 	go r.Run(ctx)
 	defer func() { cancel(); <-r.Done() }()
 	spec := AppSpec{ID: "reused", Initialize: func(*AppContext) error { return nil }}
-	if err := r.RegisterApp(ctx, spec); err != nil {
+	if err := registerFixtureApp(r, ctx, spec); err != nil {
 		t.Fatal(err)
 	}
 	_, err = r.call(ctx, func() (any, error) {
@@ -142,7 +143,7 @@ func TestReusedAppIDCannotReceiveOldDeferredCompletion(t *testing.T) {
 	if err := r.StopApp(ctx, spec.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.RegisterApp(ctx, spec); err != nil {
+	if err := registerFixtureApp(r, ctx, spec); err != nil {
 		t.Fatal(err)
 	}
 	_, err = r.call(ctx, func() (any, error) {

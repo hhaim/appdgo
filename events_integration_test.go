@@ -110,12 +110,12 @@ func TestMultipleAppsOwnStateListenersAndServiceCompletions(t *testing.T) {
 		}
 		return true
 	}
-	if err := r.RegisterApp(context.Background(), newApp("first", "off", "on")); err != nil {
+	if err := registerFixtureApp(r, context.Background(), newApp("first", "off", "on")); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, func() bool { return readyApps(1) })
 	auths := h.authCount.Load()
-	if err := r.RegisterApp(context.Background(), newApp("second", "on", "off")); err != nil {
+	if err := registerFixtureApp(r, context.Background(), newApp("second", "on", "off")); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, func() bool { return readyApps(2) })
@@ -207,7 +207,7 @@ func TestRejectedEventSubscriptionIsVisible(t *testing.T) {
 	h := newHA(t, map[string]string{})
 	r, _ := startRuntime(t, filepath.Join(t.TempDir(), "rejected.sqlite"))
 	configure(t, r, h)
-	if err := r.RegisterApp(context.Background(), appdgo.AppSpec{ID: "rejected", Initialize: func(c *appdgo.AppContext) error {
+	if err := registerFixtureApp(r, context.Background(), appdgo.AppSpec{ID: "rejected", Initialize: func(c *appdgo.AppContext) error {
 		_, err := c.ListenEvent(appdgo.EventSpec{Type: "rejected_event"}, func(*appdgo.AppContext, appdgo.Event) {})
 		return err
 	}}); err != nil {

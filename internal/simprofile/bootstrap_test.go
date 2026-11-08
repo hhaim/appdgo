@@ -95,17 +95,19 @@ func TestSimulatorRoundTripAndSavedProfile(t *testing.T) {
 	})
 	// Exercise the SDK's REST state write and websocket event publication against
 	// the same standalone simulator, not the older test-only fake.
-	if err := r.RegisterApp(ctx, appdgo.AppSpec{ID: "sim-sdk", Initialize: func(c *appdgo.AppContext) error {
-		_, err := c.ListenEvent(appdgo.EventSpec{Type: "sim.sdk"}, func(c *appdgo.AppContext, _ appdgo.Event) {
-			if _, err := c.SetState("sensor.temperature", appdgo.StateWrite{State: "19", Attributes: map[string]any{"unit_of_measurement": "°C"}}, nil); err != nil {
-				t.Error(err)
-			}
-			if _, err := c.FireHAEvent("sim.echo", map[string]any{"source": "sdk"}, nil); err != nil {
-				t.Error(err)
-			}
-		})
-		return err
-	}}); err != nil {
+	if err := r.RegisterAppFactory(ctx, func() (appdgo.AppSpec, error) {
+		return appdgo.AppSpec{ID: "sim-sdk", Initialize: func(c *appdgo.AppContext) error {
+			_, err := c.ListenEvent(appdgo.EventSpec{Type: "sim.sdk"}, func(c *appdgo.AppContext, _ appdgo.Event) {
+				if _, err := c.SetState("sensor.temperature", appdgo.StateWrite{State: "19", Attributes: map[string]any{"unit_of_measurement": "°C"}}, nil); err != nil {
+					t.Error(err)
+				}
+				if _, err := c.FireHAEvent("sim.echo", map[string]any{"source": "sdk"}, nil); err != nil {
+					t.Error(err)
+				}
+			})
+			return err
+		}}, nil
+	}); err != nil {
 		t.Fatal(err)
 	}
 	// Runtime app readiness includes its event stream acknowledgement.

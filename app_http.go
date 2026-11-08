@@ -49,7 +49,7 @@ func (r *Runtime) RequestApp(ctx context.Context, id string, request AppRequest)
 		if !ok || a.spec.HTTP == nil {
 			return nil, ErrNotFound
 		}
-		if !a.initialized || a.err != "" {
+		if !r.ownerDispatchReady(id) {
 			return nil, ErrNotReady
 		}
 		var response AppResponse

@@ -12,11 +12,11 @@ import (
 
 func counterContext(t *testing.T) (*AppContext, *appInstance) {
 	t.Helper()
-	r := &Runtime{apps: map[string]*appInstance{}}
+	r := &Runtime{execution: newExecution(1)}
 	a := r.newAppInstance(AppSpec{ID: "first"}, 1)
 	a.initialized = true
 	r.apps["first"] = a
-	return &AppContext{r, "first", 1, true}, a
+	return &AppContext{r, "first", 1, true, r.epoch}, a
 }
 
 func TestDynamicCounterValidationAndBounds(t *testing.T) {
@@ -82,9 +82,9 @@ func TestDynamicCountersRequireActiveOwnedCallback(t *testing.T) {
 	}
 	for name, invalid := range map[string]*AppContext{
 		"nil":              nil,
-		"expired":          {c.runtime, c.owner, c.generation, false},
-		"stale generation": {c.runtime, c.owner, 2, true},
-		"system":           {c.runtime, "system", 0, true},
+		"expired":          {c.runtime, c.owner, c.generation, false, c.runtime.epoch},
+		"stale generation": {c.runtime, c.owner, 2, true, c.runtime.epoch},
+		"system":           {c.runtime, "system", 0, true, c.runtime.epoch},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := invalid.AddCount("other_total", "Other."); err == nil {
@@ -98,7 +98,7 @@ func TestDynamicCountersRequireActiveOwnedCallback(t *testing.T) {
 	other := c.runtime.newAppInstance(AppSpec{ID: "second"}, 2)
 	other.initialized = true
 	c.runtime.apps["second"] = other
-	otherContext := &AppContext{c.runtime, "second", 2, true}
+	otherContext := &AppContext{c.runtime, "second", 2, true, c.runtime.epoch}
 	if err := otherContext.Inc("reads_total", 1); !errors.Is(err, ErrNotFound) {
 		t.Fatal("another app's counter was accessible")
 	}

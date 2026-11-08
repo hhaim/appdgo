@@ -41,13 +41,24 @@ func New(id string, config Config) appdgo.AppSpec {
 	cdb.Add(counters.NewRec("expirations_total", "Countdowns expired.", "timers", &a.expirations))
 	cdbv := counters.NewCounterDbVec("simple_timer_off")
 	cdbv.Add(cdb)
-	return appdgo.AppSpec{ID: id, Title: "Simple timer off", ReadDependencies: append([]string{config.InputStart, config.InputTime}, config.Switches...), Initialize: a.initialize, HTTP: a.handleHTTP, PrepareConfig: a.prepareConfig, UX: ux, Counters: cdbv}
+	return appdgo.AppSpec{Recreate: func() (appdgo.AppSpec, error) { return New(id, config), nil }, ID: id, Title: "Simple timer off", ReadDependencies: append([]string{config.InputStart, config.InputTime}, config.Switches...), Initialize: a.initialize, HTTP: a.handleHTTP, PrepareConfig: a.prepareConfig, UX: ux, Counters: cdbv}
 }
 func (a *app) initialize(ctx *appdgo.AppContext) error {
 	ctx.Log("SimpleTimerOff")
 	a.timer = ""
-	_, err := ctx.ListenState(appdgo.StateSpec{Entity: a.config.InputStart}, a.buttonChanged)
-	return err
+	if _, err := ctx.ListenState(appdgo.StateSpec{Entity: a.config.InputStart}, a.buttonChanged); err != nil {
+		return err
+	}
+	// Fresh startup cannot recover the old deadline. If the input is already
+	// on, start one new configured countdown instead of waiting for an edge.
+	state, err := ctx.GetState(a.config.InputStart)
+	if err != nil {
+		return err
+	}
+	if state.Usable && state.Value == "on" {
+		return a.startTimer(ctx)
+	}
+	return nil
 }
 func (a *app) timerDelay(ctx *appdgo.AppContext) (time.Duration, error) {
 	s, err := ctx.GetState(a.config.InputTime)

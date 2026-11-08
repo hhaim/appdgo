@@ -80,7 +80,7 @@ Template windows use the supplied period's local calendar dates, including its f
 
 RFC3339 offsets are preserved as instants. Legacy timestamps without offsets use the configured timezone, reject DST gaps and choose the first ambiguous occurrence. Repeated `pre` events for the same period are idempotent; older periods cannot replace a newer period. `{"state":"off"}` cancels the current dated windows and reconciles any remaining weekly rule. A duplicate `pre` cannot reopen a closed period during the same process lifetime. Invalid events leave existing windows intact and appear in `InfoSchedule.Error` and the runtime log.
 
-Event delivery is transient. After process restart, dated templates need another `pre` event from the producer. Ordinary reconnect retains the existing object and windows, but events missed while disconnected are not replayed. Domain-wide state subscriptions are not needed by this adapter.
+Event delivery is transient. After process restart, dated templates need another `pre` event from the producer. HA recovery recreates the controller and discards old dated windows; a fresh producer event is required. Events missed while disconnected are not replayed. Domain-wide state subscriptions are not needed by this adapter.
 
 ## HA event publication
 
@@ -107,7 +107,7 @@ _, err := c.SetState("sensor.effective_power", appdgo.StateWrite{
 
 This uses `POST /api/states/<entity_id>` and changes HA's representation. Physical actions continue to use `CallService`, `TurnOn` or `TurnOff`. Nil attributes omit the field; a nonnil empty map sends `{}` explicitly. `ForceUpdate` is supported. State strings are limited to 255 bytes and complete requests/results to 64 KiB.
 
-One ordered HTTP worker processes up to 32 pending writes with a 10-second request timeout. Successful 200/201 receipts are acknowledged after validation. Only subscribed HA state observations update `GetState`; the receipt never changes the cache. Write-only targets need not be cached. App stop/replacement and HA session changes cancel queued/in-flight work and suppress obsolete callbacks. An in-flight request can already have executed, so cancellation/transport loss can have an unknown outcome. There are no automatic retries or credential-bearing redirects.
+One ordered HTTP worker processes state writes under the shared default 1,024-command admission budget with a 10-second request timeout. Successful 200/201 receipts are acknowledged after validation. Only subscribed HA state observations update `GetState`; the receipt never changes the cache. Write-only targets need not be cached. App stop/replacement and HA session changes cancel queued/in-flight work and suppress obsolete callbacks. An in-flight request can already have executed, so cancellation/transport loss can have an unknown outcome. There are no automatic retries or credential-bearing redirects.
 
 ## Cached sun API and offset timers
 
@@ -122,7 +122,7 @@ _, err = c.RunAtSunrise(30*time.Minute, callback)
 
 Queries reject unusable states, missing/invalid attributes and past next-event timestamps. Offset timers accept signed offsets strictly between -24h and +24h. Handles recur and remain cancellable with `CancelTimer`. `InfoTimer.Waiting` means the next usable prediction has not arrived; its deadline is zero. A missed negative-offset occurrence waits for a later actual HA prediction.
 
-When HA advances `next_setting` before a positive-offset callback is due, today's pending callback is retained. New predictions for the same occurrence rearm the timer and fence obsolete queued firings. A fired occurrence is not repeated. The scheduler never calculates tomorrow by adding 24 hours. A previously armed prediction remains scheduled through a temporary unavailable cache/session; network actions still require HA readiness. App code must handle admission failures and choose its own output recovery policy.
+When HA advances `next_setting` before a positive-offset callback is due, today's pending callback is retained. New predictions for the same occurrence rearm the timer and fence obsolete queued firings. A fired occurrence is not repeated. The scheduler never calculates tomorrow by adding 24 hours. A temporary unavailable sun observation does not itself reset execution. HA session loss replaces the entire execution, discards old solar timers and rebuilds predictions after synchronization; network actions require HA readiness. App code must handle admission failures and choose its own output recovery policy.
 
 ## Limits and exclusions
 

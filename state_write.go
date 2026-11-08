@@ -46,15 +46,16 @@ func (c *AppContext) SetState(entity string, write StateWrite, done Completion) 
 	if err != nil || len(body) > maxSDKPayload {
 		return "", errors.New("state write must be JSON and no larger than 64 KiB")
 	}
-	if len(r.stateWrites) >= 32 {
-		return "", ErrBusy
-	}
-	id, err := r.newOperation("set_state")
+	id, err := r.newExecutionOperation("set_state")
 	if err != nil {
 		return "", err
 	}
+	if err := r.reserveCommand(id, len(body)); err != nil {
+		r.rollbackCommand(id)
+		return "", err
+	}
 	ctx, cancel := context.WithCancel(r.sessionContext)
-	job := hass.StateWriteJob{ID: id, Settings: r.settings, Entity: entity, Body: body, Context: ctx}
+	job := hass.StateWriteJob{Epoch: r.epoch, ID: id, Settings: r.settings, Entity: entity, Body: body, Context: ctx}
 	select {
 	case r.stateWriteJobs <- job:
 		r.stateWrites[id] = stateWritePending{c.owner, c.generation, cancel}
@@ -65,20 +66,25 @@ func (c *AppContext) SetState(entity string, write StateWrite, done Completion) 
 		return OperationHandle(id), nil
 	default:
 		cancel()
-		delete(r.operations, id)
-		r.opOrder = r.opOrder[:len(r.opOrder)-1]
+		r.rollbackCommand(id)
+		r.status.CommandsRejected++
 		return "", ErrBusy
 	}
 }
 
 func (r *Runtime) handleStateWrite(result hass.StateWriteResult) {
+	r.releaseCommandTransport(result.ID)
+	if result.Epoch != r.epoch {
+		r.status.CommandsDiscarded++
+		return
+	}
 	pending, ok := r.stateWrites[result.ID]
 	if !ok {
 		return
 	}
 	pending.cancel()
 	delete(r.stateWrites, result.ID)
-	if op, ok := r.operations[result.ID]; ok {
+	if op, ok := r.operations[result.ID]; ok && op.FinishedAt == nil {
 		op.Result = append(json.RawMessage(nil), result.Body...)
 		r.operations[result.ID] = op
 	}

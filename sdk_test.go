@@ -45,7 +45,7 @@ func TestRegisteredEntityFilterPrunesCacheWhenAppStops(t *testing.T) {
 		{ID: "first", ReadDependencies: []string{"light.desk", "sensor.shared"}, Initialize: func(*AppContext) error { return nil }},
 		{ID: "second", ReadDependencies: []string{"sensor.shared"}, Initialize: func(*AppContext) error { return nil }},
 	} {
-		if err := r.RegisterApp(ctx, spec); err != nil {
+		if err := registerFixtureApp(r, ctx, spec); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -117,7 +117,7 @@ func TestCancelledAndResetQueuedTimersCannotFire(t *testing.T) {
 		}
 		record = r.timers[h]
 		r.due = append(r.due, dueRecord{h, record.version})
-		c := &AppContext{r, "ui", r.targetGeneration, true}
+		c := &AppContext{r, "ui", r.targetGeneration, true, r.epoch}
 		if err = c.ResetTimer(h, 2*time.Hour); err != nil {
 			return nil, err
 		}
@@ -151,6 +151,7 @@ func TestRelativeTimerDoesNotFireBeforeDeadline(t *testing.T) {
 	fired := make(chan time.Time, 1)
 	start := time.Now()
 	_, err = r.call(context.Background(), func() (any, error) {
+		r.status.Ready = true
 		_, err := r.after(250*time.Millisecond, "ui", r.targetGeneration, func() { fired <- time.Now() })
 		return nil, err
 	})

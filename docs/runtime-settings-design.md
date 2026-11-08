@@ -2,6 +2,8 @@
 
 Date: 2026-11-03. Status: requirements and proposed API/UX contracts.
 
+The newer [HA reconnect recovery and command queue capacity design](ha-recovery-and-command-capacity-design.md) specifies fresh automation execution after connection loss. It is implemented; the ordinary reconnect timer-survival policy below describes the earlier contract and is superseded.
+
 The first settings, connection-status and entity-control implementation is now available; see [README](../README.md) and [implementation phases](implementation-phases.md). Runtime settings and entity registrations are persisted. The `app_settings` table/editor below remains a broader requirement for configurable automation instances, beyond the first entity-control slice.
 
 This extends the [Go API conversion design](appdaemon-api-conversion-design.md). “SQLL” is interpreted as SQLite, consistently with the previous project discussions. Each service image has one Home Assistant connection profile and a persistent local SQLite database. App callbacks, cache and timers remain owned by G1; storage and network work remain asynchronous.

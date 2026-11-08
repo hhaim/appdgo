@@ -3,11 +3,13 @@ package hass
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"appdgo/internal/model"
 )
@@ -68,5 +70,42 @@ func TestStateWriteCancellationAndNoRedirect(t *testing.T) {
 	job.Settings.URL = destination.URL
 	if result := writeState(client, job); result.Status != "cancelled" || sent.Load() != 0 {
 		t.Fatalf("cancelled queued write transmitted: %+v", result)
+	}
+}
+
+func TestStateWriteEpochOrderingSkipsObsoleteJobs(t *testing.T) {
+	var sent atomic.Int64
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sent.Add(1)
+		w.Write([]byte(`{"entity_id":"sensor.output","state":"new"}`))
+	}))
+	defer server.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	jobs := make(chan StateWriteJob, 3)
+	results := make(chan StateWriteResult, 3)
+	epochs := make(chan uint64, 1)
+	done := make(chan struct{})
+	defer func() { cancel(); <-done }()
+	// The fresh job intentionally arrives before the epoch-control message.
+	for _, epoch := range []uint64{2, 1} {
+		jobs <- StateWriteJob{ID: fmt.Sprint(epoch), Epoch: epoch, Settings: model.Settings{URL: server.URL, AccessToken: "fake"}, Entity: "sensor.output", Body: []byte(`{"state":"new"}`), Context: context.Background()}
+	}
+	epochs <- 1 // A delayed older update must not move the worker backwards.
+	go func() { defer close(done); RunStateWrites(ctx, jobs, results, epochs) }()
+	for i := 0; i < 2; i++ {
+		select {
+		case result := <-results:
+			if result.Epoch == 2 && result.Status != "acknowledged" {
+				t.Fatal(result)
+			}
+			if result.Epoch == 1 && result.Status != "cancelled" {
+				t.Fatal(result)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("worker did not settle queued work")
+		}
+	}
+	if sent.Load() != 1 {
+		t.Fatalf("sent %d requests, want only fresh job", sent.Load())
 	}
 }

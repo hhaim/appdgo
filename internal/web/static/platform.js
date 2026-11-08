@@ -133,7 +133,7 @@
   window.renderAppInstances=apps=>{
     $("app-list").innerHTML=apps.length?apps.map(app=>{
       const managed=instances.find(instance=>instance.id===app.id);
-      const state=app.error||(!app.enabled?"Disabled":app.ready?"Ready":"Waiting for Home Assistant and inputs");
+      const state=app.error||(!app.enabled?"Disabled":app.ready?"Ready":({suspended:"Suspended · Home Assistant disconnected",waiting_inputs:"Waiting for usable inputs",initializing:"Initializing",waiting_subscriptions:"Waiting for event subscriptions",failed:"Initialization failed"}[app.phase]||"Waiting for Home Assistant and inputs"));
       const revisions=managed?` · Saved ${app.revision} / Applied ${app.applied_revision}${app.restart_required?" · Restart required":""}`:"";
       return `<div class="list-row"><div><strong>${esc(app.title||app.id)}</strong><small>${esc(app.id)} · ${esc(state)}${esc(revisions)}</small></div><div class="app-actions">${app.url?`<a class="primary-button" href="${esc(app.url)}">Open app</a>`:""}<button data-counter-app="${esc(app.id)}" ${!app.enabled?"disabled":""}>Counters</button>${managed?`<button data-edit-instance="${esc(app.id)}" ${app.config_pending?"disabled":""}>Edit</button><button data-restart-instance="${esc(app.id)}" ${!app.enabled||app.config_pending?"disabled":""}>Restart this app</button><button data-toggle-instance="${esc(app.id)}">${managed.enabled?"Disable":"Enable"}</button><button class="danger-button" data-delete-instance="${esc(app.id)}">Delete</button>`:""}</div></div>`;
     }).join(""):'<p class="field-help">Choose an app type above to create your first instance.</p>';

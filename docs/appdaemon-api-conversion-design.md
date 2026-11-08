@@ -2,6 +2,8 @@
 
 Date: 2026-11-03. Status: architecture/design with an implemented initial slice, described below.
 
+The newer [HA reconnect recovery and command queue capacity design](ha-recovery-and-command-capacity-design.md) specifies fresh automation objects, timer-wheel replacement and epoch-based queue invalidation after connection loss. It is implemented; reconnect-survival statements below describe the earlier contract and are superseded.
+
 ## Implementation status — first slice
 
 **2026-11-04 extension:** `GetState` remains an immediate copied G1 cache read. The SDK now includes owner-scoped HA event listeners with shared subscription lifecycle, generic `CallService` with later completion/result callbacks, one-shot local-time `RunAt` and daily `RunIt`. App packages live in `apps/<name>/main.go` with optional helpers, and a host registers independent app objects on one runtime. Private Go fields hold each app's state; no app-state persistence is requested. See the updated [SDK contracts and multi-app example](../README.md#separate-app-packages-sharing-one-runtime). Daily/time-of-day schedules are now requested and implemented; astronomy remains deferred. The illustrative API tables below describe the wider design and are not an assertion that all listed helpers exist.

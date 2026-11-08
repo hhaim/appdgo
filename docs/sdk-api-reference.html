@@ -19,16 +19,18 @@ pre .tok-keyword{color:#c5a5ff}pre .tok-string{color:#91dfb4}pre .tok-number,pre
 <p>Use <code class="inline-go">c <span class="tok-operator">*</span>appdgo.<span class="tok-type">AppContext</span></code> only in the active callback. Store handles and private data in your app object, then use the fresh context passed to each callback. Callbacks run serially in G1: return promptly and keep network/file I/O outside them. Examples are independent fragments; table examples omit error handling for brevity.</p>
 <h2>1. App registration</h2>
 <pre><code class="language-go"><span class="tok-comment">// Imports: &quot;context&quot;, &quot;appdgo&quot;. runtime is a running *appdgo.Runtime.</span>
-err <span class="tok-operator">:=</span> runtime.<span class="tok-function">RegisterApp</span>(context.<span class="tok-function">Background</span>(), appdgo.<span class="tok-type">AppSpec</span>{
+err <span class="tok-operator">:=</span> runtime.<span class="tok-function">RegisterAppFactory</span>(context.<span class="tok-function">Background</span>(), <span class="tok-keyword">func</span>() (appdgo.<span class="tok-type">AppSpec</span>, <span class="tok-type">error</span>) {
+    <span class="tok-keyword">return</span> appdgo.<span class="tok-type">AppSpec</span>{
     <span class="tok-type">ID</span>: <span class="tok-string">&quot;kitchen&quot;</span>, <span class="tok-type">Title</span>: <span class="tok-string">&quot;Kitchen automation&quot;</span>,
     <span class="tok-type">ReadDependencies</span>: []<span class="tok-type">string</span>{<span class="tok-string">&quot;binary_sensor.motion&quot;</span>, <span class="tok-string">&quot;light.kitchen&quot;</span>, <span class="tok-string">&quot;sun.sun&quot;</span>},
     <span class="tok-type">Initialize</span>: <span class="tok-keyword">func</span>(c <span class="tok-operator">*</span>appdgo.<span class="tok-type">AppContext</span>) <span class="tok-type">error</span> {
         c.<span class="tok-function">Log</span>(<span class="tok-string">&quot;kitchen initialized&quot;</span>)
         <span class="tok-keyword">return</span> <span class="tok-constant">nil</span>
     },
+    }, <span class="tok-constant">nil</span>
 })
 </code></pre>
-<p>Declare exact entity IDs you read/listen to. Write-only targets need not be dependencies. Initialization waits for HA readiness and usable inputs, and can run again after reconnect. Stopping/replacing an app removes its timers, listeners and schedules.</p>
+<p>Declare exact entity IDs you read/listen to. Write-only targets need not be dependencies. Initialization waits for HA readiness and usable inputs, and runs on a fresh object after HA recovery. Stopping/replacing an app removes its timers, listeners and schedules.</p>
 <p><code>AppSpec</code> also supports <code>PrepareConfig</code> (live configuration), <code>HTTP</code> (app API), <code>UX</code> (immutable <code class="inline-go">fs.<span class="tok-type">FS</span></code> rooted at <code>index.html</code>) and <code>Counters</code> (optional prebuilt counter vector).</p>
 <h2>2. Logs and cached state</h2>
 <table>
@@ -281,7 +283,7 @@ operation, err <span class="tok-operator">=</span> c.<span class="tok-function">
 }
 <span class="tok-keyword">if</span> err <span class="tok-operator">:=</span> c.<span class="tok-function">Inc</span>(<span class="tok-string">&quot;leaks_total&quot;</span>, <span class="tok-number">1</span>); err <span class="tok-operator">!=</span> <span class="tok-constant">nil</span> { <span class="tok-keyword">return</span> err }
 </code></pre>
-<p><code>AddCount(name, help)</code> defines an app-owned counter; <code>Inc(name, delta int64)</code> adds a nonnegative value. Names start with a lowercase letter, use lowercase letters/digits/single underscores, end in <code>_total</code>, and fit in 64 characters. Identical redefinitions preserve values across reconnect initialization; app replacement/process restart resets them. There can be 256 custom counters per app, including prebuilt counters.</p>
+<p><code>AddCount(name, help)</code> defines an app-owned counter; <code>Inc(name, delta int64)</code> adds a nonnegative value. Names start with a lowercase letter, use lowercase letters/digits/single underscores, end in <code>_total</code>, and fit in 64 characters. Identical redefinitions preserve values within an execution; HA recovery, app replacement and process restart reset app counters. The service restart counter survives HA recovery. There can be 256 custom counters per app, including prebuilt counters.</p>
 <p>The shared UX shows per-app debug counters. <code>GET /api/apps/kitchen/counters?meta=1</code> returns values/descriptions; <code>GET /api/counters?app=kitchen&amp;meta=1</code> is equivalent. Prometheus scrapes <code>GET /metrics</code>; Grafana can query:</p>
 <pre><code class="language-promql">rate(appdgo_app_dynamic_leaks_total{app=&quot;kitchen&quot;}[5m])
 </code></pre>

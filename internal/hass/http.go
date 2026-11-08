@@ -15,6 +15,7 @@ import (
 )
 
 type StateWriteJob struct {
+	Epoch    uint64
 	ID       string
 	Settings model.Settings
 	Entity   string
@@ -22,21 +23,34 @@ type StateWriteJob struct {
 	Context  context.Context
 }
 type StateWriteResult struct {
+	Epoch             uint64
 	ID, Status, Error string
 	Body              json.RawMessage
 }
 
 // RunStateWrites only performs ordered HTTP I/O. Cache/operation ownership and
 // callback delivery remain in G1. Cancelled queued jobs are never transmitted.
-func RunStateWrites(ctx context.Context, jobs <-chan StateWriteJob, results chan<- StateWriteResult) {
+func RunStateWrites(ctx context.Context, jobs <-chan StateWriteJob, results chan<- StateWriteResult, epochQueues ...<-chan uint64) {
 	client := &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	defer client.CloseIdleConnections()
+	var epochs <-chan uint64
+	if len(epochQueues) > 0 {
+		epochs = epochQueues[0]
+	}
+	var epoch uint64
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case next := <-epochs:
+			epoch = max(epoch, next)
 		case job := <-jobs:
-			result := writeState(client, job)
+			epoch = max(epoch, job.Epoch)
+			result := StateWriteResult{ID: job.ID, Epoch: job.Epoch, Status: "cancelled", Error: "obsolete automation execution"}
+			if job.Epoch >= epoch {
+				result = writeState(client, job)
+				result.Epoch = job.Epoch
+			}
 			select {
 			case results <- result:
 			case <-ctx.Done():

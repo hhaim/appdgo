@@ -34,7 +34,7 @@ type app struct {
 func New(id string, config Config) appdgo.AppSpec {
 	a := &app{config: config}
 	ux, _ := fs.Sub(assets, "ux")
-	return appdgo.AppSpec{ID: id, Title: "Event service", Initialize: a.initialize, HTTP: a.handleHTTP, PrepareConfig: a.prepareConfig, UX: ux}
+	return appdgo.AppSpec{Recreate: func() (appdgo.AppSpec, error) { return New(id, config), nil }, ID: id, Title: "Event service", Initialize: a.initialize, HTTP: a.handleHTTP, PrepareConfig: a.prepareConfig, UX: ux}
 }
 
 func (a *app) initialize(c *appdgo.AppContext) error {

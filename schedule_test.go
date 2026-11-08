@@ -1,6 +1,7 @@
 package appdgo
 
 import (
+	"context"
 	"path/filepath"
 	"testing"
 	"time"
@@ -19,7 +20,8 @@ func sdkFixture(t *testing.T) (*Runtime, *AppContext) {
 	r.location = time.UTC
 	r.status.Ready, r.status.Authenticated = true, true
 	r.wsOut = make(chan hass.Command, 128)
-	return r, &AppContext{r, "ui", r.targetGeneration, true}
+	r.sessionContext = context.Background()
+	return r, &AppContext{r, "ui", r.targetGeneration, true, r.epoch}
 }
 
 func TestScheduleReconcilesModesAndFencesCallbacks(t *testing.T) {
@@ -54,7 +56,7 @@ func TestScheduleReconcilesModesAndFencesCallbacks(t *testing.T) {
 	if r.schedules[h].config.Rules[0].Mode != "first" {
 		t.Fatal("InfoSchedule exposed mutable config")
 	}
-	foreign := &AppContext{r, "system", 0, true}
+	foreign := &AppContext{r, "system", 0, true, r.epoch}
 	if _, err := foreign.CancelSchedule(h); err == nil {
 		t.Fatal("foreign cancellation allowed")
 	}

@@ -104,6 +104,7 @@ func copyValue(v any) any {
 }
 
 type Operation struct {
+	Epoch      uint64          `json:"epoch,omitempty"`
 	ID         string          `json:"id"`
 	Kind       string          `json:"kind"`
 	Status     string          `json:"status"`
@@ -114,6 +115,21 @@ type Operation struct {
 }
 
 type Status struct {
+	ExecutionEpoch            uint64     `json:"execution_epoch"`
+	AutomationRestarts        uint64     `json:"automation_restarts_total"`
+	RecoveryReason            string     `json:"recovery_reason,omitempty"`
+	RecoveryPhase             string     `json:"recovery_phase"`
+	LastRestartAt             *time.Time `json:"last_restart_at,omitempty"`
+	LastRestartDuration       float64    `json:"last_restart_duration_seconds"`
+	AppsRunning               int        `json:"apps_running"`
+	AppsWaiting               int        `json:"apps_waiting"`
+	AppsFailed                int        `json:"apps_failed"`
+	RecoveryNotificationError string     `json:"recovery_notification_error,omitempty"`
+	CommandsOutstanding       int        `json:"commands_outstanding"`
+	CommandPayloadBytes       int        `json:"command_payload_bytes"`
+	CommandsRejected          uint64     `json:"commands_rejected_total"`
+	CommandsDiscarded         uint64     `json:"commands_discarded_total"`
+
 	Phase              string     `json:"phase"`
 	URL                string     `json:"hass_url"`
 	Version            string     `json:"ha_version,omitempty"`

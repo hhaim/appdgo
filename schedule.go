@@ -196,13 +196,21 @@ func (r *Runtime) evaluateSchedule(h ScheduleHandle, now time.Time, force bool) 
 		event.Mode = rule.Mode
 		event.Rule = &rule
 	}
-	r.deferred = append(r.deferred, func() {
+	var deliver func()
+	deliver = func() {
 		active, exists := r.schedules[h]
 		if !exists || active != record || active.version != version || active.delivery != delivery {
 			return
 		}
+		if !r.ownerDispatchReady(record.owner) {
+			if len(r.deferred) < 4096 {
+				r.deferred = append(r.deferred, deliver)
+			}
+			return
+		}
 		r.invoke(record.owner, record.generation, func(c *AppContext) { record.callback(c, event) })
-	})
+	}
+	r.deferred = append(r.deferred, deliver)
 }
 
 func parsePeriodTime(value any, location *time.Location) (time.Time, error) {

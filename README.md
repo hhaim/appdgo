@@ -50,7 +50,7 @@ Open [http://127.0.0.1:8080](http://127.0.0.1:8080). In **Settings**, enter the 
 
 In **Entities**, add an existing HA entity ID such as `light.desk` and an optional display name. This adds it to this service's watch list; it does not create a device in HA. G1 keeps one deduplicated set of watched entities and registered app read dependencies. Only those entities are subscribed to and cached; unrelated updates are discarded before their states are decoded. Removing a watch or stopping an app prunes unused cached states and refreshes the subscription. No entity subscription is sent when the set is empty. Its initial state and subsequent changes arrive over the selected-entity websocket subscription. Use **On**, **Off**, or **Schedule** with a relative delay in minutes. A scheduled off checks the usable cache at expiry: an on entity receives a turn-off command; an already-off entity is skipped; an unusable entity produces a failed timer operation. **Cancel** removes a pending timer.
 
-The UI polls every two seconds. Commands return immediately with an operation ID; activity shows the later result. An HA acknowledgement is displayed separately from the observed entity state. Replacing the watch list currently resubscribes by reconnecting the HA session; ordinary relative timers continue, and stale/missing state is explicit during synchronization.
+The UI polls every two seconds. Commands return immediately with an operation ID; activity shows the later result. An HA acknowledgement is displayed separately from the observed entity state. Replacing the watch list currently resubscribes by reconnecting the HA session; all automation execution state is replaced, and stale/missing state is explicit during synchronization.
 
 The URL/token/timezone and entity list survive process restarts in SQLite. The database is created with owner-only permissions and must be placed on a persistent writable volume. Token reads return only `token_configured`; the actual token is never returned to the browser. Timer handles, operation history and compiled app registrations are in memory.
 
@@ -65,7 +65,8 @@ The service now includes a typed app catalogue, generated configuration forms an
 Register an app with declared read dependencies and an initialization callback. The runtime initializes it after its dependencies have usable cached state. All callbacks run in G1; they must return promptly.
 
 ```go
-err := runtime.RegisterApp(ctx, appdgo.AppSpec{
+err := runtime.RegisterAppFactory(ctx, func() (appdgo.AppSpec, error) {
+    return appdgo.AppSpec{
     ID: "desk-light",
     ReadDependencies: []string{"light.desk"},
     Initialize: func(c *appdgo.AppContext) error {
@@ -75,6 +76,7 @@ err := runtime.RegisterApp(ctx, appdgo.AppSpec{
             })
         return err
     },
+    }, nil
 })
 ```
 
@@ -84,7 +86,7 @@ The compiling [SimpleTimerOff example](apps/simpletimeroff/main.go) implements t
 
 ### Separate app packages sharing one runtime
 
-Each app has a folder with a `main.go` source file and optional helpers, using its own Go package name. The host executable stays in `cmd/` or `examples/`; it creates one runtime and registers app constructors. Each call to a constructor creates an independent object with private fields. Those fields survive between callbacks and reconnects in memory. They are not persisted across process restarts. Only G1 callbacks may access mutable app fields.
+Each app has a folder with a `main.go` source file and optional helpers, using its own Go package name. The host executable stays in `cmd/` or `examples/`; it creates one runtime and registers app constructors. Each call to a constructor creates an independent object with private fields. Those fields survive between callbacks. HA reconnection creates fresh app objects from retained factories and discards private fields, listeners, schedules and timers. They are not persisted across process restarts. Only G1 callbacks may access mutable app fields.
 
 ```text
 apps/
@@ -174,11 +176,11 @@ _, err := c.ListenState(appdgo.StateSpec{
 })
 ```
 
-The shared entity filter is updated dynamically from the union of app read dependencies and the UI watch list. Adding/removing an app with unchanged dependencies keeps the HA session. A changed entity filter currently reconnects the shared session and hydrates its cache; other app objects, listeners and ordinary timers survive, but in-flight service outcomes may become unknown. Event types use shared, reference-counted subscriptions and update incrementally without reconnecting. Reconnect restores surviving event subscriptions. Events during synchronization are not replayed; use `ListenState` for transitions that must read the newly applied entity cache.
+The shared entity filter is updated dynamically from the union of app read dependencies and the UI watch list. Adding/removing an app with unchanged dependencies keeps the HA session. A changed entity filter currently reconnects the shared session and hydrates its cache; every enabled app is reconstructed after HA synchronization, and in-flight service outcomes may become unknown. Event types use shared, reference-counted subscriptions and update incrementally without reconnecting. Fresh app initialization recreates event subscriptions after reconnect. Events during synchronization are not replayed; use `ListenState` for transitions that must read the newly applied entity cache.
 
 Clock schedules accept `HH:MM` or `HH:MM:SS`. They use the saved IANA timezone and check wall time on each owner tick. A nonexistent DST clock time is skipped; an ambiguous time uses its first occurrence once per local date. A late repeating timer fires once and then schedules the next future day, skipping missed occurrences. Saving a new timezone recalculates pending clock schedules and fences old queued firings; relative deadlines remain unchanged. Schedules are in memory. Callbacks must still return promptly, so the 100 ms tick is not a real-time guarantee.
 
-Stopping an app removes its listeners, timers, schedule controllers and pending completion registrations, and cancels its queued REST state writes. Already submitted HA commands may execute; stopping cannot undo them. Re-registering the same app ID uses a fresh generation, so old deferred callbacks cannot enter the replacement object. Each app owns only its own registration handles. Current limits are 32 apps, 512 watched entities, 1024 combined state/event listeners, 64 event types, 128 schedule controllers, 32 pending state writes and 64 KiB JSON command/event/result payloads. Targets of generic service calls and state writes do not have to be watched; read dependencies control cached observations.
+Stopping an app removes its listeners, timers, schedule controllers and pending completion registrations, and cancels its queued REST state writes. Already submitted HA commands may execute; stopping cannot undo them. Re-registering the same app ID uses a fresh generation, so old deferred callbacks cannot enter the replacement object. Each app owns only its own registration handles. Current limits are 256 apps, 512 watched entities, 1024 combined state/event listeners, 64 event types, 128 schedule controllers, a shared default 1,024 outstanding command budget and 64 KiB JSON command/event/result payloads. Targets of generic service calls and state writes do not have to be watched; read dependencies control cached observations.
 
 See the [schedule and HA SDK guide](docs/schedule-sdk.md) for the shared `ada.schedule` model, Hebcal templates, Sunday-first day numbering, sun scheduling, state writes and publication examples. Absolute timers retain their instant across timezone edits; relative timers retain their elapsed delay.
 
@@ -234,4 +236,21 @@ It uses installed Chrome (`APPDGO_BROWSER_CHANNEL` can select another Playwright
 
 ## Current scope and progress
 
+The [HA reconnect recovery and command queue capacity design](docs/ha-recovery-and-command-capacity-design.md) is implemented: reconnect replaces one execution object, workers skip obsolete queued commands by epoch, and fresh apps start after HA synchronization. Service configuration, HTTP/UI and supervisor scheduling remain alive.
+
 See [implementation phases](docs/implementation-phases.md) for completed work and check results. Time-of-day/weekday/absolute timers, the shared weekly/Hebcal schedule SDK, cached sun APIs and offset timers, HA event listeners/publication, asynchronous HA state writes, generic service calls, per-app counters, PageFire notifications and persisted configurable app instances are available. Domain-wide listeners remain explicitly excluded. Full listener duration/oneshot options, template/history adapters and running-timer recovery remain later work. The [heat_app.py review](docs/heat-app-conversion-review.md) lists each legacy app's conversion status.
+
+
+## HA recovery and command admission
+
+A detected HA disconnect, explicit reconnect or dependency-filter replacement ends the current execution. Recovery authenticates, validates a heartbeat and hydrates a fresh cache before initializing new app objects. The runtime replaces one execution container containing app state, timers, calendars, schedules, listeners and deferred callbacks; apps do not need termination hooks or timer cleanup loops. Supervisor deadlines and durable configuration writes survive.
+
+Register direct apps through `RegisterAppFactory(ctx, func() (AppSpec, error) { ... })`, or provide `AppSpec.Recreate` that constructs a fresh object from immutable configuration. A factory must not capture a previous app object. The shipped constructors already provide this factory; configured AppType instances retain their applied configuration separately. Saved edits requiring restart remain pending across an HA reconnect.
+
+The default shared admission limit is 1,024 outstanding app commands and 16 MiB of retained serialized request payloads, across HA REST, HA websocket and app notifications. `NewWithCommandLimits` changes these bootstrap limits. Queue-full returns an empty handle and `ErrBusy` immediately, without a callback or automatic retry. Protocol control has reserved capacity. Obsolete queued work retains its budget until the worker discards it; previously sent actions may still execute. The 16 MiB request bound is not a total process-memory limit.
+
+The main UI reports suspension/recovery, restart time/reason and running/waiting/failed counts. `GET /api/snapshot` exposes `automation_restarts_total`, `execution_epoch`, `last_restart_at`, `recovery_phase` and `recovery_notification_error`. Prometheus exports the process-lifetime service counter `appdgo_automation_restarts_total`; it survives execution replacement and resets on process restart. Failed connection retries during one suspended recovery do not increment it again. Initial process startup is not counted as an automation restart.
+
+When PageFire is enabled, the runtime sends one service-owned info notification after each recovery initialization pass, with running/waiting/failed counts. Notification failures appear in status/logs and never block recovery. Tests use local fake receivers and no live notifications.
+
+SimpleTimerOff uses an explicit fresh-start policy: if its start input is already on when initialization runs, it starts a new countdown using the configured duration. It does not recover the old elapsed deadline. Event-derived calendar windows require a fresh authoritative template after recovery; missed transient events are not replayed.

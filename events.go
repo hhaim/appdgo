@@ -63,7 +63,7 @@ func (c *AppContext) FireHAEvent(eventType string, data map[string]any, done Com
 		return "", err
 	}
 	r := c.runtime
-	id, err := r.newOperation("fire_event")
+	id, err := r.newExecutionOperation("fire_event")
 	if err != nil {
 		return "", err
 	}
@@ -194,7 +194,21 @@ func (r *Runtime) eventSubscriptionResult(frame hass.Frame) {
 		if !frame.Success {
 			stream.err = "Home Assistant rejected the event subscription; check token permissions and event type"
 			r.log("event subscription %s rejected", eventType)
+			owners := map[string]bool{}
+			for _, listener := range r.eventListeners {
+				if listener.spec.Type == eventType {
+					owners[listener.owner] = true
+				}
+			}
+			for owner := range owners {
+				if app := r.apps[owner]; app != nil {
+					app.err = stream.err
+					app.initialized = false
+					r.removeOwned(owner)
+				}
+			}
 		}
+		r.reportRecovery()
 		return
 	}
 }
@@ -206,6 +220,9 @@ func (r *Runtime) appEventReady(owner string) (bool, string) {
 			continue
 		}
 		stream := r.eventStreams[l.spec.Type]
+		if stream == nil {
+			return false, ""
+		}
 		if stream.err != "" {
 			return false, stream.err
 		}
@@ -250,7 +267,7 @@ func (r *Runtime) dispatchEvent(event Event) {
 				break
 			}
 		}
-		if matched {
+		if matched && r.ownerDispatchReady(l.owner) {
 			// Received JSON already consists of maps, slices and scalar values.
 			copy := StateSnapshot{Attributes: event.Data}.Copy()
 			ownedEvent := event

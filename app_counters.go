@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"reflect"
 	"sort"
@@ -173,6 +174,9 @@ func (r *Runtime) Counters(ctx context.Context, id string, meta, zero bool) (jso
 func (r *Runtime) Metrics(ctx context.Context) (string, error) {
 	v, err := r.call(ctx, func() (any, error) {
 		var b strings.Builder
+		fmt.Fprintf(&b, "# HELP appdgo_automation_restarts_total Automation execution restarts after HA session loss.\n# TYPE appdgo_automation_restarts_total counter\nappdgo_automation_restarts_total %d\n", r.status.AutomationRestarts)
+		fmt.Fprintf(&b, "# HELP appdgo_commands_rejected_total Commands rejected by bounded admission.\n# TYPE appdgo_commands_rejected_total counter\nappdgo_commands_rejected_total %d\n", r.status.CommandsRejected)
+		fmt.Fprintf(&b, "# TYPE appdgo_commands_outstanding gauge\nappdgo_commands_outstanding %d\n# TYPE appdgo_command_payload_bytes gauge\nappdgo_command_payload_bytes %d\n", len(r.commandLeases), r.commandBytes())
 		seen := map[string]bool{}
 		ids := []string{}
 		for id := range r.apps {

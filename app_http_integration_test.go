@@ -17,11 +17,11 @@ func TestAppsOwnHTTPAPIAndEmbeddedUX(t *testing.T) {
 	h := newHA(t, map[string]string{"input_boolean.first": "off", "input_boolean.second": "off", "input_number.minutes": "10", "switch.desk": "on"})
 	r, _ := startRuntime(t, filepath.Join(t.TempDir(), "app-http.sqlite"))
 	for _, id := range []string{"first", "second"} {
-		if err := r.RegisterApp(context.Background(), simpletimeroff.New(id, simpletimeroff.Config{InputStart: "input_boolean." + id, InputTime: "input_number.minutes", Switches: []string{"switch.desk"}})); err != nil {
+		if err := registerFixtureApp(r, context.Background(), simpletimeroff.New(id, simpletimeroff.Config{InputStart: "input_boolean." + id, InputTime: "input_number.minutes", Switches: []string{"switch.desk"}})); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := r.RegisterApp(context.Background(), eventservice.New("events", eventservice.Config{EventType: "test_action", EntityID: "switch.desk", Domain: "homeassistant", Service: "turn_on"})); err != nil {
+	if err := registerFixtureApp(r, context.Background(), eventservice.New("events", eventservice.Config{EventType: "test_action", EntityID: "switch.desk", Domain: "homeassistant", Service: "turn_on"})); err != nil {
 		t.Fatal(err)
 	}
 	handler := (&web.Server{Runtime: r, AdminPassword: "app-http-test"}).Handler()

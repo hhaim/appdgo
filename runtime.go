@@ -20,7 +20,6 @@ import (
 	"appdgo/internal/hass"
 	"appdgo/internal/model"
 	"appdgo/internal/storage"
-	"appdgo/internal/timerwheel"
 )
 
 var ErrBusy = errors.New("runtime capacity exhausted; retry later")
@@ -50,6 +49,7 @@ type pending struct {
 	kind      string
 	operation string
 	timeout   TimerHandle
+	cancel    context.CancelFunc
 }
 type logEntry struct{ message string }
 type TimerInfo struct {
@@ -72,6 +72,17 @@ type Snapshot struct {
 }
 
 type Runtime struct {
+	*execution
+	supervisor           *timerEngine
+	registrations        map[string]appRegistration
+	executionLive        bool
+	recoveryPending      bool
+	recoveryNotification string
+	stateWriteEpochs     chan uint64
+	notifyEpochs         chan uint64
+	serviceNotifyJobs    chan notificationJob
+	commandLimits        CommandLimits
+	commandLeases        map[string]*commandLease
 	// Clock and tick overrides are internal seams for controlled-time tests.
 	now               func() time.Time
 	ticks             <-chan struct{}
@@ -86,8 +97,6 @@ type Runtime struct {
 	settings          model.Settings
 	status            Status
 	entities          map[string]Entity
-	trackedEntities   map[string]bool
-	cache             map[string]StateSnapshot
 	operations        map[string]Operation
 	opOrder           []string
 	dbCallbacks       map[string]func(storage.Result)
@@ -107,17 +116,8 @@ type Runtime struct {
 	heartbeatTimer    TimerHandle
 	probeRunning      bool
 	probeResults      chan probeResult
-	wheel             *timerwheel.Wheel
-	timers            map[TimerHandle]*timerRecord
-	due               []dueRecord
-	listeners         map[ListenerHandle]listener
-	eventListeners    map[ListenerHandle]eventListener
-	eventStreams      map[string]*eventStream
-	apps              map[string]*appInstance
 	appGeneration     uint64
 	workerDone        chan struct{}
-	completions       map[string]completionRecord
-	deferred          []func()
 	bootID            string
 	networkWorkers    sync.WaitGroup
 	location          *time.Location
@@ -130,9 +130,7 @@ type Runtime struct {
 	notifyResults     chan notificationResult
 	stateWriteJobs    chan hass.StateWriteJob
 	stateWriteResults chan hass.StateWriteResult
-	stateWrites       map[string]stateWritePending
 	sessionContext    context.Context
-	schedules         map[ScheduleHandle]*scheduleRegistration
 }
 type probeResult struct {
 	id  string
@@ -156,15 +154,8 @@ func New(databasePath string) (*Runtime, error) {
 			return nil, fmt.Errorf("stored settings are invalid: %w", err)
 		}
 	}
-	wheel, err := timerwheel.New(timerTick, 1024)
-	if err != nil {
-		store.Close()
-		return nil, err
-	}
-	r := &Runtime{now: time.Now, store: store, requests: make(chan request, 64), dbJobs: make(chan storage.Job, 32), dbResults: make(chan storage.Result, 32), wsEvents: make(chan hass.Event, 256), logs: make(chan logEntry, 128), done: make(chan struct{}), settings: s, entities: map[string]Entity{}, cache: map[string]StateSnapshot{}, operations: map[string]Operation{}, dbCallbacks: map[string]func(storage.Result){}, pending: map[int]pending{}, probeResults: make(chan probeResult, 4), wheel: wheel, timers: map[TimerHandle]*timerRecord{}, listeners: map[ListenerHandle]listener{}, apps: map[string]*appInstance{}, targetGeneration: 1}
-	r.completions = map[string]completionRecord{}
-	r.eventListeners = map[ListenerHandle]eventListener{}
-	r.eventStreams = map[string]*eventStream{}
+	r := &Runtime{execution: newExecution(1), supervisor: newTimerEngine(), now: time.Now, store: store, requests: make(chan request, 64), dbJobs: make(chan storage.Job, 32), dbResults: make(chan storage.Result, 32), wsEvents: make(chan hass.Event, 256), logs: make(chan logEntry, 128), done: make(chan struct{}), settings: s, entities: map[string]Entity{}, operations: map[string]Operation{}, dbCallbacks: map[string]func(storage.Result){}, pending: map[int]pending{}, probeResults: make(chan probeResult, 4), targetGeneration: 1,
+		registrations: map[string]appRegistration{}, commandLeases: map[string]*commandLease{}, commandLimits: DefaultCommandLimits(), stateWriteEpochs: make(chan uint64, 1), notifyEpochs: make(chan uint64, 1)}
 	r.appTypes = map[string]AppType{}
 	r.instances = map[string]AppConfig{}
 	r.instanceErrors = map[string]string{}
@@ -178,12 +169,11 @@ func New(databasePath string) (*Runtime, error) {
 		r.instances[a.ID] = a
 	}
 	r.pagefire = pagefire
-	r.notifyJobs = make(chan notificationJob, 32)
-	r.notifyResults = make(chan notificationResult, 32)
-	r.stateWriteJobs = make(chan hass.StateWriteJob, 32)
-	r.stateWriteResults = make(chan hass.StateWriteResult, 32)
-	r.stateWrites = map[string]stateWritePending{}
-	r.schedules = map[ScheduleHandle]*scheduleRegistration{}
+	r.serviceNotifyJobs = make(chan notificationJob, serviceCommandReserve)
+	r.notifyJobs = make(chan notificationJob, r.commandLimits.MaxOutstanding)
+	r.notifyResults = make(chan notificationResult, r.commandLimits.MaxOutstanding)
+	r.stateWriteJobs = make(chan hass.StateWriteJob, r.commandLimits.MaxOutstanding)
+	r.stateWriteResults = make(chan hass.StateWriteResult, r.commandLimits.MaxOutstanding)
 	r.bootID = cryptorand.Text()
 	r.location = time.UTC
 	if s.Revision > 0 {
@@ -197,7 +187,7 @@ func New(databasePath string) (*Runtime, error) {
 		r.entities[e.ID] = e
 	}
 	r.refreshTrackedEntities()
-	r.status = Status{Phase: "unconfigured", Timezone: s.Timezone}
+	r.status = Status{Phase: "unconfigured", Timezone: s.Timezone, ExecutionEpoch: 1, RecoveryPhase: "suspended"}
 	return r, nil
 }
 
@@ -206,9 +196,15 @@ func New(databasePath string) (*Runtime, error) {
 func (r *Runtime) Run(ctx context.Context) {
 	r.ctx = ctx
 	r.networkWorkers.Add(1)
-	go func() { defer r.networkWorkers.Done(); runNotifications(ctx, r.notifyJobs, r.notifyResults) }()
+	go func() {
+		defer r.networkWorkers.Done()
+		runNotifications(ctx, r.notifyJobs, r.notifyResults, r.notifyEpochs, r.serviceNotifyJobs)
+	}()
 	r.networkWorkers.Add(1)
-	go func() { defer r.networkWorkers.Done(); hass.RunStateWrites(ctx, r.stateWriteJobs, r.stateWriteResults) }()
+	go func() {
+		defer r.networkWorkers.Done()
+		hass.RunStateWrites(ctx, r.stateWriteJobs, r.stateWriteResults, r.stateWriteEpochs)
+	}()
 	dbCtx, cancelDB := context.WithCancel(context.Background())
 	r.workerDone = make(chan struct{})
 	go func() { defer close(r.workerDone); r.store.Run(dbCtx, r.dbJobs, r.dbResults) }()
@@ -283,10 +279,14 @@ func tickWorker(ctx context.Context, ticks chan<- struct{}) {
 }
 
 func (r *Runtime) handleTick() {
+	r.supervisor.wheel.OnTick()
+	r.dispatchSupervisorDue(64)
 	r.wheel.OnTick()
 	r.queueCalendarDue(r.now())
 	r.dispatchDue(64)
 	r.dispatchDeferred(64)
+	r.initializeApps()
+	r.reportRecovery()
 }
 
 func (r *Runtime) handleRequest(q request) {
@@ -353,7 +353,10 @@ func (r *Runtime) log(format string, args ...any) {
 }
 
 func (r *Runtime) newOperation(kind string) (string, error) {
-	for len(r.opOrder) >= 512 {
+	return r.allocateOperation(kind, 2*r.commandLimits.MaxOutstanding+serviceCommandReserve)
+}
+func (r *Runtime) allocateOperation(kind string, capacity int) (string, error) {
+	for len(r.opOrder) >= capacity {
 		index := -1
 		for i, id := range r.opOrder {
 			if r.operations[id].FinishedAt != nil {
@@ -382,11 +385,12 @@ func (r *Runtime) finish(id, status, err string) {
 	op.Error = r.redact(err)
 	op.FinishedAt = &now
 	r.operations[id] = op
+	r.terminalCommand(id)
 	if completion, ok := r.completions[id]; ok {
 		delete(r.completions, id)
 		result := copyOperation(op)
 		r.deferred = append(r.deferred, func() {
-			r.invoke(completion.owner, completion.generation, func(c *AppContext) { c.count("completion"); completion.callback(c, result) })
+			r.deliverCompletion(completion, result)
 		})
 	}
 }
@@ -447,9 +451,6 @@ func (r *Runtime) SaveSettings(ctx context.Context, in SettingsInput) (string, e
 			r.location = location
 			if old.Timezone != r.settings.Timezone {
 				r.recalculateCalendar(r.now())
-			}
-			if old.URL != r.settings.URL {
-				r.resetApps()
 			}
 			if old.URL != r.settings.URL || old.AccessToken != r.settings.AccessToken || old.Revision == 0 {
 				r.restart()
@@ -611,16 +612,15 @@ func (r *Runtime) entityIDs() []string {
 	return ids
 }
 func (r *Runtime) invalidate() {
-	for id, s := range r.cache {
-		s.Usable = false
-		r.cache[id] = s
-	}
 	r.status.Ready = false
 	r.status.Authenticated = false
 	r.status.TransportConnected = false
 }
 func (r *Runtime) clearSession() {
-	r.cancelStateWrites("")
+	r.invalidate()
+	if r.executionLive {
+		r.replaceExecution()
+	}
 	r.sessionContext = nil
 	if r.connCancel != nil {
 		r.connCancel()
@@ -630,19 +630,22 @@ func (r *Runtime) clearSession() {
 	r.cancelTimer(r.heartbeatTimer)
 	r.cancelTimer(r.bootstrapTimer)
 	for id, p := range r.pending {
+		if p.cancel != nil {
+			p.cancel()
+		}
 		r.cancelTimer(p.timeout)
 		if p.operation != "" {
 			r.finish(p.operation, "unknown", "connection interrupted; remote outcome is unknown")
 		}
 		delete(r.pending, id)
 	}
-	r.invalidate()
+	r.cache = map[string]StateSnapshot{}
 	r.wsOut = nil
-	for _, stream := range r.eventStreams {
-		stream.id, stream.ready, stream.err = 0, false, ""
-	}
 }
 func (r *Runtime) restart() {
+	if r.executionLive {
+		r.status.RecoveryReason = "Home Assistant session restarted"
+	}
 	r.clearSession()
 	r.generation++
 	r.status.ReconnectAttempt = 0
@@ -665,12 +668,24 @@ func (r *Runtime) startSession() {
 	ctx, cancel := context.WithCancel(r.ctx)
 	r.sessionContext = ctx
 	r.connCancel = cancel
-	r.wsOut = make(chan hass.Command, 128)
+	// Keep command IDs ordered on the wire. Application leases limit app jobs,
+	// leaving reserved protocol slots in this single FIFO.
+	r.wsOut = make(chan hass.Command, r.commandLimits.MaxOutstanding+serviceCommandReserve)
 	s, generation, session, out := r.settings, r.generation, r.session, r.wsOut
 	r.networkWorkers.Add(1)
-	go func() { defer r.networkWorkers.Done(); hass.Run(ctx, s, generation, session, out, r.wsEvents) }()
+	go func() {
+		defer r.networkWorkers.Done()
+		hass.Run(ctx, s, generation, session, out, r.wsEvents)
+		select {
+		case r.wsEvents <- hass.Event{Kind: "session_closed", Session: session, Generation: generation}:
+		case <-r.ctx.Done():
+		}
+	}()
 }
 func (r *Runtime) disconnect(reason string, auth bool) {
+	if r.executionLive {
+		r.status.RecoveryReason = r.redact(reason)
+	}
 	r.clearSession()
 	r.status.LastError = r.redact(reason)
 	if auth {
@@ -691,35 +706,66 @@ func (r *Runtime) send(kind string, message map[string]any, op string) (int, err
 	if r.wsOut == nil || !r.status.Authenticated {
 		return 0, ErrNotReady
 	}
-	if len(r.pending) >= 128 {
+	protocol := op == ""
+	protocolCount := 0
+	for _, p := range r.pending {
+		if p.operation == "" {
+			protocolCount++
+		}
+	}
+	if protocol && protocolCount >= serviceCommandReserve {
 		return 0, ErrBusy
 	}
 	r.commandID++
-	id := r.commandID
+	id, session := r.commandID, r.session
 	message["id"] = id
+	if !protocol {
+		raw, err := json.Marshal(message)
+		if err != nil || len(raw) > maxSDKPayload {
+			return 0, errors.New("command exceeds 64 KiB")
+		}
+		if err = r.reserveCommand(op, len(raw)); err != nil {
+			return 0, err
+		}
+		r.commandLeases[op].session = r.session
+	}
+	ctx, cancel := context.WithCancel(r.sessionContext)
 	timer, err := r.after(10*time.Second, "system", 0, func() {
+		if r.session != session {
+			return
+		}
 		p, ok := r.pending[id]
 		if !ok {
 			return
 		}
+		p.cancel()
 		delete(r.pending, id)
 		if p.operation != "" {
 			r.finish(p.operation, "unknown", "Home Assistant response timed out; remote outcome is unknown")
 		}
-		if p.kind == "ping" || p.kind == "subscribe" || p.kind == "event_subscribe" || p.kind == "event_unsubscribe" {
+		if p.operation == "" {
 			r.disconnect("Home Assistant heartbeat or subscription timed out", false)
 		}
 	})
 	if err != nil {
+		cancel()
+		if !protocol {
+			delete(r.commandLeases, op)
+		}
 		return 0, err
 	}
-	r.pending[id] = pending{kind, op, timer}
+	r.pending[id] = pending{kind: kind, operation: op, timeout: timer, cancel: cancel}
 	select {
-	case r.wsOut <- hass.Command{ID: id, Message: message}:
+	case r.wsOut <- hass.Command{ID: id, Message: message, Epoch: r.epoch, Operation: op, Context: ctx}:
 		return id, nil
 	default:
+		cancel()
 		r.cancelTimer(timer)
 		delete(r.pending, id)
+		if !protocol {
+			delete(r.commandLeases, op)
+			r.status.CommandsRejected++
+		}
 		return 0, ErrBusy
 	}
 }
@@ -739,18 +785,25 @@ func (r *Runtime) maybeReady() {
 	r.status.LastError = ""
 	r.status.ReconnectAttempt = 0
 	if !wasReady {
+		r.executionLive = true
+		r.status.RecoveryPhase = "initializing"
 		r.initializeApps()
-		// Timers may have crossed a boundary while HA was unavailable. Restore
-		// each controller's current phase after the new cache is synchronized.
-		now := r.now().In(r.location)
-		for handle, schedule := range r.schedules {
-			if schedule.hasState || !schedule.config.DisableStartup {
-				r.evaluateSchedule(handle, now, true)
-			}
-		}
+		r.reportRecovery()
 	}
 }
 func (r *Runtime) handleWS(ev hass.Event) {
+	if ev.Kind == "session_closed" {
+		for id, lease := range r.commandLeases {
+			if lease.session == ev.Session {
+				r.releaseCommandTransport(id)
+			}
+		}
+		return
+	}
+	if ev.Kind == "released" {
+		r.releaseCommandTransport(ev.Operation)
+		return
+	}
 	if ev.Generation != r.generation || ev.Session != r.session || r.wsOut == nil {
 		return
 	}
@@ -822,6 +875,9 @@ func (r *Runtime) handleWS(ev hass.Event) {
 			return
 		}
 		delete(r.pending, f.ID)
+		if p.cancel != nil {
+			p.cancel()
+		}
 		r.cancelTimer(p.timeout)
 		if p.kind == "ping" {
 			if f.Type != "pong" {
@@ -952,6 +1008,7 @@ func (r *Runtime) applyDelta(raw json.RawMessage, initial bool) error {
 	}
 	if !initial && r.status.Ready {
 		r.initializeApps()
+		r.reportRecovery()
 	}
 	return nil
 }
@@ -1004,7 +1061,9 @@ func (r *Runtime) Snapshot(ctx context.Context) (Snapshot, error) {
 		s.SavedRevision = r.settings.Revision
 		s.AppliedRevision = r.settings.Revision
 		s.LocalTime = r.now().In(r.location).Format(time.RFC3339)
-		for _, field := range []**time.Time{&s.ConnectedAt, &s.LastMessageAt, &s.LastHeartbeatAt} {
+		s.CommandsOutstanding = len(r.commandLeases)
+		s.CommandPayloadBytes = r.commandBytes()
+		for _, field := range []**time.Time{&s.ConnectedAt, &s.LastMessageAt, &s.LastHeartbeatAt, &s.LastRestartAt} {
 			if *field != nil {
 				t := **field
 				*field = &t
@@ -1037,7 +1096,7 @@ func (r *Runtime) Snapshot(ctx context.Context) (Snapshot, error) {
 			if appErr == "" {
 				appErr = listenerErr
 			}
-			info := AppInfo{ID: app.spec.ID, Ready: app.initialized && appErr == "" && r.appReady(app) && ready, Error: appErr, Title: app.spec.Title, Enabled: true}
+			info := AppInfo{Phase: r.appPhase(app), ID: app.spec.ID, Ready: app.initialized && appErr == "" && r.appReady(app) && ready, Error: appErr, Title: app.spec.Title, Enabled: true}
 			if config, ok := r.instances[app.spec.ID]; ok {
 				info.Type = config.Type
 				info.Revision = config.Revision

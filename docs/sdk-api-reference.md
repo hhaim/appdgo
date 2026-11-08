@@ -10,17 +10,19 @@ Use `c *appdgo.AppContext` only in the active callback. Store handles and privat
 
 ```go
 // Imports: "context", "appdgo". runtime is a running *appdgo.Runtime.
-err := runtime.RegisterApp(context.Background(), appdgo.AppSpec{
+err := runtime.RegisterAppFactory(context.Background(), func() (appdgo.AppSpec, error) {
+    return appdgo.AppSpec{
     ID: "kitchen", Title: "Kitchen automation",
     ReadDependencies: []string{"binary_sensor.motion", "light.kitchen", "sun.sun"},
     Initialize: func(c *appdgo.AppContext) error {
         c.Log("kitchen initialized")
         return nil
     },
+    }, nil
 })
 ```
 
-Declare exact entity IDs you read/listen to. Write-only targets need not be dependencies. Initialization waits for HA readiness and usable inputs, and can run again after reconnect. Stopping/replacing an app removes its timers, listeners and schedules.
+Declare exact entity IDs you read/listen to. Write-only targets need not be dependencies. Initialization waits for HA readiness and usable inputs, and runs on a fresh object after HA recovery. Stopping/replacing an app removes its timers, listeners and schedules.
 
 `AppSpec` also supports `PrepareConfig` (live configuration), `HTTP` (app API), `UX` (immutable `fs.FS` rooted at `index.html`) and `Counters` (optional prebuilt counter vector).
 
@@ -200,7 +202,7 @@ if err := c.AddCount("leaks_total", "Leak incidents detected."); err != nil {
 if err := c.Inc("leaks_total", 1); err != nil { return err }
 ```
 
-`AddCount(name, help)` defines an app-owned counter; `Inc(name, delta int64)` adds a nonnegative value. Names start with a lowercase letter, use lowercase letters/digits/single underscores, end in `_total`, and fit in 64 characters. Identical redefinitions preserve values across reconnect initialization; app replacement/process restart resets them. There can be 256 custom counters per app, including prebuilt counters.
+`AddCount(name, help)` defines an app-owned counter; `Inc(name, delta int64)` adds a nonnegative value. Names start with a lowercase letter, use lowercase letters/digits/single underscores, end in `_total`, and fit in 64 characters. Identical redefinitions preserve values within an execution; HA recovery, app replacement and process restart reset app counters. The service restart counter survives HA recovery. There can be 256 custom counters per app, including prebuilt counters.
 
 The shared UX shows per-app debug counters. `GET /api/apps/kitchen/counters?meta=1` returns values/descriptions; `GET /api/counters?app=kitchen&meta=1` is equivalent. Prometheus scrapes `GET /metrics`; Grafana can query:
 

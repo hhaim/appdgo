@@ -147,8 +147,9 @@ func TestLiveConfigPendingRestartAndServiceRestore(t *testing.T) {
 		t.Fatal(status)
 	}
 	status = tuningStatus(t, r, "second")
-	if status["count"] != float64(1) || status["initializations"] != float64(1) {
-		t.Fatalf("other app was reset: %v", status)
+	// Changing the dependency union replaces the HA session and restarts the group.
+	if status["count"] != float64(0) || status["initializations"] != float64(1) {
+		t.Fatalf("group recovery did not recreate the other app: %v", status)
 	}
 	// An extra edit pending restart is applied on full service restart.
 	save("first", 4, 1500, "sensor.first")
@@ -295,5 +296,67 @@ func TestRestartFencesOnlyItsOwnedTimer(t *testing.T) {
 	}
 	if counts["first"] != 1 || counts["second"] != 1 {
 		t.Fatal(counts)
+	}
+}
+
+func TestConfigCommitDuringRecoveryResolvesFreshInstance(t *testing.T) {
+	ctx := context.Background()
+	h := newHA(t, map[string]string{"sensor.first": "0", "sensor.second": "0"})
+	path := filepath.Join(t.TempDir(), "commit-recovery.sqlite")
+	r, _ := startRuntime(t, path)
+	var factories atomic.Int64
+	if err := r.RegisterType(ctx, tuningType(t, &factories)); err != nil {
+		t.Fatal(err)
+	}
+	input := appdgo.InstanceInput{ID: "first", Type: "tuning", Name: "First", Enabled: true, Config: []byte(`{"input":"sensor.first","max_day":2000}`)}
+	operation, err := r.SaveInstance(ctx, input, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitOp(t, r, operation)
+	configure(t, r, h)
+	waitAppReady(t, r, "first")
+	release, err := r.BlockSystemTestStorage(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	input.ExpectedRevision = 1
+	input.Config = []byte(`{"input":"sensor.first","max_day":1800}`)
+	operation, err = r.SaveInstance(ctx, input, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = r.Reconnect(ctx); err != nil {
+		t.Fatal(err)
+	}
+	waitAppReady(t, r, "first")
+	if got := tuningStatus(t, r, "first"); got["max_day"] != float64(2000) {
+		t.Fatal("uncommitted change applied", got)
+	}
+	release()
+	if result := waitOp(t, r, operation); result.Status != "completed" {
+		t.Fatal(result)
+	}
+	if got := tuningStatus(t, r, "first"); got["max_day"] != float64(1800) {
+		t.Fatal("commit targeted the discarded object", got)
+	}
+	input.ExpectedRevision = 2
+	input.Config = []byte(`{"input":"sensor.second","max_day":1700}`)
+	operation, err = r.SaveInstance(ctx, input, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitOp(t, r, operation)
+	if _, err = r.Reconnect(ctx); err != nil {
+		t.Fatal(err)
+	}
+	waitAppReady(t, r, "first")
+	if got := tuningStatus(t, r, "first"); got["input"] != "sensor.first" || got["max_day"] != float64(1800) {
+		t.Fatal("reconnect applied a pending structural edit", got)
+	}
+	app := snap(t, r).Apps[0]
+	if app.AppliedRevision != 2 || app.Revision != 3 || !app.RestartRequired {
+		t.Fatal("saved/applied revisions lost", app)
 	}
 }

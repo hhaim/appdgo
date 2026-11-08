@@ -72,7 +72,7 @@ func (r *Runtime) callService(call ServiceCall, kind string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	id, err := r.newOperation(kind)
+	id, err := r.newExecutionOperation(kind)
 	if err != nil {
 		return "", err
 	}

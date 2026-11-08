@@ -34,7 +34,7 @@ func TestDynamicCountersExportIsolationAndLifecycle(t *testing.T) {
 		}}
 	}
 	for _, id := range []string{"first-app", "second-app"} {
-		if err := r.RegisterApp(context.Background(), makeSpec(id)); err != nil {
+		if err := registerFixtureApp(r, context.Background(), makeSpec(id)); err != nil {
 			t.Fatal(err)
 		}
 		waitAppReady(t, r, id)
@@ -83,10 +83,10 @@ func TestDynamicCountersExportIsolationAndLifecycle(t *testing.T) {
 	}
 	waitFor(t, func() bool { return h.authCount.Load() >= 2 && snap(t, r).Status.Ready })
 	waitAppReady(t, r, "first-app")
-	assertCount("first-app", 2)
+	assertCount("first-app", 0)
 	appRequest(t, r, "first-app", "increment", "")
-	assertCount("first-app", 4)
-	// Changing the HA target reinitializes the same app objects.
+	assertCount("first-app", 2)
+	// Changing the HA target constructs fresh app objects.
 	otherHA := newHA(t, map[string]string{})
 	op, err := r.SaveSettings(context.Background(), appdgo.SettingsInput{URL: otherHA.server.URL, Timezone: "Asia/Jerusalem", ExpectedRevision: snap(t, r).Settings.Revision})
 	if err != nil {
@@ -96,14 +96,14 @@ func TestDynamicCountersExportIsolationAndLifecycle(t *testing.T) {
 		t.Fatal(result)
 	}
 	waitFor(t, func() bool { return initialized.Load() >= 4 && snap(t, r).Status.Ready })
-	assertCount("first-app", 4)
+	assertCount("first-app", 0)
 	if err := r.StopApp(context.Background(), "first-app"); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(get("/metrics").Body.String(), `app="first-app"`) {
 		t.Fatal("stopped app retained exported series")
 	}
-	if err := r.RegisterApp(context.Background(), makeSpec("first-app")); err != nil {
+	if err := registerFixtureApp(r, context.Background(), makeSpec("first-app")); err != nil {
 		t.Fatal(err)
 	}
 	waitAppReady(t, r, "first-app")

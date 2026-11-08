@@ -50,7 +50,7 @@ func TestPublishHAEventCopiesPayloadAndDoesNotReplay(t *testing.T) {
 	configure(t, r, h)
 	received := make(chan appdgo.Event, 8)
 	done := make(chan appdgo.OperationResult, 8)
-	if err := r.RegisterApp(context.Background(), appdgo.AppSpec{ID: "publisher", Initialize: func(c *appdgo.AppContext) error {
+	if err := registerFixtureApp(r, context.Background(), appdgo.AppSpec{ID: "publisher", Initialize: func(c *appdgo.AppContext) error {
 		_, err := c.ListenEvent(appdgo.EventSpec{Type: "shared_event"}, func(_ *appdgo.AppContext, e appdgo.Event) { received <- e })
 		return err
 	}, HTTP: func(c *appdgo.AppContext, request appdgo.AppRequest) (appdgo.AppResponse, error) {
@@ -160,7 +160,7 @@ func TestStateWritesStayOffG1AndOnlySubscriptionsChangeCache(t *testing.T) {
 	waitOp(t, r, save)
 	results := make(chan appdgo.OperationResult, 8)
 	timer := make(chan struct{}, 1)
-	if err := r.RegisterApp(context.Background(), appdgo.AppSpec{ID: "writer", ReadDependencies: []string{"sensor.output"}, Initialize: func(c *appdgo.AppContext) error { return nil }, HTTP: func(c *appdgo.AppContext, req appdgo.AppRequest) (appdgo.AppResponse, error) {
+	if err := registerFixtureApp(r, context.Background(), appdgo.AppSpec{ID: "writer", ReadDependencies: []string{"sensor.output"}, Initialize: func(c *appdgo.AppContext) error { return nil }, HTTP: func(c *appdgo.AppContext, req appdgo.AppRequest) (appdgo.AppResponse, error) {
 		if req.Path == "cache" {
 			state, err := c.GetState("sensor.output")
 			if err != nil {
@@ -274,7 +274,7 @@ func TestStoppedAppCancelsQueuedStateWritesAndCallbacks(t *testing.T) {
 		}
 		return appdgo.JSONResponse(202, handle)
 	}}
-	if err := r.RegisterApp(context.Background(), spec); err != nil {
+	if err := registerFixtureApp(r, context.Background(), spec); err != nil {
 		t.Fatal(err)
 	}
 	waitAppReady(t, r, "writer")
@@ -293,7 +293,7 @@ func TestStoppedAppCancelsQueuedStateWritesAndCallbacks(t *testing.T) {
 			t.Fatal(op)
 		}
 	}
-	if err := r.RegisterApp(context.Background(), spec); err != nil {
+	if err := registerFixtureApp(r, context.Background(), spec); err != nil {
 		t.Fatal(err)
 	}
 	waitAppReady(t, r, "writer")
@@ -314,7 +314,7 @@ func TestScheduleRestoresCurrentPhaseAfterReconnect(t *testing.T) {
 	r, _ := startRuntime(t, filepath.Join(t.TempDir(), "schedule-reconnect.sqlite"))
 	configure(t, r, h)
 	events := make(chan appdgo.ScheduleEvent, 8)
-	if err := r.RegisterApp(context.Background(), appdgo.AppSpec{ID: "weekly", Initialize: func(c *appdgo.AppContext) error {
+	if err := registerFixtureApp(r, context.Background(), appdgo.AppSpec{ID: "weekly", Initialize: func(c *appdgo.AppContext) error {
 		now, _ := c.Now()
 		day := int(now.Weekday()) + 1
 		endDay := (day % 7) + 1

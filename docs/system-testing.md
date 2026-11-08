@@ -90,3 +90,12 @@ switches are atomic so tests can change them while the connection is running.
 This first harness covers scripted examples. Random action-sequence generation,
 record/replay, process-kill recovery, real-HA compatibility, and broad fault
 matrices remain future work. Timers are still in memory across process restart.
+
+
+## HA group recovery checks
+
+`recovery_test.go` checks whole-execution replacement without stopping old wheel entries, service-timer survival, old callback/receipt suppression, count/byte admission limits, 600 queued writes, protocol reserve and the service restart counter/notification. A test-only weak reference and explicit GC verify that the old execution graph can become unreachable. Production recovery never forces GC.
+
+`recovery_integration_test.go` uses real local WebSocket reconnection and a fake PageFire HTTP receiver to assert fresh private app state, one restart summary and a persistent service counter. `TestConfigCommitDuringRecoveryResolvesFreshInstance` blocks the storage worker using the test-only barrier and verifies that a later commit targets the reconstructed app while structural edits remain pending.
+
+The existing browser smoke test also checks the persistent recovery banner and Prometheus counter after an explicit reconnect. All fixtures use synthetic credentials and local servers.

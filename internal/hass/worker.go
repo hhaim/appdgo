@@ -27,8 +27,11 @@ type Frame struct {
 	} `json:"error"`
 }
 type Command struct {
-	ID      int
-	Message map[string]any
+	Epoch     uint64
+	Operation string
+	Context   context.Context
+	ID        int
+	Message   map[string]any
 }
 type Event struct {
 	Generation uint64
@@ -37,6 +40,7 @@ type Event struct {
 	Frame      Frame
 	ID         int
 	Error      string
+	Operation  string
 }
 type Sink func(Event) bool
 
@@ -95,12 +99,32 @@ var ErrAuth = errors.New("Home Assistant rejected the access token")
 func Run(ctx context.Context, s model.Settings, generation, session uint64, commands <-chan Command, events chan<- Event) {
 	emit := func(kind string, frame Frame, id int, err string) bool {
 		select {
-		case events <- Event{generation, session, kind, frame, id, err}:
+		case events <- Event{Generation: generation, Session: session, Kind: kind, Frame: frame, ID: id, Error: err}:
 			return true
 		case <-ctx.Done():
 			return false
 		}
 	}
+	release := func(cmd Command) {
+		if cmd.Operation == "" {
+			return
+		}
+		select {
+		case events <- Event{Generation: generation, Session: session, Kind: "released", Operation: cmd.Operation}:
+		case <-ctx.Done():
+			// G1 releases all leases for this terminated session separately.
+		}
+	}
+	defer func() {
+		for {
+			select {
+			case cmd := <-commands:
+				release(cmd)
+			default:
+				return
+			}
+		}
+	}()
 	phase := func(p string) {
 		if strings.HasPrefix(p, "authenticated:") {
 			emit("authenticated", Frame{Version: strings.TrimPrefix(p, "authenticated:")}, 0, "")
@@ -142,6 +166,21 @@ func Run(ctx context.Context, s model.Settings, generation, session uint64, comm
 		}
 	}()
 	defer func() { cancelReader(); closeConn(); <-readerDone }()
+	send := func(cmd Command) bool {
+		defer release(cmd)
+		if cmd.Context != nil && cmd.Context.Err() != nil {
+			return true
+		}
+		if !emit("sending", Frame{}, cmd.ID, "") {
+			return false
+		}
+		c.SetWriteDeadline(time.Now().Add(10 * time.Second))
+		if err := c.WriteJSON(cmd.Message); err != nil {
+			emit("disconnected", Frame{}, 0, "Home Assistant websocket write failed; command outcome may be unknown")
+			return false
+		}
+		return emit("sent", Frame{}, cmd.ID, "")
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -154,15 +193,7 @@ func Run(ctx context.Context, s model.Settings, generation, session uint64, comm
 				return
 			}
 		case cmd := <-commands:
-			if !emit("sending", Frame{}, cmd.ID, "") {
-				return
-			}
-			c.SetWriteDeadline(time.Now().Add(10 * time.Second))
-			if err := c.WriteJSON(cmd.Message); err != nil {
-				emit("disconnected", Frame{}, 0, "Home Assistant websocket write failed; command outcome may be unknown")
-				return
-			}
-			if !emit("sent", Frame{}, cmd.ID, "") {
+			if !send(cmd) {
 				return
 			}
 		}

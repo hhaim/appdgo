@@ -196,7 +196,7 @@ func (r *Runtime) instanceCapacity(a AppConfig, spec AppSpec) error {
 	if a.Enabled {
 		count++
 	}
-	if count > 32 {
+	if count > 256 {
 		return ErrBusy
 	}
 	set := map[string]bool{}
@@ -227,8 +227,12 @@ func (r *Runtime) installInstance(a AppConfig, spec AppSpec) error {
 	}
 	r.removeOwned(a.ID)
 	delete(r.apps, a.ID)
+	delete(r.registrations, a.ID)
 	delete(r.instanceErrors, a.ID)
 	if a.Enabled {
+		manifest := a
+		manifest.Config = append(json.RawMessage(nil), a.Config...)
+		r.registrations[a.ID] = appRegistration{factory: func() (AppSpec, error) { return r.buildInstance(manifest) }, config: manifest, id: a.ID, title: a.Name, dependencies: append([]string(nil), spec.ReadDependencies...)}
 		r.appGeneration++
 		r.apps[a.ID] = r.newAppInstance(spec, r.appGeneration)
 		r.apps[a.ID].appliedConfig = append(json.RawMessage(nil), a.Config...)
@@ -262,7 +266,7 @@ func (r *Runtime) SaveInstance(ctx context.Context, in InstanceInput, create boo
 		if _, ephemeral := r.apps[in.ID]; ephemeral && !exists {
 			return nil, errors.New("ID belongs to a compiled app instance")
 		}
-		if create && len(r.instances)+len(r.instancePending) >= 32 {
+		if create && len(r.instances)+len(r.instancePending) >= 256 {
 			return nil, ErrBusy
 		}
 		t, ok := r.appTypes[in.Type]
@@ -290,17 +294,16 @@ func (r *Runtime) SaveInstance(ctx context.Context, in InstanceInput, create boo
 		}
 		active := r.apps[a.ID]
 		replace := !exists || old.Enabled != a.Enabled || (a.Enabled && active == nil)
-		var apply func()
+		live := false
 		if !replace && active != nil && a.Enabled && t.canApplyLive(active.appliedConfig, config) {
-			if sameConfig(active.appliedConfig, config) {
-				apply = func() {}
-			} else if active.spec.PrepareConfig != nil {
-				apply, err = prepareConfig(active.spec.PrepareConfig, config)
-				if err != nil {
+			live = sameConfig(active.appliedConfig, config) || active.spec.PrepareConfig != nil
+			if live && !sameConfig(active.appliedConfig, config) {
+				if _, err := prepareConfig(active.spec.PrepareConfig, config); err != nil {
 					return nil, err
 				}
 			}
 		}
+		active = nil // Never capture an old app in the durable completion.
 		var operation string
 		operation, err = r.persist("save_app_instance", func(db *sql.DB) (any, error) { return storage.SaveApp(db, a, in.ExpectedRevision, create) }, func(result storage.Result) {
 			committed := result.Value.(AppConfig)
@@ -313,8 +316,25 @@ func (r *Runtime) SaveInstance(ctx context.Context, in InstanceInput, create boo
 					return
 				}
 				r.refreshAppSubscriptions(before)
-			} else if apply != nil && r.apps[a.ID] == active {
-				if err := installConfig(apply); err != nil {
+			} else if live {
+				current := r.apps[a.ID]
+				if current == nil || !t.canApplyLive(current.appliedConfig, config) {
+					r.instanceOperationResult(operation, a.ID)
+					return
+				}
+				apply := func() {}
+				var err error
+				if !sameConfig(current.appliedConfig, config) {
+					if current.spec.PrepareConfig == nil {
+						r.instanceOperationResult(operation, a.ID)
+						return
+					}
+					apply, err = prepareConfig(current.spec.PrepareConfig, config)
+				}
+				if err == nil {
+					err = installConfig(apply)
+				}
+				if err != nil {
 					// A broken app hook must not take down the owner. Its state
 					// is uncertain; stop only this instance and require restart.
 					before := r.entityIDs()
@@ -326,9 +346,15 @@ func (r *Runtime) SaveInstance(ctx context.Context, in InstanceInput, create boo
 					r.finish(operation, "failed", "configuration saved, but live application failed; restart this app")
 					return
 				}
-				active.appliedConfig = append(json.RawMessage(nil), config...)
-				active.appliedRevision = committed.Revision
-				active.spec.Title = committed.Name
+				current.appliedConfig = append(json.RawMessage(nil), config...)
+				current.appliedRevision = committed.Revision
+				current.spec.Title = committed.Name
+				manifest := committed
+				manifest.Config = append(json.RawMessage(nil), config...)
+				registration := r.registrations[a.ID]
+				registration.config = manifest
+				registration.factory = func() (AppSpec, error) { return r.buildInstance(manifest) }
+				r.registrations[a.ID] = registration
 			}
 			r.instanceOperationResult(operation, a.ID)
 		})
@@ -360,6 +386,7 @@ func (r *Runtime) DeleteInstance(ctx context.Context, id string, expected int64)
 			r.removeOwned(id)
 			delete(r.apps, id)
 			delete(r.instances, id)
+			delete(r.registrations, id)
 			delete(r.instanceErrors, id)
 			r.refreshTrackedEntities()
 			r.refreshAppSubscriptions(before)

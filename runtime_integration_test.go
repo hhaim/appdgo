@@ -319,7 +319,7 @@ func TestSubscriptionsOnlyIncludeRegisteredEntities(t *testing.T) {
 		{ID: "first", ReadDependencies: []string{"light.desk", "sensor.shared"}, Initialize: func(*appdgo.AppContext) error { return nil }},
 		{ID: "second", ReadDependencies: []string{"sensor.shared"}, Initialize: func(*appdgo.AppContext) error { return nil }},
 	} {
-		if err := r.RegisterApp(context.Background(), spec); err != nil {
+		if err := registerFixtureApp(r, context.Background(), spec); err != nil {
 			t.Fatal(err)
 		}
 		if spec.ID == "first" {
@@ -406,7 +406,7 @@ func TestStateCallbacksCachedReadsAndRelativeCommand(t *testing.T) {
 	observed := make(chan string, 8)
 	completed := make(chan string, 1)
 	readErrors := make(chan error, 8)
-	err := r.RegisterApp(context.Background(), appdgo.AppSpec{ID: "test", ReadDependencies: []string{"light.desk"}, Initialize: func(c *appdgo.AppContext) error {
+	err := registerFixtureApp(r, context.Background(), appdgo.AppSpec{ID: "test", ReadDependencies: []string{"light.desk"}, Initialize: func(c *appdgo.AppContext) error {
 		_, err := c.ListenState(appdgo.StateSpec{Entity: "light.desk"}, func(c *appdgo.AppContext, change appdgo.StateChange) {
 			s, err := c.GetState("light.desk")
 			if err != nil || s.Value != change.New.Value {
@@ -526,7 +526,7 @@ func TestSimpleTimerOffExample(t *testing.T) {
 	h := newHA(t, map[string]string{"input_boolean.start": "off", "input_number.minutes": "0", "switch.desk": "on"})
 	r, _ := startRuntime(t, filepath.Join(t.TempDir(), "app.sqlite"))
 	configure(t, r, h)
-	if err := r.RegisterApp(context.Background(), simpletimeroff.New("timer-off", simpletimeroff.Config{InputStart: "input_boolean.start", InputTime: "input_number.minutes", Switches: []string{"switch.desk"}})); err != nil {
+	if err := registerFixtureApp(r, context.Background(), simpletimeroff.New("timer-off", simpletimeroff.Config{InputStart: "input_boolean.start", InputTime: "input_number.minutes", Switches: []string{"switch.desk"}})); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, func() bool { s := snap(t, r); return s.Status.Ready && len(s.Apps) == 1 && s.Apps[0].Ready })
@@ -557,7 +557,7 @@ func TestBrowserSmoke(t *testing.T) {
 		simpletimeroff.New("timer-off", simpletimeroff.Config{InputStart: "input_boolean.start", InputTime: "input_number.minutes", Switches: []string{"switch.desk"}}),
 		eventservice.New("event-service", eventservice.Config{EventType: "appdgo_activate", EntityID: "switch.desk", Domain: "homeassistant", Service: "turn_on"}),
 	} {
-		if err := r.RegisterApp(context.Background(), spec); err != nil {
+		if err := registerFixtureApp(r, context.Background(), spec); err != nil {
 			t.Fatal(err)
 		}
 	}

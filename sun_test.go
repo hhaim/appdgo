@@ -31,7 +31,7 @@ func TestSunQueriesAndExplicitDependencies(t *testing.T) {
 		t.Fatal(at, err)
 	}
 	r.apps["sun-app"] = &appInstance{spec: AppSpec{ID: "sun-app"}, generation: 1, initialized: true}
-	owner := &AppContext{r, "sun-app", 1, true}
+	owner := &AppContext{r, "sun-app", 1, true, r.epoch}
 	if _, err := owner.SunDown(); err == nil {
 		t.Fatal("sun helper silently expanded dependency filter")
 	}

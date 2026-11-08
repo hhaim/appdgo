@@ -167,7 +167,7 @@ func TestPageFireWorkerCopiesSettingsAndSuppressesStoppedCompletion(t *testing.T
 	}
 	completed := make(chan bool, 1)
 	operation := make(chan appdgo.OperationHandle, 1)
-	err = r.RegisterApp(context.Background(), appdgo.AppSpec{ID: "notify-app", Initialize: func(c *appdgo.AppContext) error {
+	err = registerFixtureApp(r, context.Background(), appdgo.AppSpec{ID: "notify-app", Initialize: func(c *appdgo.AppContext) error {
 		handle, err := c.NotifyPageFire(appdgo.PageFireEvent{EventID: "start-1", IncidentKey: "water", Event: "start", Severity: "high", Summary: "Test only"}, func(*appdgo.AppContext, appdgo.OperationResult) { completed <- true })
 		operation <- handle
 		return err

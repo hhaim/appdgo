@@ -35,6 +35,12 @@ Help shape this project's Go automation runtime from its current decisions, usin
 - **Provide persisted service setup and live status.** Require HA URL, a write-only long-lived token and an explicit IANA timezone. Save runtime/app settings in SQLite through the worker. Provide setup/edit/test/save/reconnect UX with saved/applied revisions and separate connecting/authenticating/synchronizing/ready states. Never return stored tokens to the UI. Connection status is recomputed at runtime, not restored from a saved boolean. Timezone edits affect calendar schedules while relative timers retain their deadlines.
 - **Keep the product layer distinct.** App-specific domain behavior, configuration, and UX sit above the core. Route API actions through the owner and report operation IDs/status asynchronously; do not make UI shape dictate core ownership.
 
+## Git and local-data hygiene
+
+Before staging project work, inspect both tracked changes and untracked files for credentials, personal names or home-directory paths, and machine-specific server addresses. Keep real values in ignored `.env` configuration, load them from project scripts that need them, and commit only `.env.example` with blank or safe placeholder values. Keep fake credentials synthetic and limited to tests.
+
+Keep SQLite databases and runtime state out of commits. Preserve ignore rules for `.env`, `data/`, database files and their WAL/SHM sidecars; never stage databases, backups, generated state or runtime logs. Before staging, check `git status --short --untracked-files=all`, verify local secret/data paths with `git check-ignore`, and review the staged file list and diff. If sensitive or database files are already staged, remove them from the index before committing; do not rewrite published history without an explicit request.
+
 ## Scope boundary
 
 Transfer ownership, bounded-channel backpressure, timer ownership, lifecycle sequencing, and useful UI/API patterns from `dns_monitor`. Do not import its DNS, collector, inventory, packet capture, nmap, or ClickHouse domain concerns into this project. Likewise, use AppDaemon and HA as behavioral references without promising full AppDaemon compatibility.

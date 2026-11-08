@@ -45,11 +45,13 @@ type pageFireReceipt struct {
 	Deliveries int    `json:"deliveries"`
 }
 type notificationJob struct {
+	epoch    uint64
 	id       string
 	settings model.PageFireSettings
 	event    PageFireEvent
 }
 type notificationResult struct {
+	epoch             uint64
 	id, status, error string
 	receipt           json.RawMessage
 }
@@ -146,6 +148,12 @@ func (c *AppContext) NotifyPageFire(event PageFireEvent, done Completion) (Opera
 	if err := c.check(); err != nil {
 		return "", err
 	}
+	if !c.runtime.status.Ready {
+		return "", ErrNotReady
+	}
+	if err := c.check(); err != nil {
+		return "", err
+	}
 	if strings.TrimSpace(event.IncidentKey) == "" {
 		return "", errors.New("incident key is required")
 	}
@@ -165,28 +173,50 @@ func (c *AppContext) NotifyPageFire(event PageFireEvent, done Completion) (Opera
 	return OperationHandle(id), nil
 }
 func (r *Runtime) notify(event PageFireEvent) (string, error) {
+	return r.admitNotification(event, false)
+}
+func (r *Runtime) notifyService(event PageFireEvent) (string, error) {
+	return r.admitNotification(event, true)
+}
+func (r *Runtime) admitNotification(event PageFireEvent, service bool) (string, error) {
 	if !r.pagefire.Enabled {
 		return "", errors.New("PageFire notifications are disabled")
 	}
 	if err := validatePageFireEvent(&event); err != nil {
 		return "", err
 	}
-	id, err := r.newOperation("pagefire_notification")
+	allocate := r.newExecutionOperation
+	if service {
+		allocate = r.newOperation
+	}
+	id, err := allocate("pagefire_notification")
 	if err != nil {
 		return "", err
 	}
+	epoch := r.epoch
+	lane := r.notifyJobs
+	if service {
+		epoch = 0
+		lane = r.serviceNotifyJobs
+	} else {
+		body, _ := json.Marshal(event)
+		if err := r.reserveCommand(id, len(body)); err != nil {
+			r.rollbackCommand(id)
+			return "", err
+		}
+	}
 	select {
-	case r.notifyJobs <- notificationJob{id, r.pagefire, event}:
+	case lane <- notificationJob{epoch: epoch, id: id, settings: r.pagefire, event: event}:
 		return id, nil
 	default:
-		delete(r.operations, id)
-		r.opOrder = r.opOrder[:len(r.opOrder)-1]
+		r.rollbackCommand(id)
+		r.status.CommandsRejected++
 		return "", ErrBusy
 	}
 }
 func (r *Runtime) TestPageFire(ctx context.Context) (string, error) {
 	v, err := r.call(ctx, func() (any, error) {
-		return r.notify(PageFireEvent{EventID: r.id("test"), IncidentKey: "appdgo/connection-test", Event: "info", Summary: "AppDGo test notification"})
+		return r.notifyService(PageFireEvent{EventID: r.id("test"), IncidentKey: "appdgo/connection-test", Event: "info", Summary: "AppDGo test notification"})
 	})
 	if err != nil {
 		return "", err
@@ -194,18 +224,46 @@ func (r *Runtime) TestPageFire(ctx context.Context) (string, error) {
 	return v.(string), nil
 }
 
-func runNotifications(ctx context.Context, jobs <-chan notificationJob, results chan<- notificationResult) {
+func runNotifications(ctx context.Context, jobs <-chan notificationJob, results chan<- notificationResult, epochs <-chan uint64, serviceJobs <-chan notificationJob) {
 	client := &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	defer client.CloseIdleConnections()
+	var epoch uint64
+	process := func(job notificationJob) bool {
+		if job.epoch != 0 {
+			epoch = max(epoch, job.epoch)
+		}
+		result := notificationResult{epoch: job.epoch, id: job.id, status: "cancelled", error: "obsolete automation execution"}
+		if job.epoch == 0 || job.epoch >= epoch {
+			result = sendNotification(ctx, client, job)
+			result.epoch = job.epoch
+		}
+		select {
+		case results <- result:
+			return true
+		case <-ctx.Done():
+			return false
+		}
+	}
 	for {
+		select {
+		case job := <-serviceJobs:
+			if !process(job) {
+				return
+			}
+			continue
+		default:
+		}
 		select {
 		case <-ctx.Done():
 			return
+		case next := <-epochs:
+			epoch = max(epoch, next)
+		case job := <-serviceJobs:
+			if !process(job) {
+				return
+			}
 		case job := <-jobs:
-			result := sendNotification(ctx, client, job)
-			select {
-			case results <- result:
-			case <-ctx.Done():
+			if !process(job) {
 				return
 			}
 		}
@@ -247,7 +305,16 @@ func slicesContainsReceipt(status string) bool {
 	return status == "applied" || status == "already_seen" || status == "duplicate_active" || status == "not_active"
 }
 func (r *Runtime) handleNotificationResult(result notificationResult) {
-	if operation, ok := r.operations[result.id]; ok {
+	r.releaseCommandTransport(result.id)
+	if result.id == r.recoveryNotification && result.status != "acknowledged" {
+		r.status.RecoveryNotificationError = r.redact(result.error)
+		r.log("restart notification failed: %s", r.status.RecoveryNotificationError)
+	}
+	if result.epoch != 0 && result.epoch != r.epoch {
+		r.status.CommandsDiscarded++
+		return
+	}
+	if operation, ok := r.operations[result.id]; ok && operation.FinishedAt == nil {
 		operation.Result = append(json.RawMessage(nil), result.receipt...)
 		r.operations[result.id] = operation
 	}

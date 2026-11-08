@@ -33,6 +33,8 @@ type StateCallback func(*AppContext, StateChange)
 type Completion func(*AppContext, OperationResult)
 type OperationResult = Operation
 type AppSpec struct {
+	// Recreate constructs a fresh object on HA recovery. It must not capture this app.
+	Recreate         AppFactory
 	ID               string
 	Title            string
 	ReadDependencies []string
@@ -45,6 +47,7 @@ type AppSpec struct {
 	Counters      *counters.CounterDbVec
 }
 type AppInfo struct {
+	Phase           string `json:"phase"`
 	ID              string `json:"id"`
 	Ready           bool   `json:"ready"`
 	Error           string `json:"error,omitempty"`
@@ -62,6 +65,7 @@ type appInstance struct {
 	appliedRevision int64
 	spec            AppSpec
 	generation      uint64
+	initializing    bool
 	initialized     bool
 	err             string
 	stats           appStats
@@ -104,10 +108,11 @@ type AppContext struct {
 	owner      string
 	generation uint64
 	active     bool
+	epoch      uint64
 }
 
 func (c *AppContext) check() error {
-	if c == nil || !c.active || !c.runtime.validOwner(c.owner, c.generation) {
+	if c == nil || !c.active || c.epoch != c.runtime.epoch || !c.runtime.validOwner(c.owner, c.generation) {
 		return errors.New("SDK calls must run inside their active G1 callback")
 	}
 	return nil
@@ -248,7 +253,23 @@ func (c *AppContext) GetOperation(h OperationHandle) (Operation, error) {
 	return copyOperation(op), nil
 }
 
+// RegisterAppFactory constructs and registers an app with a retained recovery factory.
+func (r *Runtime) RegisterAppFactory(ctx context.Context, factory AppFactory) error {
+	if factory == nil {
+		return errors.New("app factory is required")
+	}
+	spec, err := createSpec(factory)
+	if err != nil {
+		return err
+	}
+	spec.Recreate = factory
+	return r.RegisterApp(ctx, spec)
+}
+
 func (r *Runtime) RegisterApp(ctx context.Context, spec AppSpec) error {
+	if spec.Recreate == nil {
+		return errors.New("a fresh-object factory is required; use RegisterAppFactory or AppSpec.Recreate")
+	}
 	spec.ReadDependencies = append([]string(nil), spec.ReadDependencies...)
 	_, err := r.call(ctx, func() (any, error) {
 		if err := validateCounters(spec.Counters); err != nil {
@@ -266,7 +287,7 @@ func (r *Runtime) RegisterApp(ctx context.Context, spec AppSpec) error {
 		if r.instancePending[spec.ID] {
 			return nil, ErrBusy
 		}
-		if len(r.apps) >= 32 || len(spec.ReadDependencies) > 256 {
+		if len(r.apps) >= 256 || len(spec.ReadDependencies) > 256 {
 			return nil, ErrBusy
 		}
 		for _, id := range spec.ReadDependencies {
@@ -277,9 +298,11 @@ func (r *Runtime) RegisterApp(ctx context.Context, spec AppSpec) error {
 		before := r.entityIDs()
 		r.appGeneration++
 		r.apps[spec.ID] = r.newAppInstance(spec, r.appGeneration)
+		r.registrations[spec.ID] = appRegistration{factory: spec.Recreate, id: spec.ID, title: spec.Title, dependencies: append([]string(nil), spec.ReadDependencies...)}
 		r.refreshTrackedEntities()
 		if len(r.trackedEntities) > 512 {
 			delete(r.apps, spec.ID)
+			delete(r.registrations, spec.ID)
 			r.refreshTrackedEntities()
 			return nil, ErrBusy
 		}
@@ -303,6 +326,7 @@ func (r *Runtime) StopApp(ctx context.Context, id string) error {
 		before := r.entityIDs()
 		r.removeOwned(id)
 		delete(r.apps, id)
+		delete(r.registrations, id)
 		r.refreshTrackedEntities()
 		if r.settings.Revision > 0 && !slices.Equal(before, r.entityIDs()) {
 			r.restart()
@@ -317,12 +341,18 @@ func (r *Runtime) initializeApps() {
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
+	budget := 16
 	for _, id := range ids {
+		if budget == 0 {
+			break
+		}
 		a := r.apps[id]
 		if a.initialized || a.err != "" || !r.appReady(a) {
 			continue
 		}
+		budget--
 		a.initialized = true
+		a.initializing = true
 		r.invoke(id, a.generation, func(c *AppContext) {
 			if err := a.spec.Initialize(c); err != nil {
 				r.removeOwned(id)
@@ -330,6 +360,7 @@ func (r *Runtime) initializeApps() {
 				a.err = r.redact(err.Error())
 			}
 		})
+		a.initializing = false
 	}
 }
 func (r *Runtime) appReady(a *appInstance) bool {
@@ -342,17 +373,6 @@ func (r *Runtime) appReady(a *appInstance) bool {
 		}
 	}
 	return true
-}
-func (r *Runtime) resetApps() {
-	r.targetGeneration++
-	r.removeOwned("ui")
-	for id, a := range r.apps {
-		r.removeOwned(id)
-		r.appGeneration++
-		a.generation = r.appGeneration
-		a.initialized = false
-		a.err = ""
-	}
 }
 func (r *Runtime) removeOwned(owner string) {
 	for handle, registration := range r.schedules {
@@ -397,7 +417,7 @@ func (r *Runtime) invoke(owner string, generation uint64, fn func(*AppContext)) 
 	if !r.validOwner(owner, generation) {
 		return
 	}
-	c := &AppContext{r, owner, generation, true}
+	c := &AppContext{runtime: r, owner: owner, generation: generation, active: true, epoch: r.epoch}
 	defer func() {
 		c.active = false
 		if p := recover(); p != nil {
@@ -432,6 +452,9 @@ func (r *Runtime) dispatchState(entity string, old, new StateSnapshot) {
 		if l.spec.Old != "" && l.spec.Old != old.Value {
 			continue
 		}
+		if !r.ownerDispatchReady(l.owner) {
+			continue
+		}
 		r.invoke(l.owner, l.generation, func(c *AppContext) { c.count("state"); l.callback(c, StateChange{entity, old.Copy(), new.Copy()}) })
 	}
 }
@@ -448,7 +471,7 @@ func (r *Runtime) after(delay time.Duration, owner string, generation uint64, fn
 	if delay < 0 || delay > maxTimerDelay {
 		return "", errors.New("relative timer delay out of range")
 	}
-	if len(r.timers) >= 2048 || (owner != "system" && len(r.timers) >= 1792) {
+	if (owner != "system" && len(r.timers) >= 1792) || (owner == "system" && len(r.supervisor.timers) >= r.commandLimits.MaxOutstanding+serviceCommandReserve+16) {
 		return "", ErrBusy
 	}
 	h := TimerHandle(r.id("timer"))
@@ -456,7 +479,7 @@ func (r *Runtime) after(delay time.Duration, owner string, generation uint64, fn
 	if err := r.arm(h, t); err != nil {
 		return "", err
 	}
-	r.timers[h] = t
+	r.timerEngineFor(t).timers[h] = t
 	return h, nil
 }
 func (r *Runtime) arm(h TimerHandle, t *timerRecord) error {
@@ -471,30 +494,31 @@ func (r *Runtime) arm(h TimerHandle, t *timerRecord) error {
 		delay = maxTimerDelay
 	}
 	version := t.version
-	return r.wheel.Start(&t.wheel, delay, timerwheel.Event{Callback: func(any, any) {
+	engine := r.timerEngineFor(t)
+	return engine.wheel.Start(&t.wheel, delay, timerwheel.Event{Callback: func(any, any) {
 		if t.calendar != nil || t.wallClock || t.solar != nil {
 			if t.calendarQueued {
 				return
 			}
 			t.calendarQueued = true
 		}
-		r.due = append(r.due, dueRecord{h, version})
+		engine.due = append(engine.due, dueRecord{h, version})
 	}})
 }
 func (r *Runtime) cancelTimer(h TimerHandle) bool {
-	t, ok := r.timers[h]
-	if !ok {
+	t, engine := r.findTimer(h)
+	if t == nil {
 		return false
 	}
-	r.wheel.Stop(&t.wheel)
-	delete(r.timers, h)
+	engine.wheel.Stop(&t.wheel)
+	delete(engine.timers, h)
 	if t.operation != "" {
 		r.finish(t.operation, "cancelled", "")
 	}
 	return true
 }
 func (r *Runtime) dispatchDue(limit int) {
-	for i := 0; i < limit && len(r.due) > 0; i++ {
+	for i, budget := 0, min(limit, len(r.due)); i < budget && len(r.due) > 0; i++ {
 		d := r.due[0]
 		r.due = r.due[1:]
 		t, ok := r.timers[d.handle]
@@ -506,6 +530,10 @@ func (r *Runtime) dispatchDue(limit int) {
 			continue
 		}
 		if t.info.Waiting {
+			continue
+		}
+		if !r.ownerDispatchReady(t.owner) {
+			r.due = append(r.due, d)
 			continue
 		}
 		if r.now().Before(t.info.Deadline) {
@@ -545,7 +573,7 @@ func (r *Runtime) ScheduleOff(ctx context.Context, entity string, delay time.Dur
 		if delay < 0 || delay > maxTimerDelay {
 			return nil, errors.New("relative timer delay out of range")
 		}
-		id, err := r.newOperation("relative_timer")
+		id, err := r.newExecutionOperation("relative_timer")
 		if err != nil {
 			return nil, err
 		}

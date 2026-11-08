@@ -39,7 +39,7 @@ func newSystemHarness(t *testing.T, start time.Time, zone string, specs ...appdg
 	})
 	h := &systemHarness{t, r, clock, newHA(t, map[string]string{"switch.test": "off"})}
 	for _, spec := range specs {
-		if err := r.RegisterApp(ctx, spec); err != nil {
+		if err := registerFixtureApp(r, ctx, spec); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -382,6 +382,14 @@ func TestSystemWebSocketCommandFailures(t *testing.T) {
 				}
 				h.ha.mu.Unlock()
 			}
+			if fault == "disconnectAfterSend" {
+				// Fresh Initialize deliberately registers a new delayed action.
+				// Stop that new execution before advancing; the interrupted
+				// operation itself must never be replayed or completed twice.
+				if err := h.r.StopApp(context.Background(), "command"); err != nil {
+					t.Fatal(err)
+				}
+			}
 			h.advance(time.Minute, true)
 			if h.ha.serviceCount.Load() != 1 {
 				t.Fatal("command replayed after failure")
@@ -389,7 +397,11 @@ func TestSystemWebSocketCommandFailures(t *testing.T) {
 			if op = h.onlyCommand(); op.Status != want {
 				t.Fatalf("late ack changed terminal outcome: %+v", op)
 			}
-			if !reflect.DeepEqual(results, []string{want}) {
+			expected := []string{want}
+			if fault == "disconnectAfterSend" {
+				expected = nil
+			} // Old owner was discarded.
+			if !reflect.DeepEqual(results, expected) {
 				t.Fatalf("completion count/status: %v", results)
 			}
 		})

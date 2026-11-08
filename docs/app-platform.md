@@ -52,7 +52,7 @@ if err := ctx.Inc("cache_reads_total", 1); err != nil {
 
 `Inc(name, delta int64) error` accepts nonnegative increments (including zero), returns `ErrNotFound` for an undefined counter and rejects overflow without modifying the value. Definitions and increments stay in G1 with the same callback lifetime and app-generation checks as the rest of the SDK; do not retain the context or call it from workers. One app cannot increment another app's counters. Runtime and static counters keep their existing interfaces.
 
-Repeating `AddCount` with the same name and description succeeds without resetting or duplicating the record. A different description for an existing name is rejected. This makes initialization safe to repeat after HA reconnects: counters survive reconnect and live configuration edits. Replacing/restarting/disabling the app or restarting the process discards its in-memory counters; stopped apps no longer export series.
+Repeating `AddCount` with the same name and description succeeds without resetting or duplicating the record. A different description for an existing name is rejected. This makes initialization safe to repeat within one execution. Counters survive live configuration edits; HA recovery constructs fresh app objects and resets their counters. Replacing/restarting/disabling the app or restarting the process discards its in-memory counters; stopped apps no longer export series.
 
 Open **Apps → Your apps → Counters** to see the selected application's runtime, static and dynamic counter values and descriptions, including zeros. The debug panel refreshes every two seconds. The same data is available through `/api/apps/{id}/counters?meta=1&zero=1` under `values.dynamic` and `meta.dynamic`.
 
