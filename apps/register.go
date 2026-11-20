@@ -4,6 +4,7 @@ package apps
 
 import (
 	"appdgo"
+	boilerautomation "appdgo/apps/bolier"
 	"appdgo/apps/eventservice"
 	"appdgo/apps/pirtimeroff"
 	"appdgo/apps/simpletimeroff"
@@ -12,7 +13,7 @@ import (
 )
 
 func RegisterTypes(ctx context.Context, runtime *appdgo.Runtime) error {
-	for _, definition := range []appdgo.AppType{simpletimeroff.Type(), eventservice.Type(), tunableplayground.Type(), pirtimeroff.Type()} {
+	for _, definition := range []appdgo.AppType{simpletimeroff.Type(), eventservice.Type(), tunableplayground.Type(), pirtimeroff.Type(), boilerautomation.Type()} {
 		if err := runtime.RegisterType(ctx, definition); err != nil {
 			return err
 		}

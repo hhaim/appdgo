@@ -1,0 +1,72 @@
+id: boiler-automation
+schema_version: 1
+label: Boiler automation
+tags: [boiler, heating, safety]
+description: Control the boiler with temperature hysteresis, solar power and a runtime watchdog.
+config_description: HA entities remain the live temperature, solar and enable inputs. Set the solar start threshold with the slider.
+fields:
+  switch:
+    type: entity
+    required: true
+    label: Boiler switch
+    help: The switch is commanded OFF when this app starts and by its safety rules.
+    apply: restart
+    ui: {widget: entity_picker, section: fixed, domains: [switch]}
+  temp:
+    type: entity
+    required: true
+    label: Boiler temperature
+    help: Current boiler temperature sensor.
+    apply: restart
+    ui: {widget: entity_picker, section: fixed, domains: [sensor]}
+  input_automation:
+    type: entity
+    required: true
+    label: Automatic control
+    help: Existing Home Assistant enable toggle. Turning it off pauses normal heating decisions.
+    apply: restart
+    ui: {widget: entity_picker, section: fixed, domains: [input_boolean]}
+  input_temp_min:
+    type: entity
+    required: true
+    label: Minimum temperature
+    help: Existing Home Assistant input_number used by the lower hysteresis threshold.
+    apply: restart
+    ui: {widget: entity_picker, section: fixed, domains: [input_number]}
+  input_temp_max:
+    type: entity
+    required: true
+    label: Maximum temperature
+    help: Existing Home Assistant input_number used by the upper hysteresis threshold.
+    apply: restart
+    ui: {widget: entity_picker, section: fixed, domains: [input_number]}
+  input_sensor:
+    type: entity
+    label: Solar power sensor
+    help: Existing Home Assistant solar power sensor. If omitted, its legacy fallback value is zero.
+    apply: restart
+    ui: {widget: entity_picker, section: fixed, domains: [sensor]}
+  input_min:
+    type: integer
+    required: true
+    label: Minimum solar power to start
+    help: Start heating below the minimum temperature only when solar production is below this value.
+    default: 3000
+    minimum: 1000
+    maximum: 4000
+    unit: W
+    apply: live
+    ui: {widget: slider, step: 100, show_number_input: true, section: tunable}
+  sensor_eff_power:
+    type: entity
+    required: true
+    label: Boiler efficiency output
+    help: Existing variable entity receiving the calculated temperature rise per hour.
+    apply: restart
+    ui: {widget: entity_picker, section: fixed, domains: [variable]}
+  sensor_eff_solar:
+    type: entity
+    label: Legacy solar efficiency entity
+    help: Retained for compatibility with the old app configuration; this automation does not use it.
+    apply: restart
+    ui: {widget: entity_picker, section: fixed, domains: [variable]}

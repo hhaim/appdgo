@@ -219,3 +219,18 @@ Docker was stopped. Equivalent native one-app/five-entity measurements on M4 Pro
 - Final staging checks: full Go race suite and vet passed; Docker images built and both services healthy; Playwright desktop/mobile passed two-way state changes, brightness, event round trip, filter/pause/resume, JSON errors and pending-edit preservation. Screenshots: /private/tmp/appdgo-simulator-screenshots.
 
 - Simulator delivered: standalone image, separate real/sim startup profiles, ./b run_sim / kill_sim, eight editable seeded entities, two demo apps and live event fire/listen UX. Source installed and Docker stop/start persistence verified. Final browser desktop/mobile and Go race/vet checks passed. Running UIs: http://127.0.0.1:8081 and http://127.0.0.1:8124. See docs/simulator.md.
+
+
+## App package placement — 2026-11-20
+
+- User-confirmed convention: compiled app packages live under `appdgo/apps/<app-name>/` and are registered in `apps/register.go`.
+- Boiler is located at `apps/bolier`; its Go package name remains `boilerautomation` via an explicit import alias. The app preserves HA inputs and hysteresis, starts with OFF, and includes the agreed same-tick safety shutdowns.
+
+
+## App-instance automation skill — 2026-11-20
+
+- Added `.agents/skills/app-instance-automation/SKILL.md` for app-instance work only, based on `apps/pirtimeroff`. It keeps app logic out of the engine, asks for per-entity crash/startup policy, reads cached Sabbath state in initialization, and uses focused logs/counters with a minimal state machine.
+
+## Project handoff and Boiler simulation — 2026-11-20
+
+- See [PROJECT_STATE.md](PROJECT_STATE.md) for the canonical checkout, app decisions, and simulator setup. The Boiler tab and seed entities are integrated with the retained Hebcal state and events used by PIR timer off.

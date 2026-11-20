@@ -24,6 +24,14 @@ The command builds both images, starts both services, and waits for process heal
 7. For the seeded **Sim boiler timer**, turn the boiler on, set **Timer duration** to a whole number of minutes, then toggle **Start boiler timer** off → on. The timer app turns the boiler off at expiry. App controls and status are available under AppDGo's Apps screen.
 8. **Add an entity** creates another simulated entity or replaces an existing entity's state/attributes. Add a new entity ID to AppDGo's Entities watch list or an app's inputs to observe it there.
 
+## Simulate Boiler automation
+
+Open the **Boiler** tab. In the AppDGo simulation, create a **Boiler automation** instance with the [seeded entity IDs](boiler-automation.md#existing-instance-values). It starts by requesting OFF. The separate **Sim boiler timer** demo can control the same switch, so leave its start trigger off when exercising Boiler automation.
+
+- With Shabbat off and automatic control enabled, set the boiler temperature below the minimum and simulated solar production below the app's threshold. Expect an ON request at a later check. Raise temperature above the maximum for an OFF request.
+- With the simulated output on, set temperature above 100°C to exercise the safety OFF path. Inspect **Home → Listen to events** for service requests and notifications and the Boiler tab for observed switch state.
+- **Pre** publishes a separate Hebcal event. **Shabbat ON** and **Shabbat OFF** change the retained Hebcal state. **Shabbat OFF** also publishes an explicit end event if the retained state is already off, so a pre period can be cleared.
+
 ## Simulate Shabbat
 
 The **Hebcal** card (`hebcal.hebcal`) has **Shabbat ON** and **Shabbat OFF** buttons. It defaults to `off`. Changing to `on` publishes the retained entity state and `hebcal.event` with `state: "on"`, `entity_id` and the entity attributes. Changing to `off` publishes `hebcal.event` with `state: "off"` and `entity_id`. The SDK reads the entity state for `IsSaturday()`; there is no clock or real-calendar calculation in this mock.
@@ -48,9 +56,9 @@ To test **PIR timer off**, configure output `switch.boiler` and interval 1 minut
 
 Both local Compose stacks publish their ports on `127.0.0.1`. For example, `APPDGO_SIM_PORT=8085 HASS_SIM_PORT=8125 ./b run_sim` updates the ports and both browser links. `APPDGO_ADMIN_PASSWORD` enables AppDGo's existing Basic login; the simulator control UI is intended for this local deployment.
 
-The simulator saves entity states and attributes atomically to `/data/home.json`. On its first launch, it creates nine entities: `light.kitchen`, `switch.boiler`, `binary_sensor.motion_hall`, `binary_sensor.front_door`, `sensor.temperature`, `sensor.water_total`, `input_boolean.start`, `input_number.minutes`, and `hebcal.hebcal`. Runtime event history is not persisted. AppDGo saves its simulation connection, watch list, and configurable app instances in `/data/appdgo-sim.sqlite`.
+The simulator saves entity states and attributes atomically to `/data/home.json`. On first launch, it seeds the standard demo entities, the retained Hebcal state, and the [Boiler simulation entities](boiler-automation.md#existing-instance-values), including `sun.sun`. Older homes gain the missing Boiler and Hebcal inputs without overwriting saved values. Runtime event history is not persisted. AppDGo saves its simulation connection, watch list, and configurable app instances in `/data/appdgo-sim.sqlite`.
 
-AppDGo seeds a previously unconfigured sim database using its normal runtime APIs. Later launches preserve saved settings and app edits, including deleted or disabled demos. No real configuration or PageFire setup is copied into simulation. The existing PageFire implementation is unchanged; there is no fake notification service.
+AppDGo seeds a previously unconfigured sim database using its normal runtime APIs. Later launches preserve saved settings and app edits, including deleted or disabled demos. No real configuration or PageFire setup is copied into simulation. Simulated `notify.notify` calls appear as `call_service` events in the local simulator.
 
 Set `HASS_SIM_TOKEN` in `.env` for both simulator services before running `./b run_sim`; there is no built-in token. On an existing sim database, update its saved token in AppDGo Settings after changing that environment variable. `APPDGO_SIM_TIMEZONE` defaults to `Asia/Jerusalem` and supplies the initial timezone; later timezone edits are saved through Settings.
 

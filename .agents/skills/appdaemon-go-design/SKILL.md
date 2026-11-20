@@ -11,6 +11,8 @@ Design and build small, readable automations on the existing Go runtime. Treat n
 
 Read the closest compiling app and relevant SDK source first. Use `apps/pirtimeroff/main.go`, `type.go`, `config.meta.yaml` and `docs/pir-timer-off.md` as the current small-app example. They illustrate a pattern, not universal app settings.
 
+- Keep each compiled app package under `apps/<app-name>/` at the project root and wire it through `apps/register.go`. Do not edit app code in archived task snapshots when the active project root is available.
+
 - Keep each event rule a few readable lines. Retain only the fields needed for the requested behavior. Avoid additional phases, flags, callbacks or helpers that do not change a required decision. Do not hide complexity behind new abstractions or compress statements to meet a line count.
 - Keep reusable knowledge in the SDK. For example, the engine caches Hebcal's authoritative state and `ctx.IsSaturday()` reads it; declare `appdgo.HebcalEntity` as a dependency. For this shared status, apps must not duplicate the flag, parse calendar dates, add boundary timers or replay events. Put an app's Shabbat action in one decision point, when that policy is requested. In PIR timer off, the turn-off callback returns without OFF or timer rearming; do not generalize that action to unrelated apps.
 - React to explicit transitions. Require usable old and new values before interpreting OFF-to-active or active-to-OFF. `unknown/unavailable -> on` is recovery, not a user activation. Keep startup reconciliation separate from live edges. For climate entities, normalize enabled HVAC modes as active; mode-to-mode or compressor changes are not power edges.

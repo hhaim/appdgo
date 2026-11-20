@@ -187,6 +187,19 @@ func (s *Server) callService(cmd command) error {
 	if cmd.ReturnResponse {
 		return errors.New("simulated services do not support response data")
 	}
+	if cmd.Domain == "notify" && cmd.Service == "notify" {
+		message, ok := cmd.Data["message"].(string)
+		if !ok || strings.TrimSpace(message) == "" || len(message) > 500 {
+			return errors.New("notify.notify requires a non-empty message of at most 500 characters")
+		}
+		for key := range cmd.Data {
+			if key != "message" {
+				return errors.New("unsupported simulated notification field: " + key)
+			}
+		}
+		s.emit("call_service", map[string]any{"domain": cmd.Domain, "service": cmd.Service, "service_data": cmd.Data, "target": cmd.Target})
+		return nil
+	}
 	value := cmd.Target["entity_id"]
 	if value == nil {
 		value = cmd.Data["entity_id"]

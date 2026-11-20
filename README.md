@@ -33,7 +33,7 @@ The configured HA URL must be reachable from inside Docker. On Docker Desktop, u
 ./b kill_sim
 ```
 
-`run_sim` builds a separate HASS simulator image and runs AppDGo with `-profile sim`. Open [AppDGo simulation](http://127.0.0.1:8081) and the [simulated home UI](http://127.0.0.1:8124). Eight entities and two demo apps are configured on first launch. Change entity states/attributes, control lights and switches, fire JSON events, and inspect a filtered live event log. Sending `appdgo_activate` turns on the kitchen light through the normal AppDGo event/service flow.
+`run_sim` builds a separate HASS simulator image and runs AppDGo with `-profile sim`. Open [AppDGo simulation](http://127.0.0.1:8081) and the [simulated home UI](http://127.0.0.1:8124). The simulator seeds demo entities and two app instances. Use the **Boiler** tab with a separately configured [Boiler automation instance](docs/boiler-automation.md). Change entity states/attributes, control lights and switches, fire JSON events, and inspect a filtered live event log. Sending `appdgo_activate` turns on the kitchen light through the normal AppDGo event/service flow.
 
 Real (`./b run`, `-profile real`) and sim use separate Compose projects, ports, and persistent data. `kill_sim` stops only the simulation and keeps its saved home/settings. Notifications use the existing PageFire implementation; no fake PageFire is included. See [simulator commands, profiles and examples](docs/simulator.md).
 

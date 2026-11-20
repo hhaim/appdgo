@@ -62,7 +62,7 @@ type Server struct {
 }
 
 func SeedStates() []State {
-	return []State{
+	return append([]State{
 		{EntityID: "light.kitchen", State: "off", Attributes: map[string]any{"friendly_name": "Kitchen light", "brightness": 180}},
 		{EntityID: "switch.boiler", State: "off", Attributes: map[string]any{"friendly_name": "Boiler"}},
 		{EntityID: "binary_sensor.motion_hall", State: "off", Attributes: map[string]any{"friendly_name": "Hall motion", "device_class": "motion"}},
@@ -72,6 +72,19 @@ func SeedStates() []State {
 		{EntityID: "input_boolean.start", State: "off", Attributes: map[string]any{"friendly_name": "Start boiler timer"}},
 		{EntityID: "input_number.minutes", State: "1", Attributes: map[string]any{"friendly_name": "Timer duration", "unit_of_measurement": "min"}},
 		seedHebcal(),
+	}, seedBoilerStates()...)
+}
+
+func seedBoilerStates() []State {
+	return []State{
+		{EntityID: "sensor.boiler_temperature", State: "35", Attributes: map[string]any{"friendly_name": "Boiler temperature", "unit_of_measurement": "°C"}},
+		{EntityID: "sensor.solaredge_current_power", State: "3500", Attributes: map[string]any{"friendly_name": "Solar production", "unit_of_measurement": "W"}},
+		{EntityID: "input_boolean.boiler_auto_enable", State: "on", Attributes: map[string]any{"friendly_name": "Boiler automatic control"}},
+		{EntityID: "input_number.boiler_temp_min", State: "40", Attributes: map[string]any{"friendly_name": "Boiler minimum temperature", "unit_of_measurement": "°C", "min": 20, "max": 80, "step": 1}},
+		{EntityID: "input_number.boiler_temp_max", State: "60", Attributes: map[string]any{"friendly_name": "Boiler maximum temperature", "unit_of_measurement": "°C", "min": 20, "max": 90, "step": 1}},
+		{EntityID: "variable.boiler_eff_power0", State: "0.0", Attributes: map[string]any{"friendly_name": "Boiler efficiency", "unit_of_measurement": "°C/h"}},
+		{EntityID: "variable.boiler_eff_solar0", State: "0.0", Attributes: map[string]any{"friendly_name": "Boiler solar efficiency"}},
+		{EntityID: "sun.sun", State: "above_horizon", Attributes: map[string]any{"friendly_name": "Sun", "next_setting": time.Now().Add(8 * time.Hour).UTC().Format(time.RFC3339)}},
 	}
 }
 
@@ -102,10 +115,13 @@ func New(path, token string) (*Server, error) {
 	}
 	if states == nil {
 		states = SeedStates()
-	}
-	// Older saved homes predate the calendar input required by Shabbat-aware apps.
-	if !slices.ContainsFunc(states, func(state State) bool { return state.EntityID == "hebcal.hebcal" }) {
-		states = append(states, seedHebcal())
+	} else {
+		// Add the newer demo inputs while preserving saved entity values and attributes.
+		for _, seed := range append(seedBoilerStates(), seedHebcal()) {
+			if !slices.ContainsFunc(states, func(state State) bool { return state.EntityID == seed.EntityID }) {
+				states = append(states, seed)
+			}
+		}
 	}
 	for _, state := range states {
 		if !model.ValidEntity(state.EntityID) || len(state.State) > 255 {

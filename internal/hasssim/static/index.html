@@ -10,12 +10,38 @@
   <main>
     <div class="statusbar"><span id="connection" role="status">Connecting…</span><span id="client-count">0 HA connections</span><a id="appdgo-link" href="http://127.0.0.1:8081" target="_blank" rel="noopener">Open AppDGo ↗</a></div>
     <p id="notice" role="status" hidden></p>
-    <section aria-labelledby="entities-title"><div class="section-heading"><div><h2 id="entities-title">Simulated entities</h2><p>Changes are saved and published to connected applications.</p></div><span id="entity-count"></span></div><div id="entities" class="entity-grid"></div></section>
-    <details class="panel"><summary>Add an entity</summary><form id="add-entity"><label>Entity ID<input id="new-entity" required pattern="[a-z][a-z0-9_]*\.[a-z0-9_]+" placeholder="sensor.humidity" maxlength="255"></label><label>State<input id="new-state" required value="0" maxlength="255"></label><label>Attributes (JSON object)<textarea id="new-attributes" rows="3" spellcheck="false">{"friendly_name":"Humidity","unit_of_measurement":"%"}</textarea></label><button type="submit">Save entity</button></form></details>
-    <div class="event-grid">
-      <section class="panel" aria-labelledby="fire-title"><h2 id="fire-title">Fire an event</h2><p>Publish an event on the simulated HA bus, including to AppDGo listeners.</p><form id="event-form"><label>Event type<input id="event-type" required maxlength="255" value="appdgo_activate" list="event-types"></label><datalist id="event-types"><option value="appdgo_activate"><option value="custom.test"><option value="alarm.water"><option value="hebcal.event"></datalist><label>Event data (JSON object)<textarea id="event-data" rows="6" spellcheck="false">{"source":"simulator-ui"}</textarea></label><button type="submit">Fire event</button></form><p class="hint">Try <code>appdgo_activate</code>: the seeded “Sim event → kitchen light” app turns on <code>light.kitchen</code>. Turn it off first to see the change.</p></section>
-      <section class="panel" aria-labelledby="listen-title"><h2 id="listen-title">Listen to events</h2><p>Inspect state changes, service calls, and custom events as they happen.</p><form id="listen-form"><label>Event type filter<input id="listen-type" value="*" placeholder="* or appdgo_activate"></label><div class="actions"><button id="listen-button" type="submit">Start listening</button><button id="stop-listening" type="button">Stop listening</button><button id="clear-events" type="button">Clear</button></div></form><p id="listen-status" class="hint" role="status">Listening to all events · latest 100 shown</p><div id="event-log" aria-label="Received events"></div></section>
-    </div>
+    <nav class="tabs" role="tablist" aria-label="Simulator views"><button id="tab-home" role="tab" aria-controls="home-panel" aria-selected="true">Home</button><button id="tab-boiler" role="tab" aria-controls="boiler-panel" aria-selected="false">Boiler</button></nav>
+    <section id="home-panel" role="tabpanel" aria-labelledby="tab-home">
+      <section aria-labelledby="entities-title"><div class="section-heading"><div><h2 id="entities-title">Simulated entities</h2><p>Changes are saved and published to connected applications.</p></div><span id="entity-count"></span></div><div id="entities" class="entity-grid"></div></section>
+      <details class="panel"><summary>Add an entity</summary><form id="add-entity"><label>Entity ID<input id="new-entity" required pattern="[a-z][a-z0-9_]*\.[a-z0-9_]+" placeholder="sensor.humidity" maxlength="255"></label><label>State<input id="new-state" required value="0" maxlength="255"></label><label>Attributes (JSON object)<textarea id="new-attributes" rows="3" spellcheck="false">{"friendly_name":"Humidity","unit_of_measurement":"%"}</textarea></label><button type="submit">Save entity</button></form></details>
+      <div class="event-grid">
+        <section class="panel" aria-labelledby="fire-title"><h2 id="fire-title">Fire an event</h2><p>Publish an event on the simulated HA bus, including to AppDGo listeners.</p><form id="event-form"><label>Event type<input id="event-type" required maxlength="255" value="appdgo_activate" list="event-types"></label><datalist id="event-types"><option value="appdgo_activate"><option value="custom.test"><option value="alarm.water"><option value="hebcal.event"></datalist><label>Event data (JSON object)<textarea id="event-data" rows="6" spellcheck="false">{"source":"simulator-ui"}</textarea></label><button type="submit">Fire event</button></form><p class="hint">Try <code>appdgo_activate</code>: the seeded “Sim event → kitchen light” app turns on <code>light.kitchen</code>. Turn it off first to see the change.</p></section>
+        <section class="panel" aria-labelledby="listen-title"><h2 id="listen-title">Listen to events</h2><p>Inspect state changes, service calls, and custom events as they happen.</p><form id="listen-form"><label>Event type filter<input id="listen-type" value="*" placeholder="* or appdgo_activate"></label><div class="actions"><button id="listen-button" type="submit">Start listening</button><button id="stop-listening" type="button">Stop listening</button><button id="clear-events" type="button">Clear</button></div></form><p id="listen-status" class="hint" role="status">Listening to all events · latest 100 shown</p><div id="event-log" aria-label="Received events"></div></section>
+      </div>
+    </section>
+    <section id="boiler-panel" role="tabpanel" aria-labelledby="tab-boiler" hidden>
+      <div class="section-heading"><div><h2>Boiler automation simulation</h2><p>Adjust the simulated HA inputs and watch the boiler app respond.</p></div></div>
+      <div class="boiler-grid">
+        <section class="panel" aria-labelledby="boiler-inputs-title">
+          <h2 id="boiler-inputs-title">Inputs</h2>
+          <label>Boiler temperature <output id="boiler-temperature-value">35°C</output><input id="boiler-temperature" type="range" min="0" max="120" step="0.5" aria-label="Boiler temperature"></label>
+          <label>Solar production <output id="boiler-solar-value">3500 W</output><input id="boiler-solar" type="range" min="0" max="6000" step="100" aria-label="Solar production"></label>
+          <label>Minimum temperature <output id="boiler-min-value">40°C</output><input id="boiler-min" type="range" min="20" max="80" step="1" aria-label="Minimum temperature"></label>
+          <label>Maximum temperature <output id="boiler-max-value">60°C</output><input id="boiler-max" type="range" min="20" max="90" step="1" aria-label="Maximum temperature"></label>
+          <div class="boiler-control-row"><span>Automatic control</span><button id="boiler-auto" type="button" aria-pressed="true">Enabled</button></div>
+          <p class="hint">The solar start threshold is the live slider in AppDGo’s Boiler automation settings.</p>
+        </section>
+        <section class="panel" aria-labelledby="boiler-output-title">
+          <h2 id="boiler-output-title">Boiler output</h2>
+          <div class="boiler-reading"><span>Switch state</span><strong id="boiler-switch-state">off</strong></div>
+          <div class="boiler-control-row"><span>Manual simulator control</span><div class="actions"><button type="button" data-boiler-switch="on">Set ON</button><button type="button" class="secondary" data-boiler-switch="off">Set OFF</button></div></div>
+          <div class="boiler-reading"><span>Efficiency</span><strong><span id="boiler-efficiency">0.0</span> °C/h</strong></div>
+          <div class="boiler-control-row"><span>Hebcal state <strong id="boiler-shabbat-state">off</strong></span><div class="actions"><button id="boiler-shabbat-pre" type="button">Pre</button><button id="boiler-shabbat-on" type="button">Shabbat ON</button><button id="boiler-shabbat-off" type="button" class="secondary">Shabbat OFF</button></div></div>
+          <p class="hint">Use temperature above 100°C to exercise the safety OFF path. Events and service calls appear under Home → Listen to events.</p>
+        </section>
+      </div>
+      <p class="hint boiler-setup">To run the automation, create a Boiler automation instance in AppDGo using the seeded boiler entities. Its default solar threshold is 3000 W.</p>
+    </section>
   </main>
   <footer>Local HASS simulator · Entity state persists across restarts · Event history is kept for this session</footer>
 </body>
