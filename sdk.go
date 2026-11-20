@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"slices"
 	"sort"
 	"time"
@@ -137,10 +138,14 @@ func (c *AppContext) GetState(entity string) (StateSnapshot, error) {
 }
 func (c *AppContext) Log(format string, args ...any) {
 	if c.check() == nil {
-		c.runtime.log(format, args...)
+		c.runtime.log("app=%s "+format, append([]any{c.owner}, args...)...)
 	}
 }
-func (c *AppContext) LogError(message string, err error) { c.Log("%s: %v", message, err) }
+func (c *AppContext) LogError(message string, err error) {
+	if c.check() == nil {
+		c.runtime.logLevel(slog.LevelError, "app=%s %s: %v", c.owner, message, err)
+	}
+}
 func (c *AppContext) ListenState(spec StateSpec, callback StateCallback) (ListenerHandle, error) {
 	if err := c.check(); err != nil {
 		return "", err
@@ -186,8 +191,12 @@ func (c *AppContext) RunIn(delay time.Duration, callback TimerCallback) (TimerHa
 		return "", errors.New("timer callback required")
 	}
 	r, owner, generation := c.runtime, c.owner, c.generation
+	delay, err := r.appTimerDelay(delay)
+	if err != nil {
+		return "", err
+	}
 	var h TimerHandle
-	h, err := r.after(delay, owner, generation, func() {
+	h, err = r.after(delay, owner, generation, func() {
 		r.invoke(owner, generation, func(ctx *AppContext) { ctx.count("timer"); callback(ctx, TimerEvent{h}) })
 	})
 	return h, err
@@ -209,8 +218,9 @@ func (c *AppContext) ResetTimer(h TimerHandle, delay time.Duration) error {
 	if err := c.check(); err != nil {
 		return err
 	}
-	if delay < 0 || delay > maxTimerDelay {
-		return errors.New("relative timer delay out of range")
+	delay, err := c.runtime.appTimerDelay(delay)
+	if err != nil {
+		return err
 	}
 	t, ok := c.runtime.timers[h]
 	if !ok {

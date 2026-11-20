@@ -106,7 +106,7 @@ Search is case-insensitive across display name, instance ID, app type, room and 
 
 ## Tunable control definitions
 
-App metadata declares the value contract and its control; instance JSON contains values only. Numeric ranges and enum choices are enforced by the backend, while `ui.step` is a presentation hint. Registration owns a deep copy of the complete definition, so modifying a caller's original slices/maps after registration cannot change the catalogue. Changing app metadata requires rebuilding the host.
+App metadata declares the value contract and its control; instance JSON contains values only. For sliders, numeric bounds define the initial range and each instance can replace them; they are not app-enforced value caps. Other numeric controls retain their declared bounds. Value types and enum choices are enforced by the backend, while `ui.step` is a presentation hint. Registration owns a deep copy of the complete definition, so modifying a caller's original slices/maps after registration cannot change the catalogue. Changing app metadata requires rebuilding the host.
 
 | Value type | UI widget | Definition |
 | --- | --- | --- |
@@ -153,7 +153,7 @@ The app never subscribes to entities/events, starts timers, writes HA state, inv
 
 Creation lays out every configuration field vertically, including slider range inputs and schedule windows. A saved instance opens with compact tunable groups; Settings expands identity, fixed configuration, JSON, and slider range editing. Switches use a sliding white thumb with green on / gray off, including the enabled switch in the instance table.
 
-Each slider has editable **Slider min** and **Slider max** controls during creation and in Settings only. The normal tunables view shows its current slider/value with the saved bounds already applied. Preferences are saved on the instance as `slider_ranges`, outside app-specific `config` and the immutable app type. App type limits remain hard constraints; a custom range must stay within them, have min < max, and contain the configured value. Integer sliders require integer bounds. Resetting a value to its app default expands a narrowed slider range as needed to include that value.
+Each slider has editable **Slider min** and **Slider max** controls during creation and in Settings only. The normal tunables view shows its current slider/value with the saved bounds already applied. Preferences are saved on the instance as `slider_ranges`, outside app-specific `config` and the immutable app type. App slider bounds are defaults, not restrictions. Instance bounds may extend above or below those defaults and only need to be finite numbers with min < max. They do not need to contain the current value, and editing a range never changes that value. Integer slider values remain integers; range endpoints may be fractional. Resetting the value leaves the chosen range intact.
 
 ```json
 {
@@ -165,7 +165,7 @@ Each slider has editable **Slider min** and **Slider max** controls during creat
 }
 ```
 
-Nested object fields use dot-separated paths. An array field uses `[]`; every array item shares the range for its schema field and must fit within it. Unknown paths, non-slider fields, nonfinite bounds and ranges excluding a configured value are rejected before saving. An empty/omitted map uses app defaults. A range-only change preserves the app's value and runtime state and needs no restart. Preferences persist through service restart and normal revision-checked instance edits.
+Nested object fields use dot-separated paths. An array field uses `[]`; every array item shares the range for its schema field. Unknown paths, non-slider fields, nonfinite bounds and inverted/equal endpoints are rejected before saving. App defaults and current values do not restrict the editable range. An empty/omitted map uses app defaults. A range-only change preserves the app's value and runtime state and needs no restart. Preferences persist through service restart and normal revision-checked instance edits.
 
 ## Common schedule windows
 
@@ -178,7 +178,7 @@ These are groups of start days. An overnight window can extend into the followin
 
 New instance and Create instance use an icon-only plus button. Per-instance Restart uses an icon-only circular arrow. Each retains a tooltip and accessible name, and clicking the icon itself invokes the same action. Save and Remove remain labeled.
 
-Slider errors identify the actual invalid field and state its limit. For example, setting a percentage brightness maximum to 200 marks **Slider max** and reports **Brightness maximum cannot exceed 100%**; it does not mark Min. Errors clear as inputs are corrected. Valid custom ranges (for example 20–80 around a value of 60) can be created and saved. App percentage limits are unchanged.
+Range editors accept any finite numeric endpoints with minimum below maximum, including brightness 0–200 or a timer interval range of 1–120 minutes. The metadata range only initializes a new instance. Feedback identifies missing/invalid numbers or unordered endpoints, and clears as inputs are corrected. The same policy applies to all slider controls, including nested sliders and their precise number inputs, in creation and Settings. Plain number-input controls keep their separately declared app limits.
 
 ## Automated DOM unit tests
 
@@ -189,18 +189,18 @@ npm ci --ignore-scripts
 npm test
 ```
 
-Use a Node version matching `package.json` engines. `npm run test:ui` runs the DOM tests. jsdom executes the actual embedded HTML/CSS and app scripts with a fake in-memory API, without launching or controlling a browser. The tests cover icon labels/clicks, the max-200 regression and corrected creation, vertical creation/settings visibility, draft preservation during polling, read-only type definitions/search, and schedule day-group addition/deduplication. Five additional pure validation/conversion tests run under `npm test`.
+Use a Node version matching `package.json` engines. `npm run test:ui` runs the DOM tests. jsdom executes the actual embedded HTML/CSS and app scripts with a fake in-memory API, without launching or controlling a browser. The tests cover icon labels/clicks, ranges/values beyond app defaults in creation and Settings, vertical creation/settings visibility, draft preservation during polling, read-only type definitions/search, and schedule day-group addition/deduplication. Five additional pure validation/conversion tests run under `npm test`.
 
 These checks validate DOM behavior and CSS mode selection; visual appearance and real browser rendering remain separate review activities. JavaScript dependencies are excluded from Git and Docker contexts and are not part of the Go runtime.
 
 
 ## Entity picker and tracked entities
 
-Entity configuration fields show an explicit dropdown containing the current tracked-entity list, plus a text input for entering an ID manually. The dropdown is independent of the input's current text, so a prefilled placeholder such as `light.playground` cannot hide other choices. Domain restrictions still filter the dropdown; available display names are shown alongside IDs.
+Entity configuration fields select one entity from a dropdown containing the current tracked-entity list, or accept one ID in a manual text input. Choosing another entity replaces the previous selection and saves a single string; only `entity_list` fields collect multiple IDs. The dropdown is independent of the input's current text, so a prefilled placeholder such as `light.playground` cannot hide other choices. Domain restrictions still filter the dropdown; available display names are shown alongside IDs.
 
-Use **Add/manage entities** to open the Entities page and track an existing Home Assistant entity, then return to the instance form and choose it. This navigates without discarding the instance draft. Normal snapshot updates refresh choices without rebuilding fields, changing the configured entity, or overwriting unsaved values. The empty state explains the tracked-list prerequisite. Adding an ID to the tracked list does not create a Home Assistant device. The playground's `light.playground` default remains an inert placeholder; it is not automatically added to the inventory.
+Use **Manage tracked entities** to open the Entities page and track an existing Home Assistant entity, then return to the instance form and choose it. This navigates without discarding the instance draft. Normal snapshot updates refresh choices without rebuilding fields, changing the configured entity, or overwriting unsaved values. The empty state explains the tracked-list prerequisite. Adding an ID to the tracked list does not create a Home Assistant device. The playground's `light.playground` default remains an inert placeholder; it is not automatically added to the inventory.
 
-DOM regression tests cover the complete add-to-inventory → return-to-draft → select → save flow, manual IDs, friendly names, and domain filtering.
+DOM regression tests cover the complete add-to-inventory → return-to-draft → select → save flow, manual IDs, friendly names, domain filtering, and single selection surviving input-before-change browser events and polling.
 
 
 ## Creation conflicts, feedback and instance JSON import

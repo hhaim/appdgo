@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -70,7 +71,12 @@ func SeedStates() []State {
 		{EntityID: "sensor.water_total", State: "1000", Attributes: map[string]any{"friendly_name": "Water meter", "unit_of_measurement": "L"}},
 		{EntityID: "input_boolean.start", State: "off", Attributes: map[string]any{"friendly_name": "Start boiler timer"}},
 		{EntityID: "input_number.minutes", State: "1", Attributes: map[string]any{"friendly_name": "Timer duration", "unit_of_measurement": "min"}},
+		seedHebcal(),
 	}
+}
+
+func seedHebcal() State {
+	return State{EntityID: "hebcal.hebcal", State: "off", Attributes: map[string]any{"friendly_name": "Hebcal", "normal": true, "help": ""}}
 }
 
 // New loads the saved home or seeds a new one. An empty path is in-memory only.
@@ -96,6 +102,10 @@ func New(path, token string) (*Server, error) {
 	}
 	if states == nil {
 		states = SeedStates()
+	}
+	// Older saved homes predate the calendar input required by Shabbat-aware apps.
+	if !slices.ContainsFunc(states, func(state State) bool { return state.EntityID == "hebcal.hebcal" }) {
+		states = append(states, seedHebcal())
 	}
 	for _, state := range states {
 		if !model.ValidEntity(state.EntityID) || len(state.State) > 255 {
@@ -239,6 +249,16 @@ func (s *Server) setState(id, value string, attributes map[string]any) (State, e
 		previous = old
 	}
 	s.emit("state_changed", map[string]any{"entity_id": id, "old_state": previous, "new_state": state})
+	if id == "hebcal.hebcal" && old.State != value && (value == "on" || value == "off") {
+		data := map[string]any{}
+		if value == "on" {
+			for key, attribute := range attributes {
+				data[key] = attribute
+			}
+		}
+		data["entity_id"], data["state"] = id, value
+		s.emit("hebcal.event", data)
+	}
 	return state, nil
 }
 

@@ -26,7 +26,9 @@ func (a *app) initialize(c *appdgo.AppContext) error {
 		}
 	}
 	state, err := c.GetState(a.config.Entity)
+	c.Log("PIR timer off: initialized entity=%s state=%s interval=%dmin PIRs=%v", a.config.Entity, state.Value, a.config.DurationMinutes, a.config.PIREntities)
 	if err == nil && a.isActive(state) {
+		c.Log("PIR timer off: startup output active entity=%s; starting timer", a.config.Entity)
 		a.startInterval(c)
 	}
 	return err
@@ -51,9 +53,11 @@ func (a *app) outputChanged(c *appdgo.AppContext, event appdgo.StateChange) {
 		return
 	}
 	if a.isActive(event.Old) && event.New.Value == "off" {
+		c.Log("PIR timer off: OFF observed entity=%s phase=%s; stopping timer", a.config.Entity, a.phase)
 		a.stop(c)
 		a.phase, a.lastError = "idle", ""
 	} else if event.Old.Value == "off" && a.isActive(event.New) && a.phase != "failed" && a.phase != "verifying_off" {
+		c.Log("PIR timer off: triggered entity=%s %s->%s", a.config.Entity, event.Old.Value, event.New.Value)
 		a.startInterval(c)
 	}
 }
@@ -70,6 +74,7 @@ func (a *app) pirPermitted(c *appdgo.AppContext) bool {
 func (a *app) motion(c *appdgo.AppContext, event appdgo.StateChange) {
 	if event.Old.Usable && event.New.Usable && a.phase == "countdown" && a.pirPermitted(c) {
 		a.activity = true
+		c.Log("PIR timer off: PIR activity entity=%s PIR=%s; restart requested at interval expiry", a.config.Entity, event.EntityID)
 	}
 }
 
@@ -92,16 +97,19 @@ func (a *app) turnOff(c *appdgo.AppContext, event appdgo.TimerEvent) {
 		return
 	}
 	if shabbat {
+		c.Log("PIR timer off: Shabbat; skipping OFF entity=%s and stopping timer", a.config.Entity)
 		a.activity, a.phase = false, "idle"
 		return
 	}
 	state, err := c.GetState(a.config.Entity)
 	if err == nil && state.Usable && state.Value == "off" {
+		c.Log("PIR timer off: OFF confirmed entity=%s; stopping timer", a.config.Entity)
 		a.activity, a.phase, a.lastError = false, "idle", ""
 		return
 	}
 	if a.phase == "countdown" {
 		if a.activity && err == nil && a.isActive(state) {
+			c.Log("PIR timer off: timer expired entity=%s; restarting timer due to PIR activity", a.config.Entity)
 			a.startInterval(c)
 			return
 		}
@@ -115,6 +123,7 @@ func (a *app) turnOff(c *appdgo.AppContext, event appdgo.TimerEvent) {
 	}
 	a.activity, a.phase = false, "verifying_off"
 	a.attempts++
+	c.Log("PIR timer off: timer expired; calling %s/turn_off entity=%s attempt=%d retry=%d/3", strings.SplitN(a.config.Entity, ".", 2)[0], a.config.Entity, a.attempts, a.retries)
 	if _, err := c.CallService(appdgo.ServiceCall{
 		Domain: strings.SplitN(a.config.Entity, ".", 2)[0], Service: "turn_off",
 		Target: map[string]any{"entity_id": a.config.Entity},
@@ -129,6 +138,9 @@ func (a *app) arm(c *appdgo.AppContext, delay time.Duration) {
 	a.timer, err = c.RunIn(delay, a.turnOff)
 	if err != nil {
 		a.fail(c, err.Error())
+	} else if a.phase == "countdown" {
+		info, _ := c.InfoTimer(a.timer)
+		c.Log("PIR timer off: timer armed entity=%s interval=%dmin deadline=%s", a.config.Entity, a.config.DurationMinutes, info.Deadline.Format(time.RFC3339))
 	}
 }
 

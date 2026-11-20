@@ -6,7 +6,7 @@ Create **PIR timer off** (`pir-timer-off`) from App instances. It controls one l
 | --- | --- | --- |
 | Entity to turn off | One light/switch/climate entity | Restart |
 | PIR sensors | Optional binary sensors or PIR groups | Restart |
-| Turn-off interval | Persisted slider, 15–30 min, default 15 | Live, next interval |
+| Turn-off interval | Persisted slider, default range 15–30 min, default value 15 | Live, next interval |
 | PIR active times | Optional shared weekly schedule | Restart |
 | Shabbat protection | Fixed on; SDK cached Hebcal flag | Automatic |
 
@@ -21,7 +21,7 @@ Create **PIR timer off** (`pir-timer-off`) from App instances. It controls one l
 
 For climate, `heat`, `cool`, `heat_cool`, `auto`, `dry` and `fan_only` count as active. The service is selected by entity domain: `light/turn_off`, `switch/turn_off` or `climate/turn_off`. A service acknowledgement is not proof that the device is off.
 
-The duration slider uses the existing configuration/SQLite lifecycle and per-instance slider-range editor. Save applies a new duration to the next interval without moving the current deadline.
+The duration slider uses the existing configuration/SQLite lifecycle. Its 15–30 minute range is only the initial default; Add/Settings can choose any numeric minimum below maximum, such as 1–120 minutes. The app does not cap the duration at 15 or 30. Save applies a new duration to the next interval without moving the current deadline.
 
 ## Shabbat in the SDK
 
@@ -34,6 +34,8 @@ Once skipped, no timer remains. A later calendar update alone does not restart t
 The app opts into `AppSpec.ObserveUnavailable` so its verification deadline can finish even when a dependency becomes unavailable after initialization. Startup still waits for usable dependencies.
 
 ## Status and example
+
+The app writes INFO logs for initialization, output activation, timer deadlines, accepted PIR activity, timer restarts at interval expiry, OFF requests/retries, observed OFF and Shabbat skips. Failures use ERROR. Each SDK log includes `app=<instance-id>`; messages include the output entity and the triggering PIR when relevant. Follow the simulation using `./b logs_sim` or `docker logs -f --tail=100 appdgo-sim-appdgo-1`. Changing app log code requires rebuilding the image. No extra counters are needed.
 
 `GET /api/apps/{id}/status` returns the config, phase, activity bit, SDK Shabbat state/readiness, schedule gate, countdown or verification deadline, attempts and last error. The implementation owns one timer, shown under the appropriate status field.
 

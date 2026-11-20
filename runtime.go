@@ -51,7 +51,10 @@ type pending struct {
 	timeout   TimerHandle
 	cancel    context.CancelFunc
 }
-type logEntry struct{ message string }
+type logEntry struct {
+	message string
+	level   slog.Level
+}
 type TimerInfo struct {
 	Handle   TimerHandle `json:"handle"`
 	EntityID string      `json:"entity_id,omitempty"`
@@ -83,6 +86,7 @@ type Runtime struct {
 	serviceNotifyJobs    chan notificationJob
 	commandLimits        CommandLimits
 	commandLeases        map[string]*commandLease
+	timerFactor          float64
 	// Clock and tick overrides are internal seams for controlled-time tests.
 	now               func() time.Time
 	ticks             <-chan struct{}
@@ -157,6 +161,7 @@ func New(databasePath string) (*Runtime, error) {
 	r := &Runtime{execution: newExecution(1), supervisor: newTimerEngine(), now: time.Now, store: store, requests: make(chan request, 64), dbJobs: make(chan storage.Job, 32), dbResults: make(chan storage.Result, 32), wsEvents: make(chan hass.Event, 256), logs: make(chan logEntry, 128), done: make(chan struct{}), settings: s, entities: map[string]Entity{}, operations: map[string]Operation{}, dbCallbacks: map[string]func(storage.Result){}, pending: map[int]pending{}, probeResults: make(chan probeResult, 4), targetGeneration: 1,
 		registrations: map[string]appRegistration{}, commandLeases: map[string]*commandLease{}, commandLimits: DefaultCommandLimits(), stateWriteEpochs: make(chan uint64, 1), notifyEpochs: make(chan uint64, 1)}
 	r.appTypes = map[string]AppType{}
+	r.timerFactor = 1
 	r.instances = map[string]AppConfig{}
 	r.instanceErrors = map[string]string{}
 	r.instancePending = map[string]bool{}
@@ -215,7 +220,7 @@ func (r *Runtime) Run(ctx context.Context) {
 			case <-logCtx.Done():
 				return
 			case e := <-r.logs:
-				slog.Info(e.message)
+				slog.Log(logCtx, e.level, e.message)
 			}
 		}
 	}()
@@ -345,9 +350,13 @@ func (r *Runtime) redact(s string) string {
 	return s
 }
 func (r *Runtime) log(format string, args ...any) {
+	r.logLevel(slog.LevelInfo, format, args...)
+}
+
+func (r *Runtime) logLevel(level slog.Level, format string, args ...any) {
 	message := r.redact(fmt.Sprintf(format, args...))
 	select {
-	case r.logs <- logEntry{message}:
+	case r.logs <- logEntry{message: message, level: level}:
 	default:
 	}
 }

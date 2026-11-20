@@ -324,7 +324,7 @@ func (r *Runtime) SaveInstance(ctx context.Context, in InstanceInput, create boo
 		if err != nil {
 			return nil, err
 		}
-		if err := t.validateSliderRanges(in.SliderRanges, config); err != nil {
+		if err := t.validateSliderRanges(in.SliderRanges); err != nil {
 			return nil, err
 		}
 		a := AppConfig{ID: in.ID, Type: in.Type, Name: strings.TrimSpace(in.Name), RoomName: in.RoomName, Tags: in.Tags, SliderRanges: in.SliderRanges, Enabled: in.Enabled, Config: config, SchemaVersion: t.SchemaVersion}

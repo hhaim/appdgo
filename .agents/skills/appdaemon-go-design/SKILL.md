@@ -23,6 +23,12 @@ Read the closest compiling app and relevant SDK source first. Use `apps/pirtimer
 
 Do not carry this example's one-output limit, 15–30 minute range, activity-bit timing or three retries into another app without a requirement. Before adding state or another SDK API, check whether existing state, controls or cached queries already solve the problem.
 
+## Operational logs
+
+- Add useful app logs as part of implementation. Use `c.Log` for INFO and `c.LogError` for ERROR; the SDK includes the app instance ID. Include the relevant entity and decision reason, with interval/deadline or retry number when useful. Keep logging in the existing callbacks without extra state or a separate logger.
+- Log initialization, accepted triggers, timer starts/expiry/restarts, meaningful guard skips, service requests/retries, observed completion and failures as applicable. Distinguish requesting a service from confirming its observed result. For the PIR example, log accepted motion separately from the actual timer restart at interval expiry.
+- Avoid per-tick/poll noise and credentials. Logs are the debugging mechanism here; do not add counters unless requested. After changing logs, rebuild the relevant image and exercise a real trigger, timer/restart and completion or failure in local simulation; confirm the messages appear in `docker logs` / `./b logs_sim`, rather than reporting only a successful build.
+
 ## Before proposing a runtime design
 
 1. Read the relevant parts of `appdaemon-go-runtime-estimate.md`, `notes.md`, and, for alarm work, `alarm-automation-review.md`.

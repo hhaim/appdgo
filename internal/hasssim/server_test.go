@@ -4,8 +4,10 @@ import (
 	"appdgo/internal/hasssim"
 	"bufio"
 	"bytes"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -66,6 +68,102 @@ func post(t *testing.T, base, path, body string, want int) []byte {
 }
 
 const testSimulatorToken = "test-hass-simulator-token"
+
+func TestHebcalSeedAndSavedHomeUpgrade(t *testing.T) {
+	for _, test := range []struct {
+		name, saved, want string
+	}{
+		{"new", "", "off"},
+		{"older", `[{"entity_id":"switch.boiler","state":"on"}]`, "off"},
+		{"existing", `[{"entity_id":"hebcal.hebcal","state":"on","attributes":{"start":"custom"}}]`, "on"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "home.json")
+			if test.saved != "" {
+				if err := os.WriteFile(path, []byte(test.saved), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for range 2 { // Both first load and restart preserve the retained state.
+				sim, err := hasssim.New(path, testSimulatorToken)
+				if err != nil {
+					t.Fatal(err)
+				}
+				w := httptest.NewRecorder()
+				sim.Handler().ServeHTTP(w, httptest.NewRequest("GET", "http://localhost/sim/snapshot", nil))
+				sim.Close()
+				if w.Code != 200 {
+					t.Fatal(w.Code, w.Body.String())
+				}
+				var snapshot struct {
+					States []hasssim.State `json:"states"`
+					Events []hasssim.Event `json:"events"`
+				}
+				if err := json.Unmarshal(w.Body.Bytes(), &snapshot); err != nil {
+					t.Fatal(err)
+				}
+				if len(snapshot.Events) != 0 {
+					t.Fatal("startup replayed an event", snapshot.Events)
+				}
+				found := false
+				for _, state := range snapshot.States {
+					if state.EntityID == "hebcal.hebcal" {
+						found = true
+						if state.State != test.want || state.LastChanged.IsZero() {
+							t.Fatal(state)
+						}
+						if test.name == "existing" && state.Attributes["start"] != "custom" {
+							t.Fatal("saved attributes replaced", state)
+						}
+					}
+					if test.name == "older" && state.EntityID == "switch.boiler" && state.State != "on" {
+						t.Fatal("saved boiler replaced", state)
+					}
+				}
+				if !found {
+					t.Fatal("missing calendar seed")
+				}
+			}
+		})
+	}
+}
+
+func TestHebcalChangesPublishStateThenCalendarEvent(t *testing.T) {
+	sim, err := hasssim.New("", testSimulatorToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sim.Close()
+	server := httptest.NewServer(sim.Handler())
+	defer server.Close()
+	c := connect(t, server.URL, testSimulatorToken)
+	send(t, c, map[string]any{"id": 1, "type": "subscribe_entities", "entity_ids": []string{"hebcal.hebcal"}})
+	read(t, c)
+	read(t, c)
+	send(t, c, map[string]any{"id": 2, "type": "subscribe_events", "event_type": "hebcal.event"})
+	read(t, c)
+	post(t, server.URL, "/sim/states/hebcal.hebcal", `{"state":"on","attributes":{"start":"2026-11-20T16:09:00+02:00","end":"2026-11-21T17:27:00+02:00","normal":true}}`, 200)
+	if read(t, c)["id"] != float64(1) {
+		t.Fatal("calendar event preceded retained state")
+	}
+	event := read(t, c)["event"].(map[string]any)
+	data := event["data"].(map[string]any)
+	if event["event_type"] != "hebcal.event" || data["state"] != "on" || data["entity_id"] != "hebcal.hebcal" || data["start"] != "2026-11-20T16:09:00+02:00" || data["end"] == nil {
+		t.Fatal(event)
+	}
+	post(t, server.URL, "/sim/states/hebcal.hebcal", `{"state":"on","attributes":{"help":"attributes only"}}`, 200)
+	read(t, c) // Entity attributes update, with no duplicate Hebcal event.
+	send(t, c, map[string]any{"id": 3, "type": "ping"})
+	if read(t, c)["type"] != "pong" {
+		t.Fatal("same-state write replayed Hebcal event")
+	}
+	post(t, server.URL, "/sim/states/hebcal.hebcal", `{"state":"off"}`, 200)
+	read(t, c)
+	data = read(t, c)["event"].(map[string]any)["data"].(map[string]any)
+	if data["state"] != "off" || data["entity_id"] != "hebcal.hebcal" || len(data) != 2 {
+		t.Fatal("wrong exit event", data)
+	}
+}
 
 func TestStatesServicesEventsAndPersistence(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "home.json")

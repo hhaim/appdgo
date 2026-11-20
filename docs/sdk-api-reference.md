@@ -31,7 +31,7 @@ Declare exact entity IDs you read/listen to. Write-only targets need not be depe
 | API | Example | Meaning |
 |---|---|---|
 | `Log` | `c.Log("state=%s", state.Value)` | Formatted log; no level parameter. |
-| `LogError` | `c.LogError("turn on failed", err)` | Logs message and error. |
+| `LogError` | `c.LogError("turn on failed", err)` | Logs at ERROR with app instance ID; `Log` uses INFO. Both redact stored credentials. |
 | `GetState` | `state, err := c.GetState("light.kitchen")` | Immediate copied cache snapshot; no HA request. |
 
 ```go
@@ -103,6 +103,8 @@ Include `"sun.sun"` in `ReadDependencies`. Queries use HA's sun integration and 
 | `timer, err := c.RunAtSunrise(30*time.Minute, callback)` | Repeat 30 minutes after sunrise. |
 
 Offsets must be strictly between -24h and +24h. Timers follow actual HA predictions; `InfoTimer.Waiting` means the next usable prediction has not arrived. Queries return errors for missing, unusable or stale sun data.
+
+Simulation hosts can call `runtime.SetSimulationTimerFactor(ctx, 10)` before registering apps. Subsequent app `RunIn`/relative `ResetTimer` delays are divided by 10, including verification/retries; saved config and existing deadlines are unchanged. Calendar/sun/absolute schedules, UI timers, transport timeouts and `Now()` are unscaled. The main host exposes this as `-profile sim -timer-factor 10`; production-profile startup rejects a non-default factor. Default factor is 1. See [simulation setup](simulator.md#speed-up-app-timers).
 
 ## 6. Weekly on/off windows and calendar events
 

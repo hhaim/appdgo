@@ -2,10 +2,38 @@ package appdgo
 
 import (
 	"context"
+	"errors"
+	"log/slog"
 	"path/filepath"
 	"testing"
 	"time"
 )
+
+func TestAppLogsIncludeIdentitySeverityAndRedactSecrets(t *testing.T) {
+	r, c := sdkFixture(t)
+	r.settings.AccessToken = "private-test-token"
+	c.Log("trigger entity=%s", "switch.boiler")
+	c.LogError("OFF failed", errors.New("private-test-token rejected"))
+	for _, want := range []logEntry{
+		{message: "app=ui trigger entity=switch.boiler", level: slog.LevelInfo},
+		{message: "app=ui OFF failed: [redacted] rejected", level: slog.LevelError},
+	} {
+		select {
+		case got := <-r.logs:
+			if got != want {
+				t.Fatalf("log = %+v, want %+v", got, want)
+			}
+		default:
+			t.Fatal("missing app log")
+		}
+	}
+	c.active = false
+	c.Log("outside callback")
+	c.LogError("outside callback", errors.New("ignored"))
+	if len(r.logs) != 0 {
+		t.Fatal("inactive SDK context emitted logs")
+	}
+}
 
 func TestRequestsDoNotAdvanceTimersOrDispatchDeferredWork(t *testing.T) {
 	r, err := New(filepath.Join(t.TempDir(), "ticks.sqlite"))

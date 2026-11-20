@@ -369,8 +369,7 @@ func TestPIRTimerOffMetadataLiveSliderAndValidation(t *testing.T) {
 		t.Fatal("restart did not use a fresh full saved interval", status)
 	}
 	for _, invalid := range []string{
-		`{"entity":"climate.room","duration_minutes":14}`,
-		`{"entity":"light.room","duration_minutes":31}`,
+		`{"entity":"climate.room","duration_minutes":15.5}`,
 		`{"entity":["light.a","light.b"],"duration_minutes":15}`,
 		`{"entity":"input_boolean.room","duration_minutes":15}`,
 		`{"entity":"light.room","pir_entities":["switch.motion"],"duration_minutes":15}`,

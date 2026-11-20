@@ -26,7 +26,7 @@ services:
       context: .
       dockerfile: Dockerfile
     image: appdgo:local
-    command: ["-listen", "0.0.0.0:8080", "-db", "/data/appdgo-sim.sqlite", "-local-container", "-profile", "sim"]
+    command: ["-listen", "0.0.0.0:8080", "-db", "/data/appdgo-sim.sqlite", "-local-container", "-profile", "sim", "-timer-factor", "${APPDGO_SIM_TIMER_FACTOR:-1}"]
     depends_on:
       hass-sim:
         condition: service_healthy

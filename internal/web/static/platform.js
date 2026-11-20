@@ -10,7 +10,7 @@
     if(depth>12) return "";
     return definitions.map(field=>{
       const name=path?path+"."+field.name:field.name, area=section||fieldSection(field,type), policy=field.apply||apply;
-      const constraints=[field.required?"Required":"Optional",field.unit,field.min!==undefined?"Min: "+field.min:"",field.max!==undefined?"Max: "+field.max:"",field.min_items?"Min items: "+field.min_items:"",field.max_items?"Max items: "+field.max_items:"",field.options?.length?"Options: "+field.options.join(", "):"",field.ui?.domains?.length?"Domains: "+field.ui.domains.join(", "):"",field.default!==undefined?"Default: "+JSON.stringify(field.default):""].filter(Boolean).join(" · ");
+      const constraints=[field.required?"Required":"Optional",field.unit,field.min!==undefined?(field.ui?.widget==="slider"?"Default min: ":"Min: ")+field.min:"",field.max!==undefined?(field.ui?.widget==="slider"?"Default max: ":"Max: ")+field.max:"",field.min_items?"Min items: "+field.min_items:"",field.max_items?"Max items: "+field.max_items:"",field.options?.length?"Options: "+field.options.join(", "):"",field.ui?.domains?.length?"Domains: "+field.ui.domains.join(", "):"",field.default!==undefined?"Default: "+JSON.stringify(field.default):""].filter(Boolean).join(" · ");
       const children=field.fields||type.types?.[field.type]?.fields||[];
       const row=`<tr><td><strong>${esc(field.label)}</strong><code class="argument-name">${esc(name)}</code><small>${esc(field.type)} · ${esc(field.ui?.widget||(field.type==="boolean"?"toggle":field.type==="select"?"dropdown":["integer","number"].includes(field.type)?"number input":field.type==="string"?"text input":"field"))}</small></td><td>${esc(field.help)}<small>${esc(constraints)}</small></td><td><span class="state-badge">${area==="tunable"?"Tunable":"Fixed"}</span><small>${policy==="live"?"Applies live":"Requires restart"}</small></td></tr>`;
       return row+argumentRows(children,type,name,area,policy,depth+1)+(field.items?argumentRows([{...field.items,name:"[]",label:"Item",help:field.items.help||"Array item"}],type,name,area,policy,depth+1):"");
@@ -172,27 +172,29 @@
       else {input=document.createElement("input");input.type=resolved.type==="boolean"?"checkbox":["number","integer"].includes(resolved.type)?"number":resolved.type==="time"?"time":"text";}
       input.id=id;title.htmlFor=id;input.setAttribute("aria-label",resolved.label||path);
       input.required=!!resolved.required&&resolved.type!=="boolean";
-      if(resolved.min!==undefined)input.min=resolved.min;if(resolved.max!==undefined)input.max=resolved.max;
+      if(resolved.ui?.widget!=="slider"){if(resolved.min!==undefined)input.min=resolved.min;if(resolved.max!==undefined)input.max=resolved.max;}
       if(["number","time"].includes(input.type)) input.step=input.type==="time"?"1":resolved.ui?.step??(resolved.type==="integer"?"1":"any");
       if(resolved.type==="boolean") input.checked=!!value;
       else input.value=resolved.type==="entity_list"?(value||[]).join("\n"):resolved.type==="json"?JSON.stringify(value??{},null,2):value??"";
       if(resolved.type==="entity") {
         const picker=document.createElement("select"),help=document.createElement("small"),manage=document.createElement("button");
         picker.id=id+"-picker";picker.dataset.entityPicker="true";picker.setAttribute("aria-label","Choose "+resolved.label+" from tracked entities");
-        help.className="field-help entity-picker-help";manage.type="button";manage.className="entity-manage";AppDGoIcons.set(manage,"plus","Add/manage entities");
+        help.className="field-help entity-picker-help";manage.type="button";manage.className="entity-manage";AppDGoIcons.set(manage,"settings","Manage tracked entities");
         manage.addEventListener("click",()=>{showView("entities");$("entity-id").focus();});
         let signature="";
         picker.refreshEntities=()=>{
           const entities=[...new Map((snapshot?.entities||[]).filter(entity=>!resolved.ui?.domains?.length||resolved.ui.domains.includes(entity.entity_id.split(".")[0])).map(entity=>[entity.entity_id,entity])).values()].sort((a,b)=>a.entity_id.localeCompare(b.entity_id));
           const next=JSON.stringify(entities.map(entity=>[entity.entity_id,entity.name]));
           if(signature!==next||!picker.options.length){
-            signature=next;picker.replaceChildren();const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent=entities.length?"Choose a tracked entity…":"No tracked entities yet";picker.append(placeholder);
+            signature=next;picker.replaceChildren();const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent=entities.length?"Choose one tracked entity…":"No tracked entities yet";picker.append(placeholder);
             for(const entity of entities){const option=document.createElement("option");option.value=entity.entity_id;option.textContent=entity.name?entity.name+" · "+entity.entity_id:entity.entity_id;picker.append(option);}
           }
           picker.value=entities.some(entity=>entity.entity_id===input.value)?input.value:"";
-          help.textContent=entities.length?"Choose from your tracked entities, or enter an entity ID below.":"Track an existing Home Assistant entity on the Entities page first, or enter an ID below.";
+          help.textContent=entities.length?"Choose one entity, or enter its ID below. A new choice replaces the previous one.":"Track an existing Home Assistant entity on the Entities page first, or enter one ID below.";
         };
-        picker.addEventListener("change",()=>{if(!picker.value)return;input.value=picker.value;input.dispatchEvent(new Event("input",{bubbles:true}));});
+        // Commit before the input event bubbles to the form and refreshes picker choices.
+        const chooseEntity=()=>{if(!picker.value||input.value===picker.value)return;input.value=picker.value;input.dispatchEvent(new Event("input",{bubbles:true}));};
+        picker.addEventListener("input",chooseEntity);picker.addEventListener("change",chooseEntity);
         input.addEventListener("input",()=>{picker.value=[...picker.options].some(option=>option.value===input.value)?input.value:"";});
         picker.refreshEntities();node.append(picker,help,manage);
       }
@@ -202,16 +204,15 @@
         for(const entity of snapshot?.entities||[]) {const entityID=entity.entity_id;const domains=resolved.ui?.domains;if(domains?.length&&!domains.includes(entityID.split(".")[0]))continue;const option=document.createElement("option");option.value=entityID;options.append(option);}
         add.type="button";AppDGoIcons.set(add,"plus","Add entity to list");add.addEventListener("click",()=>{const entity=picker.value.trim();if(!entity)return;const values=input.value.split(/\n|,/).map(s=>s.trim()).filter(Boolean);if(!values.includes(entity))values.push(entity);input.value=values.join("\n");picker.value="";updateJSON();});node.append(picker,options,add);
       }
-      let expandSliderRange=()=>{};
       if(resolved.ui?.widget==="slider") {
         node.classList.add("slider-control");
         const preferred=sliderRanges[fieldPath]||{min:resolved.min,max:resolved.max};
         const slider=document.createElement("input");slider.type="range";slider.id=id+"-slider";slider.min=preferred.min;slider.max=preferred.max;slider.step=resolved.ui.step??(resolved.type==="integer"?1:"any");slider.value=input.value;slider.setAttribute("aria-label",resolved.label+" slider");
         const rangeEditor=document.createElement("div"),min=document.createElement("input"),max=document.createElement("input");rangeEditor.className="slider-range-editor";rangeEditor.hidden=true;
         const rangeLabel=(text,control)=>{const label=document.createElement("label");label.textContent=text;control.setAttribute("aria-label",resolved.label+" "+text);label.append(control);return label;};
-        for(const control of [min,max]){control.type="number";control.min=resolved.min;control.max=resolved.max;control.step=resolved.type==="integer"?1:"any";}
+        for(const control of [min,max]){control.type="number";control.step="any";}
         min.id=id+"-min";max.id=id+"-max";min.value=preferred.min;max.value=preferred.max;
-        const limits=document.createElement("small");limits.className="field-help";limits.textContent=`Allowed by app: ${resolved.min}–${resolved.max}${resolved.unit?" "+resolved.unit:""}. This range belongs to this instance.`;
+        const limits=document.createElement("small");limits.className="field-help";limits.textContent="Minimum must be less than maximum. Saved for this instance.";
         const rangeError=document.createElement("small");rangeError.id=id+"-range-error";rangeError.className="field-error";rangeError.setAttribute("aria-live","polite");rangeError.hidden=true;
         limits.id=id+"-range-limits";for(const control of [min,max,input])control.setAttribute("aria-describedby",limits.id+" "+rangeError.id);
         rangeEditor.append(rangeLabel("Slider min",min),rangeLabel("Slider max",max),limits,rangeError);
@@ -226,8 +227,7 @@
           slider.min=low;slider.max=high;slider.value=input.value;
         };
         min.addEventListener("input",applyRange);max.addEventListener("input",applyRange);input.addEventListener("input",applyRange);
-        expandSliderRange=number=>{min.value=Math.min(Number(min.value),number);max.value=Math.max(Number(max.value),number);};
-        slider.addEventListener("input",()=>{input.value=slider.value;applyRange();updateJSON();});
+        slider.addEventListener("input",()=>{input.value=resolved.type==="integer"?Math.round(Number(slider.value)):slider.value;applyRange();updateJSON();});
         node.append(slider,rangeEditor);applyRange();
       }
       input.addEventListener("input",updateJSON);
@@ -236,7 +236,7 @@
       } else node.append(input);
       if(definition.default!==undefined) {
         const reset=document.createElement("button");reset.type="button";reset.className="reset-default";reset.textContent="Reset to default";AppDGoIcons.set(reset,"restart","Reset "+(definition.label||path)+" to default");
-        reset.addEventListener("click",()=>{if(resolved.type==="boolean"){input.checked=!!definition.default;input.dispatchEvent(new Event("input",{bubbles:true}));}else {if(resolved.ui?.widget==="slider")expandSliderRange(Number(definition.default));input.value=resolved.type==="entity_list"?definition.default.join("\n"):resolved.type==="json"?JSON.stringify(definition.default):definition.default;input.dispatchEvent(new Event("input",{bubbles:true}));}});node.append(reset);
+        reset.addEventListener("click",()=>{if(resolved.type==="boolean"){input.checked=!!definition.default;input.dispatchEvent(new Event("input",{bubbles:true}));}else {input.value=resolved.type==="entity_list"?definition.default.join("\n"):resolved.type==="json"?JSON.stringify(definition.default):definition.default;input.dispatchEvent(new Event("input",{bubbles:true}));}});node.append(reset);
       }
       read=()=>{
         const v=input.value;
@@ -248,7 +248,7 @@
         return v;
       };
     }
-    const semantics=[definition.help,definition.unit?"Unit: "+definition.unit:"",definition.min!==undefined?"Min: "+definition.min:"",definition.max!==undefined?"Max: "+definition.max:"",definition.default!==undefined?"Default: "+(typeof definition.default==="object"?"predefined values":JSON.stringify(definition.default)):""].filter(Boolean).join(" · ");
+    const semantics=[definition.help,definition.unit?"Unit: "+definition.unit:"",definition.min!==undefined?(resolved.ui?.widget==="slider"?"Default min: ":"Min: ")+definition.min:"",definition.max!==undefined?(resolved.ui?.widget==="slider"?"Default max: ":"Max: ")+definition.max:"",definition.default!==undefined?"Default: "+(typeof definition.default==="object"?"predefined values":JSON.stringify(definition.default)):""].filter(Boolean).join(" · ");
     const tip=document.createElement("button");tip.type="button";tip.className="help-tip";tip.innerHTML=AppDGoIcons.svg("help");tip.title=semantics;tip.setAttribute("aria-label",(definition.label||path)+": "+semantics);node.insertBefore(tip,title.nextSibling);
     const help=document.createElement("small");help.className="field-help control-help";help.textContent=semantics;
     if(definition.apply==="restart")help.textContent+=" Requires app restart.";node.append(help);

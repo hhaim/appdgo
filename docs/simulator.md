@@ -24,6 +24,16 @@ The command builds both images, starts both services, and waits for process heal
 7. For the seeded **Sim boiler timer**, turn the boiler on, set **Timer duration** to a whole number of minutes, then toggle **Start boiler timer** off → on. The timer app turns the boiler off at expiry. App controls and status are available under AppDGo's Apps screen.
 8. **Add an entity** creates another simulated entity or replaces an existing entity's state/attributes. Add a new entity ID to AppDGo's Entities watch list or an app's inputs to observe it there.
 
+## Simulate Shabbat
+
+The **Hebcal** card (`hebcal.hebcal`) has **Shabbat ON** and **Shabbat OFF** buttons. It defaults to `off`. Changing to `on` publishes the retained entity state and `hebcal.event` with `state: "on"`, `entity_id` and the entity attributes. Changing to `off` publishes `hebcal.event` with `state: "off"` and `entity_id`. The SDK reads the entity state for `IsSaturday()`; there is no clock or real-calendar calculation in this mock.
+
+Attribute-only edits, repeated writes of the same state, and simulator restarts do not replay Hebcal events. Existing saved homes gain the missing entity without replacing saved states or attributes. The state persists across restarts.
+
+For calendar schedule templates, edit `start` and `end` ISO timestamps under **Attributes**, and use the existing **Fire an event** form to send `hebcal.event` with `{"state":"pre","start":"...","end":"..."}`. The real integration also sends `pre` separately from its `on` event; toggling Shabbat does not fabricate a `pre` event.
+
+To test **PIR timer off**, configure output `switch.boiler` and interval 1 minute, leave Hebcal OFF, and change the boiler OFF → ON. It turns off after one interval without PIR activity. With Hebcal ON, expiry skips OFF and stops the timer cycle. After returning Hebcal to OFF, toggle the boiler OFF → ON to start a new interval.
+
 ## Profiles and persistence
 
 | | Real | Simulation |
@@ -38,7 +48,7 @@ The command builds both images, starts both services, and waits for process heal
 
 Both local Compose stacks publish their ports on `127.0.0.1`. For example, `APPDGO_SIM_PORT=8085 HASS_SIM_PORT=8125 ./b run_sim` updates the ports and both browser links. `APPDGO_ADMIN_PASSWORD` enables AppDGo's existing Basic login; the simulator control UI is intended for this local deployment.
 
-The simulator saves entity states and attributes atomically to `/data/home.json`. On its first launch, it creates eight entities: `light.kitchen`, `switch.boiler`, `binary_sensor.motion_hall`, `binary_sensor.front_door`, `sensor.temperature`, `sensor.water_total`, `input_boolean.start`, and `input_number.minutes`. Runtime event history is not persisted. AppDGo saves its simulation connection, watch list, and configurable app instances in `/data/appdgo-sim.sqlite`.
+The simulator saves entity states and attributes atomically to `/data/home.json`. On its first launch, it creates nine entities: `light.kitchen`, `switch.boiler`, `binary_sensor.motion_hall`, `binary_sensor.front_door`, `sensor.temperature`, `sensor.water_total`, `input_boolean.start`, `input_number.minutes`, and `hebcal.hebcal`. Runtime event history is not persisted. AppDGo saves its simulation connection, watch list, and configurable app instances in `/data/appdgo-sim.sqlite`.
 
 AppDGo seeds a previously unconfigured sim database using its normal runtime APIs. Later launches preserve saved settings and app edits, including deleted or disabled demos. No real configuration or PageFire setup is copied into simulation. The existing PageFire implementation is unchanged; there is no fake notification service.
 
@@ -60,6 +70,26 @@ APPDGO_SIM_UI_URL=http://127.0.0.1:8123 go run ./cmd/appdgo -profile sim -listen
 ```
 
 The native `sim` profile defaults to `data/appdgo-sim.sqlite` and HA URL `http://127.0.0.1:8123`. `APPDGO_SIM_HASS_URL` supplies a different initial simulator URL. The native `real` profile defaults to `data/appdgo.sqlite` and opens normal setup on a new database.
+
+## Speed up app timers
+
+Use the simulation-only startup flag to divide app-relative delays by a factor:
+
+```sh
+go run ./cmd/appdgo -profile sim -timer-factor 10 -listen 127.0.0.1:8081
+```
+
+With factor 10, a ten-minute app timer takes one minute and a five-second OFF verification takes half a second. The default factor is 1. All app `RunIn` and relative `ResetTimer` delays are affected; no app-specific code or saved-tunable edits are needed. The factor applies only when a timer is started/reset, so existing deadlines keep their timing. The runtime's 100ms tick still determines minimum dispatch precision.
+
+Daily/weekly/absolute/sun schedules, wall time, entity-page timers and network/command timeouts retain normal time. The main host rejects a non-default factor with `-profile real`. The factor is a process-local simulation setting, not persisted configuration.
+
+For Docker simulation:
+
+```sh
+APPDGO_SIM_TIMER_FACTOR=10 ./b run_sim
+```
+
+Custom hosts can call `runtime.SetSimulationTimerFactor(ctx, 10)` before registering their apps. Factors must be finite positive numbers; scaled delays remain subject to the timer engine's supported horizon.
 
 ## Supported HA API subset
 

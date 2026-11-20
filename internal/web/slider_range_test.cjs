@@ -7,19 +7,16 @@ vm.runInContext(fs.readFileSync(__dirname+'/static/slider-range.js','utf8')+';gl
 const definition={label:'Brightness',type:'integer',min:0,max:100,unit:'%'};
 const validate=(min,max,value='60')=>context.rangeValidation.validate({min,max,value,definition});
 
-test('brightness max 200 reports the maximum field and the real app limit',()=>{
-  const error=validate('0','200');
-  assert.equal(error.field,'max');
-  assert.equal(error.message,'Brightness maximum cannot exceed 100%.');
-  assert.equal(validate('20','80'),null);
-  assert.equal(validate('0','100'),null);
-  assert.equal(validate('0','100','0'),null);
+test('instance ranges can exceed defaults and exclude the current value',()=>{
+  for(const [min,max,value] of [['0','200','150'],['-100','1000','60'],['200','300','60'],['10.5','90.5','60']]) {
+    assert.equal(validate(min,max,value),null);
+  }
+  const temperature={label:'Temperature',type:'number',min:16,max:30,unit:'°C'};
+  assert.equal(context.rangeValidation.validate({min:'-20',max:'80',value:'50',definition:temperature}),null);
 });
 
-test('invalid bounds, incomplete input and excluded values identify their own field',()=>{
-  for(const [min,max,value,field] of [
-    ['-1','100','60','min'],['0','101','60','max'],['','100','60','min'],
-    ['0','','60','max'],['10.5','90','60','min'],['10','90.5','60','max'],
-    ['70','90','60','value'],['60','60','60','max'],['90','10','60','max']
-  ])assert.equal(validate(min,max,value).field,field);
+test('only invalid numbers and unordered endpoints fail range validation',()=>{
+  for(const [min,max,field] of [['','100','min'],['0','','max'],['NaN','100','min'],['0','Infinity','max'],['60','60','max'],['90','10','max']]) {
+    assert.equal(validate(min,max).field,field);
+  }
 });

@@ -352,7 +352,7 @@ func (t AppType) normalizeValue(f ConfigField, v any, depth int) (any, error) {
 		if f.Type == "integer" && (math.Trunc(n) != n || math.Abs(n) > 9007199254740991) {
 			return nil, bad()
 		}
-		if (f.Min != nil && n < *f.Min) || (f.Max != nil && n > *f.Max) {
+		if f.UI.Widget != "slider" && ((f.Min != nil && n < *f.Min) || (f.Max != nil && n > *f.Max)) {
 			return nil, errors.New("is outside its allowed range")
 		}
 	case "boolean":

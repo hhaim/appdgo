@@ -61,7 +61,7 @@ async function setup(t,{trackedEntities=[],entityDomains}={}){
   t.after(()=>{dom.window.close();assert.deepEqual(errors,[],'DOM execution errors');});
   const get=id=>d.getElementById(id);
   const input=(id,value)=>{const el=get(id);el.value=value;el.dispatchEvent(new w.Event('input',{bubbles:true}));return el;};
-  const select=(id,value)=>{const el=get(id);el.value=value;el.dispatchEvent(new w.Event('change',{bubbles:true}));};
+  const select=(id,value)=>{const el=get(id);el.value=value;el.dispatchEvent(new w.Event('input',{bubbles:true}));el.dispatchEvent(new w.Event('change',{bubbles:true}));};
   const create=()=>{get('create-instance').click();select('instance-type','playground');input('instance-id','new-demo');input('instance-name','New demo');};
   return {w,d,get,input,select,create,writes,instances,polls};
 }
@@ -77,26 +77,44 @@ test('icon actions retain labels and a restart click on its SVG reaches the corr
   assert.equal(ui.writes.length,1);assert.equal(ui.writes[0].url,'/api/app-instances/saved/restart');
 });
 
-test('brightness max 200 marks Max, blocks creation, and a corrected range saves successfully',async t=>{
+test('slider ranges and values can exceed app defaults during creation and settings',async t=>{
   const ui=await setup(t);ui.create();
   ui.input('config-field-brightness-max','200');
-  assert.equal(ui.get('config-field-brightness-min').validationMessage,'');
-  assert.equal(ui.get('config-field-brightness-max').validationMessage,'Brightness maximum cannot exceed 100%.');
-  assert.equal(ui.get('config-field-brightness-max').getAttribute('aria-invalid'),'true');
-  assert.equal(ui.get('config-field-brightness-range-error').hidden,false);
-  ui.get('save-instance').click();await settle();assert.equal(ui.writes.length,0);
-  ui.input('config-field-brightness-min','20');ui.input('config-field-brightness-max','80');
+  ui.input('config-field-brightness','150');
+  assert.equal(ui.get('config-field-brightness-max').validationMessage,'');
+  assert.equal(ui.get('config-field-brightness-max').hasAttribute('max'),false);
+  assert.equal(ui.get('config-field-brightness-min').hasAttribute('min'),false);
+  assert.equal(ui.get('config-field-brightness').hasAttribute('max'),false);
   assert.equal(ui.get('instance-form').checkValidity(),true);
+  assert.equal(ui.get('config-field-brightness-slider').max,'200');
+  assert.doesNotMatch(ui.get('instance-form').textContent,/Allowed by app/);
   ui.get('save-instance').click();await settle();
   assert.equal(ui.writes.length,1);assert.equal(ui.writes[0].method,'POST');
-  assert.deepEqual(ui.writes[0].body.slider_ranges.brightness,{min:20,max:80});
-  assert.equal(ui.writes[0].body.config.brightness,60);
+  assert.deepEqual(ui.writes[0].body.slider_ranges.brightness,{min:0,max:200});
+  assert.equal(ui.writes[0].body.config.brightness,150);
   assert.equal(ui.get('instance-editor').classList.contains('is-compact'),true);
-  assert.equal(ui.d.querySelector('.slider-range-editor').hidden,true);
   ui.get('instance-settings').click();
-  assert.equal(ui.d.querySelector('.slider-range-editor').hidden,false);
-  assert.equal(ui.get('config-field-brightness-min').value,'20');
-  assert.equal(ui.get('config-field-brightness-max').value,'80');
+  ui.input('config-field-brightness-min','-100');ui.input('config-field-brightness-max','300');
+  ui.input('config-field-brightness','250');
+  ui.get('save-instance').click();await settle();
+  assert.equal(ui.writes.length,2);assert.equal(ui.writes[1].method,'PUT');
+  assert.deepEqual(ui.writes[1].body.slider_ranges.brightness,{min:-100,max:300});
+  assert.equal(ui.writes[1].body.config.brightness,250);
+});
+
+test('range edits only require numeric min below max and preserve the current value',async t=>{
+  const ui=await setup(t);ui.create();
+  ui.input('config-field-brightness-min','250');
+  assert.equal(ui.get('config-field-brightness-max').getAttribute('aria-invalid'),'true');
+  ui.get('save-instance').click();await settle();assert.equal(ui.writes.length,0);
+  ui.input('config-field-brightness-max','300');
+  assert.equal(ui.get('instance-form').checkValidity(),true);
+  ui.get('save-instance').click();await settle();
+  assert.deepEqual(ui.writes[0].body.slider_ranges.brightness,{min:250,max:300});
+  assert.equal(ui.writes[0].body.config.brightness,60);
+  // Plain numeric inputs retain their own explicitly declared app contract.
+  assert.equal(ui.get('config-field-delay').min,'0');
+  assert.equal(ui.get('config-field-delay').max,'60');
 });
 
 test('creation is vertical while selected instances hide setup until Settings is opened',async t=>{
@@ -183,6 +201,23 @@ test('entity picker lists known matches despite a prefilled placeholder and supp
   assert.equal(ui.get('config-field-entity').value,'light.kitchen');
   ui.input('config-field-entity','light.manual');
   assert.equal(picker.value,'');assert.equal(JSON.parse(ui.get('instance-json').value).entity,'light.manual');
+});
+
+test('single entity selection commits before refresh and replaces the previous choice',async t=>{
+  const trackedEntities=[
+    {entity_id:'light.kitchen',name:'Kitchen light',state:{usable:true,value:'off'}},
+    {entity_id:'switch.boiler',name:'Boiler',state:{usable:true,value:'off'}}
+  ];
+  const ui=await setup(t,{trackedEntities,entityDomains:['light','switch','climate']});ui.create();
+  const picker=ui.get('config-field-entity-picker');
+  assert.equal(picker.multiple,false);
+  ui.select(picker.id,'light.kitchen');ui.select(picker.id,'switch.boiler');
+  await ui.polls[0]();await settle();
+  assert.equal(picker.value,'switch.boiler');
+  assert.equal(ui.get('config-field-entity').value,'switch.boiler');
+  assert.equal(JSON.parse(ui.get('instance-json').value).entity,'switch.boiler');
+  ui.get('save-instance').click();await settle();
+  assert.equal(ui.writes[0].body.config.entity,'switch.boiler');
 });
 
 

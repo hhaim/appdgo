@@ -38,9 +38,6 @@ func validate(config Config) error {
 	if len(parts) != 2 || parts[1] == "" || (parts[0] != "light" && parts[0] != "switch" && parts[0] != "climate") {
 		return fmt.Errorf("entity must be one light, switch or climate entity")
 	}
-	if config.DurationMinutes < 15 || config.DurationMinutes > 30 {
-		return fmt.Errorf("duration_minutes must be between 15 and 30")
-	}
 	for _, entity := range config.PIREntities {
 		domain, name, ok := strings.Cut(entity, ".")
 		if !ok || name == "" || (domain != "binary_sensor" && domain != "group") {

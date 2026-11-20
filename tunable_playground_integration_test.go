@@ -62,7 +62,7 @@ func TestPlaygroundDefaultsLiveValuesAndImmutableDefinition(t *testing.T) {
 		field string
 		value any
 	}{
-		{"brightness", 101}, {"active", "yes"}, {"repeats", 2.5}, {"mode", "unknown"}, {"description", "mutate the type"},
+		{"brightness", 1.5}, {"repeats", 11}, {"active", "yes"}, {"repeats", 2.5}, {"mode", "unknown"}, {"description", "mutate the type"},
 	} {
 		candidate := map[string]any{}
 		for key, value := range status {

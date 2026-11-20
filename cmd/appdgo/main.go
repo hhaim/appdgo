@@ -21,10 +21,15 @@ func main() {
 	listen := flag.String("listen", "127.0.0.1:8080", "HTTP listen address")
 	db := flag.String("db", "", "SQLite file (default: data/appdgo.sqlite for real, data/appdgo-sim.sqlite for sim)")
 	profile := flag.String("profile", "real", "startup profile: real or sim (use a separate database for each)")
+	timerFactor := flag.Float64("timer-factor", 1, "simulation-only app timer speed factor (10 makes 10 minutes 1 minute)")
 	localContainer := flag.Bool("local-container", false, "allow an unauthenticated container listener with localhost-only published ports")
 	flag.Parse()
 	if *profile != "real" && *profile != "sim" {
 		slog.Error("profile must be real or sim")
+		os.Exit(1)
+	}
+	if *profile != "sim" && *timerFactor != 1 {
+		slog.Error("-timer-factor requires -profile sim")
 		os.Exit(1)
 	}
 	if *db == "" {
@@ -54,6 +59,16 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go runtime.Run(ctx)
+	if err := runtime.SetSimulationTimerFactor(ctx, *timerFactor); err != nil {
+		listener.Close()
+		stop()
+		<-runtime.Done()
+		slog.Error("invalid simulation timer factor", "error", err)
+		os.Exit(1)
+	}
+	if *timerFactor != 1 {
+		slog.Info("simulation app timers scaled", "factor", *timerFactor)
+	}
 	if err := apps.RegisterTypes(ctx, runtime); err != nil {
 		listener.Close()
 		stop()
