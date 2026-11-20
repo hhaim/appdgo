@@ -1,6 +1,7 @@
 id: event-service
 schema_version: 1
 label: Event service
+tags: [events, schedule, services]
 description: Call a Home Assistant service on an event and optionally at a daily clock time.
 config_description: Select the HA event, target and service. Daily time uses the runtime timezone.
 fields:
@@ -43,4 +44,4 @@ fields:
     label: Additional schedule
     help: Optionally call the service at the start of shared weekly or calendar-event windows.
     apply: restart
-    ui: {group: Schedule}
+    ui: {widget: weekly_schedule, section: tunable, group: Schedule}

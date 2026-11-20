@@ -17,6 +17,7 @@ type execution struct {
 	epoch           uint64
 	trackedEntities map[string]bool
 	cache           map[string]StateSnapshot
+	saturday        bool
 	apps            map[string]*appInstance
 	listeners       map[ListenerHandle]listener
 	eventListeners  map[ListenerHandle]eventListener
@@ -174,7 +175,7 @@ func (r *Runtime) appPhase(a *appInstance) string {
 	if !r.status.Ready {
 		return "suspended"
 	}
-	if !r.appReady(a) {
+	if !r.appReady(a) && !(a.initialized && a.spec.ObserveUnavailable) {
 		return "waiting_inputs"
 	}
 	if !a.initialized {
@@ -275,7 +276,7 @@ func (r *Runtime) ownerDispatchReady(owner string) bool {
 		return r.status.Ready
 	}
 	a := r.apps[owner]
-	if a == nil || !r.status.Ready || !a.initialized || a.err != "" || !r.appReady(a) {
+	if a == nil || !r.status.Ready || !a.initialized || a.err != "" || (!a.spec.ObserveUnavailable && !r.appReady(a)) {
 		return false
 	}
 	if a.initializing {

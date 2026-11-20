@@ -1,6 +1,7 @@
 id: simple-timer-off
 schema_version: 1
 label: Simple timer off
+tags: [timer, switches, automation]
 description: Turn off selected switches after an input starts a countdown.
 config_description: Choose a start input, an input containing minutes, and the switches to turn off.
 fields:

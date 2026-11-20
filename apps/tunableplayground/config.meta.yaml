@@ -1,0 +1,161 @@
+id: tunable-playground
+schema_version: 1
+label: Tunable playground
+tags: [testing, demo, controls]
+description: A fake app for trying every tunable control. It never controls devices or sends notifications.
+config_description: Edit and save example values. All tunables apply live; the demo entity is a fixed placeholder and is never accessed.
+fields:
+  brightness:
+    type: integer
+    label: Brightness
+    help: Example integer slider. This value does not change a light.
+    required: true
+    default: 60
+    minimum: 0
+    maximum: 100
+    unit: '%'
+    apply: live
+    ui: {widget: slider, step: 1, group: Sliders}
+  temperature:
+    type: number
+    label: Target temperature
+    help: Example float slider in half-degree steps. No thermostat is connected.
+    required: true
+    default: 22.5
+    minimum: 16
+    maximum: 30
+    unit: °C
+    apply: live
+    ui: {widget: slider, step: 0.5, group: Sliders}
+  volume:
+    type: integer
+    label: Volume
+    help: Another integer slider to test zero and maximum values. No audio is played.
+    required: true
+    default: 35
+    minimum: 0
+    maximum: 100
+    unit: '%'
+    apply: live
+    ui: {widget: slider, step: 5, group: Sliders}
+  active:
+    type: boolean
+    label: Feature active
+    help: Example toggle with an on default. Independent of the instance enabled switch.
+    required: true
+    default: true
+    apply: live
+    ui: {widget: toggle, group: Toggles}
+  quiet:
+    type: boolean
+    label: Quiet mode
+    help: Example toggle with an off default. No notifications are sent in either position.
+    required: true
+    default: false
+    apply: live
+    ui: {widget: toggle, group: Toggles}
+  message:
+    type: string
+    label: Preview message
+    help: Example text input. Saved locally and never sent anywhere.
+    required: true
+    default: Hello from the playground
+    apply: live
+    ui: {widget: text_input, group: Text}
+  prefix:
+    type: string
+    label: Optional prefix
+    help: Optional text with a default. Try a different prefix for this instance.
+    default: DEMO
+    apply: live
+    ui: {widget: text_input, group: Text}
+  repeats:
+    type: integer
+    label: Repeat count
+    help: Example bounded integer. No task is repeated.
+    required: true
+    default: 3
+    minimum: 1
+    maximum: 10
+    apply: live
+    ui: {widget: number_input, group: Numbers}
+  delay:
+    type: number
+    label: Delay
+    help: Example positive float input. No timer is started.
+    required: true
+    default: 1.25
+    minimum: 0
+    maximum: 60
+    unit: s
+    apply: live
+    ui: {widget: number_input, step: 0.25, group: Numbers}
+  offset:
+    type: number
+    label: Calibration offset
+    help: Example float that accepts negative, zero and positive values.
+    required: true
+    default: -0.5
+    minimum: -10
+    maximum: 10
+    unit: °C
+    apply: live
+    ui: {widget: number_input, step: 0.1, group: Numbers}
+  mode:
+    type: select
+    label: Preview mode
+    help: Example dropdown with fixed choices. It only changes the saved example value.
+    required: true
+    default: balanced
+    options: [eco, balanced, boost]
+    apply: live
+    ui: {widget: dropdown, group: Other controls}
+  preview_time:
+    type: time
+    label: Preview time
+    help: Example clock input. It does not schedule any action.
+    required: true
+    default: '18:30'
+    apply: live
+    ui: {widget: time_picker, group: Other controls}
+  advanced:
+    type: object
+    label: Advanced example
+    help: Example nested settings with their own number and toggle controls.
+    required: true
+    default: {retries: 2, verbose: false}
+    apply: live
+    fields:
+      retries:
+        type: integer
+        label: Retry limit
+        help: Nested integer input. No requests are retried.
+        required: true
+        default: 2
+        minimum: 0
+        maximum: 5
+        apply: live
+      verbose:
+        type: boolean
+        label: Verbose preview
+        help: Nested toggle. It does not enable external logging.
+        required: true
+        default: false
+        apply: live
+  weekly_schedule:
+    type: Schedule@1
+    label: Weekly schedule
+    help: Add a start time, duration and string value for each day. This fake app stores the JSON but never starts scheduled work.
+    required: true
+    default:
+      rules: [{start: {d: 1, t: '18:00'}, end: {d: 1, t: '20:00'}, mode: evening}]
+    apply: live
+    ui: {widget: weekly_schedule, section: tunable}
+  demo_entity:
+    type: entity
+    label: Demo entity
+    help: A fixed entity-shaped placeholder. It is never watched, read or controlled.
+    required: true
+    default: light.playground
+    apply: restart
+    ui: {section: fixed, widget: entity_picker}

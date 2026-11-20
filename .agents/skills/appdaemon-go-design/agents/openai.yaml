@@ -1,4 +1,4 @@
 interface:
   display_name: "AppDaemon Go Design"
-  short_description: "Design the AppDaemon-inspired Go runtime"
-  default_prompt: "Use $appdaemon-go-design to evaluate or extend the architecture for this project."
+  short_description: "Design and build simple AppDGo automations"
+  default_prompt: "Use $appdaemon-go-design to design or implement a small AppDGo app using the existing SDK and controls."

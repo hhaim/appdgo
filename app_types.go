@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -21,6 +22,7 @@ type AppType struct {
 	ID                string                                         `json:"id" yaml:"id"`
 	Name              string                                         `json:"name" yaml:"label"`
 	Description       string                                         `json:"description" yaml:"description"`
+	Tags              []string                                       `json:"tags,omitempty" yaml:"tags"`
 	ConfigDescription string                                         `json:"config_description" yaml:"config_description"`
 	SchemaVersion     int                                            `json:"schema_version" yaml:"schema_version"`
 	Types             map[string]ConfigType                          `json:"types,omitempty" yaml:"types"`
@@ -29,14 +31,24 @@ type AppType struct {
 }
 
 type AppConfig = model.AppConfig
+type SliderRange = model.SliderRange
+
+type instanceConflict struct{ message string }
+
+func (e instanceConflict) Error() string { return e.message }
+func (e instanceConflict) Unwrap() error { return storage.ErrConflict }
+
 type InstanceInput struct {
-	ID               string          `json:"id"`
-	Type             string          `json:"type"`
-	Name             string          `json:"name"`
-	Enabled          bool            `json:"enabled"`
-	ExpectedRevision int64           `json:"expected_revision"`
-	SchemaVersion    int             `json:"schema_version,omitempty"`
-	Config           json.RawMessage `json:"config"`
+	ID               string                 `json:"id"`
+	Type             string                 `json:"type"`
+	Name             string                 `json:"name"`
+	RoomName         string                 `json:"room_name"`
+	Tags             []string               `json:"tags"`
+	SliderRanges     map[string]SliderRange `json:"slider_ranges,omitempty"`
+	Enabled          bool                   `json:"enabled"`
+	ExpectedRevision int64                  `json:"expected_revision"`
+	SchemaVersion    int                    `json:"schema_version,omitempty"`
+	Config           json.RawMessage        `json:"config"`
 }
 
 // DecodeConfig rejects extra fields instead of silently dropping JSON edits.
@@ -115,6 +127,9 @@ func (r *Runtime) RegisterType(ctx context.Context, t AppType) error {
 	if len(b) > maxSDKPayload {
 		return ErrBusy
 	}
+	// Decode into fresh storage. Unmarshaling over t would reuse caller-owned
+	// field slices and maps, allowing later mutations to change the catalogue.
+	t = AppType{}
 	if err = json.Unmarshal(b, &t); err != nil {
 		return err
 	}
@@ -252,6 +267,26 @@ func (r *Runtime) refreshAppSubscriptions(before []string) {
 
 func (r *Runtime) SaveInstance(ctx context.Context, in InstanceInput, create bool) (string, error) {
 	in.Config = append(json.RawMessage(nil), in.Config...)
+	in.Tags = append([]string(nil), in.Tags...)
+	in.SliderRanges = maps.Clone(in.SliderRanges)
+	in.RoomName = strings.TrimSpace(in.RoomName)
+	if len(in.RoomName) > 200 || len(in.Tags) > 32 {
+		return "", errors.New("room name must be at most 200 bytes and tags must contain at most 32 values")
+	}
+	tags := make([]string, 0, len(in.Tags))
+	seenTags := map[string]bool{}
+	for _, tag := range in.Tags {
+		tag = strings.TrimSpace(tag)
+		if len(tag) > 64 {
+			return "", errors.New("each tag must be at most 64 bytes")
+		}
+		key := strings.ToLower(tag)
+		if tag != "" && !seenTags[key] {
+			tags = append(tags, tag)
+			seenTags[key] = true
+		}
+	}
+	in.Tags = tags
 	v, err := r.call(ctx, func() (any, error) {
 		if r.instancePending[in.ID] {
 			return nil, ErrBusy
@@ -260,8 +295,14 @@ func (r *Runtime) SaveInstance(ctx context.Context, in InstanceInput, create boo
 			return nil, errors.New("valid instance ID and display name are required")
 		}
 		old, exists := r.instances[in.ID]
-		if (create && exists) || (!create && !exists) || old.Revision != in.ExpectedRevision {
-			return nil, storage.ErrConflict
+		if create && exists {
+			return nil, instanceConflict{message: "Instance ID \"" + in.ID + "\" already exists. Choose a different ID or edit the existing instance."}
+		}
+		if !create && !exists {
+			return nil, ErrNotFound
+		}
+		if old.Revision != in.ExpectedRevision {
+			return nil, instanceConflict{message: "This instance changed since you opened it. Reload the saved instance before saving your changes."}
 		}
 		if _, ephemeral := r.apps[in.ID]; ephemeral && !exists {
 			return nil, errors.New("ID belongs to a compiled app instance")
@@ -283,7 +324,10 @@ func (r *Runtime) SaveInstance(ctx context.Context, in InstanceInput, create boo
 		if err != nil {
 			return nil, err
 		}
-		a := AppConfig{ID: in.ID, Type: in.Type, Name: strings.TrimSpace(in.Name), Enabled: in.Enabled, Config: config, SchemaVersion: t.SchemaVersion}
+		if err := t.validateSliderRanges(in.SliderRanges, config); err != nil {
+			return nil, err
+		}
+		a := AppConfig{ID: in.ID, Type: in.Type, Name: strings.TrimSpace(in.Name), RoomName: in.RoomName, Tags: in.Tags, SliderRanges: in.SliderRanges, Enabled: in.Enabled, Config: config, SchemaVersion: t.SchemaVersion}
 		// Construct/validate before committing, without touching a running object.
 		spec, err := r.buildInstance(a)
 		if err != nil {

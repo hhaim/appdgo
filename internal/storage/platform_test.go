@@ -4,6 +4,7 @@ import (
 	"appdgo/internal/model"
 	"database/sql"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -46,6 +47,48 @@ func TestVersionOneMigrationPreservesExistingData(t *testing.T) {
 	}
 }
 
+func TestVersionThreeMigrationAndInstanceMetadataPersistence(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "v3.sqlite")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`CREATE TABLE app_instances(id TEXT PRIMARY KEY,type_id TEXT NOT NULL,name TEXT NOT NULL,enabled INTEGER NOT NULL,revision INTEGER NOT NULL,config_json TEXT NOT NULL,schema_version INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE pagefire_settings(id INTEGER PRIMARY KEY,revision INTEGER,url TEXT,ingestion_key TEXT,enabled INTEGER);
+INSERT INTO app_instances VALUES('legacy','test','Legacy',1,7,'{"limit":2000}',1);
+PRAGMA user_version=3;`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	store, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	apps, _, err := store.LoadPlatform()
+	if err != nil || len(apps) != 1 {
+		t.Fatal(apps, err)
+	}
+	a := apps[0]
+	if a.RoomName != "" || a.Tags == nil || len(a.Tags) != 0 || a.Revision != 7 || string(a.Config) != `{"limit":2000}` {
+		t.Fatal("migration changed existing data or metadata defaults", a)
+	}
+	a.RoomName, a.Tags = "neta", []string{"global", "timer"}
+	if _, err = SaveApp(store.DB, a, 7, false); err != nil {
+		t.Fatal(err)
+	}
+	store.Close()
+	store, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	apps, _, err = store.LoadPlatform()
+	if err != nil || len(apps) != 1 || apps[0].RoomName != "neta" || !reflect.DeepEqual(apps[0].Tags, a.Tags) || apps[0].Revision != 8 || string(apps[0].Config) != string(a.Config) {
+		t.Fatal("instance metadata did not survive reopen", apps, err)
+	}
+}
+
 func TestVersionTwoMigrationPreservesInstances(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "v2.sqlite")
 	db, err := sql.Open("sqlite", path)
@@ -65,5 +108,43 @@ func TestVersionTwoMigrationPreservesInstances(t *testing.T) {
 	apps, _, err := store.LoadPlatform()
 	if err != nil || len(apps) != 1 || apps[0].SchemaVersion != 1 || apps[0].Revision != 7 || string(apps[0].Config) != `{"limit":2000}` {
 		t.Fatal("migration changed saved instance", apps, err)
+	}
+}
+
+func TestVersionFourSliderRangeMigrationAndReopen(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "v4.sqlite")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`CREATE TABLE app_instances(id TEXT PRIMARY KEY,type_id TEXT NOT NULL,name TEXT NOT NULL,enabled INTEGER NOT NULL,revision INTEGER NOT NULL,config_json TEXT NOT NULL,schema_version INTEGER NOT NULL,room_name TEXT NOT NULL,tags_json TEXT NOT NULL);
+CREATE TABLE pagefire_settings(id INTEGER PRIMARY KEY,revision INTEGER,url TEXT,ingestion_key TEXT,enabled INTEGER);
+INSERT INTO app_instances VALUES('legacy','test','Legacy',1,9,'{"level":60}',1,'neta','["timer"]');
+PRAGMA user_version=4;`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	store, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	apps, _, err := store.LoadPlatform()
+	if err != nil || len(apps) != 1 || apps[0].Revision != 9 || apps[0].RoomName != "neta" || len(apps[0].SliderRanges) != 0 || string(apps[0].Config) != `{"level":60}` {
+		t.Fatal("migration lost existing instance data", apps, err)
+	}
+	apps[0].SliderRanges = map[string]model.SliderRange{"level": {Min: 10, Max: 90}}
+	if _, err := SaveApp(store.DB, apps[0], 9, false); err != nil {
+		t.Fatal(err)
+	}
+	store.Close()
+	store, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	apps, _, err = store.LoadPlatform()
+	if err != nil || len(apps) != 1 || apps[0].SliderRanges["level"] != (model.SliderRange{Min: 10, Max: 90}) || apps[0].Revision != 10 || !reflect.DeepEqual(apps[0].Tags, []string{"timer"}) {
+		t.Fatal("slider ranges or metadata did not persist", apps, err)
 	}
 }

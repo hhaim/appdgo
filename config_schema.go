@@ -22,6 +22,7 @@ type ConfigUI struct {
 	Step            *float64 `json:"step,omitempty" yaml:"step"`
 	ShowNumberInput bool     `json:"show_number_input,omitempty" yaml:"show_number_input"`
 	Group           string   `json:"group,omitempty" yaml:"group"`
+	Section         string   `json:"section,omitempty" yaml:"section"`
 	Domains         []string `json:"domains,omitempty" yaml:"domains"`
 }
 type ConfigField struct {
@@ -154,6 +155,14 @@ func LoadAppType(data []byte, factory func(string, json.RawMessage) (AppSpec, er
 	return t, t.validateSchema()
 }
 func (t AppType) validateSchema() error {
+	if len(t.Tags) > 32 {
+		return errors.New("app types support at most 32 tags")
+	}
+	for _, tag := range t.Tags {
+		if strings.TrimSpace(tag) == "" || len(tag) > 64 {
+			return errors.New("app type tags must contain 1 to 64 bytes")
+		}
+	}
 	if t.SchemaVersion < 1 || len(t.Types) > 16 {
 		return errors.New("invalid schema version or too many configuration types")
 	}
@@ -171,6 +180,9 @@ func (t AppType) validateSchema() error {
 			if f.Apply != "" && f.Apply != "live" && f.Apply != "restart" {
 				return fmt.Errorf("%s: apply must be live or restart", f.Name)
 			}
+			if f.UI.Section != "" && f.UI.Section != "tunable" && f.UI.Section != "fixed" {
+				return fmt.Errorf("%s: UI section must be tunable or fixed", f.Name)
+			}
 			for _, n := range []*float64{f.Min, f.Max, f.UI.Step} {
 				if n != nil && (math.IsNaN(*n) || math.IsInf(*n, 0)) {
 					return errors.New("nonfinite schema bound")
@@ -182,8 +194,16 @@ func (t AppType) validateSchema() error {
 			if f.UI.Step != nil && (*f.UI.Step <= 0 || (f.Type == "integer" && math.Trunc(*f.UI.Step) != *f.UI.Step)) {
 				return errors.New("invalid UI step")
 			}
-			if f.UI.Widget != "" && !slices.Contains([]string{"slider", "number_input", "entity_picker", "entity_multi_picker", "time_picker", "weekday_picker", "schedule_editor"}, f.UI.Widget) {
+			if f.UI.Widget != "" && !slices.Contains([]string{"slider", "number_input", "entity_picker", "entity_multi_picker", "time_picker", "weekday_picker", "schedule_editor", "weekly_schedule", "toggle", "text_input", "dropdown"}, f.UI.Widget) {
 				return fmt.Errorf("unknown widget %s", f.UI.Widget)
+			}
+			for widget, kind := range map[string]string{"weekly_schedule": "Schedule@1", "toggle": "boolean", "text_input": "string", "dropdown": "select"} {
+				if f.UI.Widget == widget && f.Type != kind {
+					return fmt.Errorf("%s widget requires %s fields", widget, kind)
+				}
+			}
+			if f.UI.Widget == "number_input" && f.Type != "number" && f.Type != "integer" {
+				return errors.New("number_input requires a numeric field")
 			}
 			if f.UI.Widget == "slider" && ((f.Type != "integer" && f.Type != "number") || f.Min == nil || f.Max == nil) {
 				return errors.New("sliders require a numeric type and bounds")
@@ -238,6 +258,9 @@ func (t AppType) validateSchema() error {
 		return err
 	}
 	for _, typ := range t.Types {
+		if typ.UI.Section != "" && typ.UI.Section != "tunable" && typ.UI.Section != "fixed" {
+			return errors.New("type UI section must be tunable or fixed")
+		}
 		if err := check(typ.Fields, 0); err != nil {
 			return err
 		}

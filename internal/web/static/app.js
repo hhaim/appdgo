@@ -12,15 +12,15 @@ api("/api/profile").then(value=>{
 
 function notice(message,error=false) { $("notice").textContent=message; $("notice").classList.toggle("error",error); $("notice").hidden=!message; }
 function showView(view) {
-  for(const name of ["entities","apps","settings"]) $(name+"-view").hidden=name!==view;
+  for(const name of ["entities","apps","app-types","settings"]) $(name+"-view").hidden=name!==view;
   document.querySelectorAll("[data-view]").forEach(el=>el.classList.toggle("active",el.dataset.view===view));
-  $("page-name").textContent=$("page-title").textContent=view==="settings"?"Settings":view==="apps"?"Apps":"Entities";
-  $("page-description").textContent=view==="settings"?"Connect Home Assistant and choose how time is displayed.":view==="apps"?"Your automations, each with its own controls.":"Watch your devices, control their state, and schedule a turn-off.";
+  $("page-name").textContent=$("page-title").textContent=view==="settings"?"Settings":view==="apps"?"App instances":view==="app-types"?"App types":"Entities";
+  $("page-description").textContent=view==="settings"?"Connect Home Assistant and choose how time is displayed.":view==="apps"?"Find, configure and tune your automations.":view==="app-types"?"An inventory of available automations and their configuration options.":"Watch your devices, control their state, and schedule a turn-off.";
 }
 async function api(path,method="GET",body) {
   const response=await fetch(path,{method,headers:{"Content-Type":"application/json","X-AppdGo":"1"},body:body===undefined?undefined:JSON.stringify(body)});
   const result=await response.json().catch(()=>({error:`Request failed (${response.status})`}));
-  if(!response.ok) throw new Error(result.error||`Request failed (${response.status})`);
+  if(!response.ok) {const error=new Error(result.error||`Request failed (${response.status})`);error.status=response.status;throw error;}
   return result;
 }
 async function waitOperation(id) {
@@ -54,9 +54,9 @@ function renderEntities() {
     const disabled=!usable||busyEntities.has(e.entity_id), dis=disabled?"disabled":"";
     return `<tr><td><span class="entity-title">${esc(e.name||e.entity_id)}</span><small class="entity-id">${id}</small></td>
       <td><span class="state-badge ${!usable?"unusable":state.value==="on"?"on":""}">${esc(usable?state.value:state.value?state.value+" · stale":"Not observed")}</span></td>
-      <td>${controllable?`<div class="button-group"><button data-action="turn_on" data-id="${id}" ${dis}>On</button><button data-action="turn_off" data-id="${id}" ${dis}>Off</button></div>`:'<span class="muted">Read only</span>'}</td>
-      <td>${controllable?`<div class="button-group"><input class="timer-minutes" data-id="${id}" type="number" min="0" max="527040" step="any" value="${esc(delays.get(e.entity_id)||"10")}" aria-label="Minutes until turn off for ${id}"><span>min</span><button data-action="timer" data-id="${id}" ${dis}>Schedule</button></div>`:"—"}</td>
-      <td><button class="danger-button" data-action="remove" data-id="${id}" ${busyEntities.has(e.entity_id)?"disabled":""} aria-label="Remove ${id}">Remove</button></td></tr>`;
+      <td>${controllable?`<div class="button-group"><button class="icon-button" aria-label="Turn on ${id}" title="Turn on ${id}" data-action="turn_on" data-id="${id}" ${dis}>${AppDGoIcons.svg("power")}</button><button class="icon-button" aria-label="Turn off ${id}" title="Turn off ${id}" data-action="turn_off" data-id="${id}" ${dis}>${AppDGoIcons.svg("off")}</button></div>`:'<span class="muted">Read only</span>'}</td>
+      <td>${controllable?`<div class="button-group"><input class="timer-minutes" data-id="${id}" type="number" min="0" max="527040" step="any" value="${esc(delays.get(e.entity_id)||"10")}" aria-label="Minutes until turn off for ${id}"><span>min</span><button class="icon-button" aria-label="Schedule turn-off ${id}" title="Schedule turn-off ${id}" data-action="timer" data-id="${id}" ${dis}>${AppDGoIcons.svg("clock")}</button></div>`:"—"}</td>
+      <td><button class="danger-button icon-button" data-action="remove" data-id="${id}" ${busyEntities.has(e.entity_id)?"disabled":""} aria-label="Remove ${id}" title="Remove ${id}">${AppDGoIcons.svg("trash")}</button></td></tr>`;
   }).join("");
 }
 function render() {
@@ -72,15 +72,15 @@ function render() {
   if(!dirty&&!pendingSettings) { formRevision=settings.revision; $("hass-url").value=settings.hass_url||""; $("timezone").value=settings.timezone||Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC"; }
   $("token-help").textContent=settings.token_configured?"Token saved. Leave blank to keep it, or enter a replacement.":"Required for the first connection. The saved token is never shown.";
   $("access-token").placeholder=settings.token_configured?"Saved token · enter only to replace":"Enter a long-lived access token";
-  $("save-button").textContent=settings.revision?"Save and apply":"Save and connect"; $("reconnect-button").disabled=!settings.revision;
+  AppDGoIcons.set($("save-button"),"save",settings.revision?"Save and apply":"Save and connect"); $("reconnect-button").disabled=!settings.revision;
   renderEntities();
   if(window.renderAppInstances) window.renderAppInstances(snapshot.apps);
   else $("app-list").textContent="Loading apps…";
-  $("timer-list").innerHTML=timers.length?timers.map(t=>`<div class="list-row"><div><strong>${esc(t.entity_id)}</strong><small>Turn off at ${esc(time(t.deadline))}</small></div><button data-cancel-timer="${esc(t.handle)}">Cancel</button></div>`).join(""):'<p class="field-help">No scheduled turn-offs.</p>';
+  $("timer-list").innerHTML=timers.length?timers.map(t=>`<div class="list-row"><div><strong>${esc(t.entity_id)}</strong><small>Turn off at ${esc(time(t.deadline))}</small></div><button class="icon-button" aria-label="Cancel turn-off for ${esc(t.entity_id)}" title="Cancel turn-off" data-cancel-timer="${esc(t.handle)}">${AppDGoIcons.svg("close")}</button></div>`).join(""):'<p class="field-help">No scheduled turn-offs.</p>';
   $("operations").innerHTML=operations.length?operations.map(op=>`<div class="list-row"><div><strong>${esc(op.kind.replaceAll("_"," "))}</strong><small>${esc(time(op.created_at))}${op.error?" · "+esc(op.error):""}</small></div><span class="state-badge">${esc(op.status)}</span></div>`).join(""):'<p class="field-help">Activity appears here when you save settings, control an entity, or schedule a timer.</p>';
   const details=[["Status",phase],["Server",status.hass_url||"Not configured"],["HA version",status.ha_version||"—"],["Authenticated",status.authenticated?"Yes":"No"],["State stream",status.ready?"Subscriptions active · cache synchronized":"Waiting for synchronization"],["Connected since",time(status.connected_at)],["Last heartbeat",time(status.last_heartbeat_at)],["Settings",`Saved revision ${status.saved_revision} / Applied revision ${status.applied_revision}`],["Reconnect attempts",status.reconnect_attempt],["Automation restarts",status.automation_restarts_total||0],["Execution epoch",status.execution_epoch],["Last automation restart",time(status.last_restart_at)],["Recovery",status.recovery_phase||"—"],["Commands outstanding",status.commands_outstanding||0],["Command payload bytes",status.command_payload_bytes||0],["Commands rejected",status.commands_rejected_total||0],["Last error",status.last_error||"None"],["Storage",status.storage_error||"Healthy"]];
   $("connection-details").innerHTML=details.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
-  if(!initialized) { initialized=true; const requested=new URLSearchParams(location.search).get("view"); showView(["entities","apps","settings"].includes(requested)?requested:settings.revision?"entities":"settings"); }
+  if(!initialized) { initialized=true; const requested=new URLSearchParams(location.search).get("view"); showView(["entities","apps","app-types","settings"].includes(requested)?requested:settings.revision?"entities":"settings"); }
 }
 async function refresh() {
   if(polling) return; polling=true;

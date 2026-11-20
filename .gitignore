@@ -7,3 +7,6 @@
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
+
+# JavaScript dependencies are used only for isolated DOM unit tests.
+node_modules/

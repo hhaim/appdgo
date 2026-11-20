@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/static/styles.css">
   <link rel="stylesheet" href="/static/appdgo.css">
   <link rel="stylesheet" href="./app.css">
+  <script src="/static/icons.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
 <body>
@@ -18,7 +19,7 @@
     <p id="notice" role="status" aria-live="polite" hidden></p>
     <section class="panel">
       <div class="panel-heading"><h2>Your automation</h2><span class="state-badge" id="result">Loading</span></div>
-      <div class="app-content"><dl class="connection-details" id="details"></dl><div class="form-actions"><button class="primary-button" id="trigger" disabled>Run service now</button></div></div>
+      <div class="app-content"><dl class="connection-details" id="details"></dl><div class="form-actions"><button class="primary-button" id="trigger" data-icon="play" aria-label="Run service now" title="Run service now" disabled>Run service now</button></div></div>
     </section>
   </main>
 </body>

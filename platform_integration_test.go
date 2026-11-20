@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -16,6 +17,59 @@ import (
 	"appdgo/apps"
 	"appdgo/internal/storage"
 )
+
+func TestInstanceRoomAndTagsSurviveEditsAndRestore(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "metadata.sqlite")
+	r, stop := startRuntime(t, path)
+	if err := apps.RegisterTypes(ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	in := appdgo.InstanceInput{ID: "neta-timer", Type: "event-service", Name: "Neta timer", RoomName: " neta ", Tags: []string{" global ", "timer", "GLOBAL", ""}, Config: json.RawMessage(`{"event_type":"test","entity_id":"light.test","domain":"light","service":"turn_on"}`)}
+	save := func(create bool) {
+		t.Helper()
+		op, err := r.SaveInstance(ctx, in, create)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if result := waitOp(t, r, op); result.Status != "completed" {
+			t.Fatal(result)
+		}
+	}
+	save(true)
+	check := func(runtime *appdgo.Runtime, room string, tags []string, revision int64) {
+		t.Helper()
+		raw, err := runtime.AppInstances(ctx)
+		var values []appdgo.AppConfig
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = json.Unmarshal(raw, &values); err != nil {
+			t.Fatal(err)
+		}
+		if len(values) != 1 || values[0].RoomName != room || !reflect.DeepEqual(values[0].Tags, tags) || values[0].Revision != revision {
+			t.Fatal("incorrect instance metadata", string(raw))
+		}
+	}
+	check(r, "neta", []string{"global", "timer"}, 1)
+	in.ExpectedRevision, in.RoomName, in.Tags = 1, "main", []string{"evening"}
+	save(false)
+	check(r, "main", []string{"evening"}, 2)
+	in.ExpectedRevision = 2
+	for _, bad := range []appdgo.InstanceInput{
+		func() appdgo.InstanceInput { x := in; x.RoomName = strings.Repeat("r", 201); return x }(),
+		func() appdgo.InstanceInput { x := in; x.Tags = []string{strings.Repeat("t", 65)}; return x }(),
+		func() appdgo.InstanceInput { x := in; x.Tags = make([]string, 33); return x }(),
+	} {
+		if _, err := r.SaveInstance(ctx, bad, false); err == nil {
+			t.Fatal("oversized instance metadata accepted")
+		}
+	}
+	check(r, "main", []string{"evening"}, 2)
+	stop()
+	restored, _ := startRuntime(t, path)
+	check(restored, "main", []string{"evening"}, 2)
+}
 
 func TestConfiguredInstancesPersistAndOwnCounters(t *testing.T) {
 	h := newHA(t, map[string]string{"input_boolean.first": "off", "input_boolean.second": "off", "input_number.minutes": "10", "switch.desk": "on"})
@@ -243,5 +297,48 @@ func TestPageFireDoesNotFollowRedirects(t *testing.T) {
 	}
 	if leaked.Load() != 0 {
 		t.Fatal("credentialed request followed a redirect")
+	}
+}
+
+func TestInstanceCreateConflictIdentifiesDuplicateAndPreservesOriginal(t *testing.T) {
+	ctx := context.Background()
+	r, _ := startRuntime(t, filepath.Join(t.TempDir(), "create.sqlite"))
+	if err := apps.RegisterTypes(ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	input := appdgo.InstanceInput{ID: "playground-create", Type: "tunable-playground", Name: "Created playground", Enabled: true, Config: json.RawMessage(`{}`)}
+	op, err := r.SaveInstance(ctx, input, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result := waitOp(t, r, op); result.Status != "completed" {
+		t.Fatal(result)
+	}
+	input.Name = "Must not overwrite"
+	if _, err := r.SaveInstance(ctx, input, true); !errors.Is(err, storage.ErrConflict) || !strings.Contains(err.Error(), "already exists") {
+		t.Fatal("duplicate create did not return an actionable conflict", err)
+	}
+	raw, err := r.AppInstances(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved []appdgo.AppConfig
+	if err := json.Unmarshal(raw, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if len(saved) != 1 || saved[0].Name != "Created playground" || saved[0].Revision != 1 {
+		t.Fatal("failed create changed an existing instance", string(raw))
+	}
+	input.ExpectedRevision = 0
+	if _, err := r.SaveInstance(ctx, input, false); !errors.Is(err, storage.ErrConflict) || !strings.Contains(err.Error(), "changed since") {
+		t.Fatal("stale update did not retain concurrency protection", err)
+	}
+	input.ID = "playground-create-2"
+	op, err = r.SaveInstance(ctx, input, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result := waitOp(t, r, op); result.Status != "completed" {
+		t.Fatal(result)
 	}
 }

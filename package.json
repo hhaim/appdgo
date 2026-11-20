@@ -1,0 +1,14 @@
+{
+  "name": "appdgo-ui-tests",
+  "private": true,
+  "scripts": {
+    "test": "node --test internal/web/*_test.cjs",
+    "test:ui": "node --test internal/web/platform_dom_test.cjs"
+  },
+  "devDependencies": {
+    "jsdom": "28.1.0"
+  },
+  "engines": {
+    "node": "^20.19.0 || ^22.12.0 || >=24.0.0"
+  }
+}

@@ -16,6 +16,13 @@ This skill supports the AppDaemon-inspired Go automation runtime documented in t
 - HA URL, long-lived token and IANA timezone are required service settings, managed through a settings UX and persisted in SQLite alongside separate per-app configuration. Report live connection/authentication/sync readiness and redact stored credentials from all read responses.
 - Reuse the existing dns_monitor timer-wheel implementation through a G1-owned adapter, initially with a pinned source copy. Keep timer-wheel state in memory unless an application explicitly persists its deadlines.
 
+## Current app-building references
+
+- `apps/pirtimeroff/main.go`: small event/timer automation with strict usable state edges, one timer, an activity bit, one Shabbat guard and bounded observed-state verification.
+- `apps/pirtimeroff/type.go` and `config.meta.yaml`: compiled registration, typed configuration, existing slider and weekly schedule controls, and live/restart apply behavior.
+- `hebcal.go` and the entity-update path in `runtime.go`: SDK-owned cached Shabbat flag from `hebcal.hebcal`, exposed by `AppContext.IsSaturday()` without app-local calendar tracking or event replay.
+- `docs/pir-timer-off.md`: maintained behavior of that example. Use its structure for simple apps; each new app's requirements determine its policies, inputs, limits and timing.
+
 ## Key references in this project
 
 - [`appdaemon-go-runtime-estimate.md`](../../../../appdaemon-go-runtime-estimate.md): runtime shape, Home Assistant API surface, packaging, scope, assumptions, and effort estimate.

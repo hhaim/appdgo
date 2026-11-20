@@ -1,18 +1,34 @@
 ---
 name: appdaemon-go-design
-description: Design or revise the AppDaemon-inspired Go automation runtime in this project, including actor ownership, Home Assistant integration, asynchronous APIs, app packaging, persistence, and service UX. Use for architecture decisions and design documents; implementation requests remain in scope only when explicitly requested.
+description: Design, build when requested, and simplify AppDGo Go automations using the existing SDK, tunables, schedules and app catalogue. Use for new apps, AppDaemon conversions, app refactoring and runtime architecture. Keep simple event/timer logic small; design-only requests do not authorize implementation.
 ---
 
-# AppDaemon Go Design
+# AppDaemon Go Apps and Design
 
-Help shape this project's Go automation runtime from its current decisions, using the local `dns_monitor` project as a source of transferable architecture patterns. Work at the design level by default. Do not change runtime implementation unless the user explicitly asks for implementation.
+Design and build small, readable automations on the existing Go runtime. Treat new-app and fix requests as implementation work; keep architecture-only requests at the design level. Use `dns_monitor` only when runtime ownership or concurrency needs a reference.
 
-## Before proposing a design
+## Building or simplifying an automation
+
+Read the closest compiling app and relevant SDK source first. Use `apps/pirtimeroff/main.go`, `type.go`, `config.meta.yaml` and `docs/pir-timer-off.md` as the current small-app example. They illustrate a pattern, not universal app settings.
+
+- Keep each event rule a few readable lines. Retain only the fields needed for the requested behavior. Avoid additional phases, flags, callbacks or helpers that do not change a required decision. Do not hide complexity behind new abstractions or compress statements to meet a line count.
+- Keep reusable knowledge in the SDK. For example, the engine caches Hebcal's authoritative state and `ctx.IsSaturday()` reads it; declare `appdgo.HebcalEntity` as a dependency. For this shared status, apps must not duplicate the flag, parse calendar dates, add boundary timers or replay events. Put an app's Shabbat action in one decision point, when that policy is requested. In PIR timer off, the turn-off callback returns without OFF or timer rearming; do not generalize that action to unrelated apps.
+- React to explicit transitions. Require usable old and new values before interpreting OFF-to-active or active-to-OFF. `unknown/unavailable -> on` is recovery, not a user activation. Keep startup reconciliation separate from live edges. For climate entities, normalize enabled HVAC modes as active; mode-to-mode or compressor changes are not power edges.
+- Reuse an owned timer when countdown and verification cannot overlap. Clear consumed handles and stop obsolete timers. Do not create a timer/controller per flag or lifecycle phase. App state and all callbacks remain in G1.
+- A service acknowledgement is not observed success. Where verification is required, check observed state, cancel on confirmation and use an explicit bounded retry budget before logging/stopping. Recheck an action's guard before retries. Retry count and delay come from the requested behavior, not from this example.
+- Select the service domain from a validated supported entity: `switch/turn_off`, `light/turn_off`, or `climate/turn_off`. Listening and commands use the same entity with domain-appropriate state interpretation. Do not invent climate ON settings when mode/temperature were not supplied.
+- Reuse metadata-driven controls and persistence. Define sliders with minimum, maximum, default, unit and step; use the shared weekly schedule model/editor. Do not add an HA input helper, custom UI or parallel settings store for controls the platform already supports. Keep registration/configuration plumbing in `type.go` and metadata, with behavior in `main.go`.
+- Keep policy scope explicit: a PIR schedule may filter motion without pausing the countdown. A per-PIR rising edge still counts while another PIR is ON. Do not replace requested individual listeners with only an aggregate OR edge. Generalize these choices only when the new app needs them.
+- Verify actual risks with focused tests: recovery transitions, startup, timer cancellation, asynchronous OFF and retry exhaustion. Preserve saved tunables/live-apply behavior. Use `ObserveUnavailable` only when callbacks must continue after an input becomes unusable; check usability explicitly. Initial dependency hydration still applies.
+
+Do not carry this example's one-output limit, 15–30 minute range, activity-bit timing or three retries into another app without a requirement. Before adding state or another SDK API, check whether existing state, controls or cached queries already solve the problem.
+
+## Before proposing a runtime design
 
 1. Read the relevant parts of `appdaemon-go-runtime-estimate.md`, `notes.md`, and, for alarm work, `alarm-automation-review.md`.
    For API shape, cached reads, timers, or converting AppDaemon functions, read `docs/appdaemon-api-conversion-design.md`; its 2026-11-03 execution contract supersedes the earlier callback-only cached-read proposal.
    For service setup, connection health, persistence, timezone or timer-wheel integration, read `docs/runtime-settings-design.md`.
-   An initial implementation now exists. Read `README.md`, `docs/implementation-phases.md`, and the relevant source before proposing SDK changes; older fenced snippets contain proposed types/signatures. The compiling SimpleTimerOff example is in `examples/simpletimeroff/simple_timer_off.go`. Calendar APIs remain deferred until requested.
+   An initial implementation now exists. Read `README.md`, `docs/implementation-phases.md`, and the relevant source before proposing SDK changes; older fenced snippets contain proposed types/signatures. The compiling app examples are in `apps/simpletimeroff` and `apps/pirtimeroff`. Schedule APIs and metadata controls already exist; inspect `docs/schedule-sdk.md`, `docs/configuration-metadata.md` and current source before proposing replacements.
 2. Treat user-confirmed decisions in those documents as the current baseline. Distinguish settled choices from estimates, examples, and open questions. Update the relevant Markdown design document when the user asks for a written design or the request implies a durable project decision.
 3. For concurrency or lifecycle details, consult the `dns_monitor` single-processing-goroutine design and the relevant implementation only as evidence for reusable patterns. Do not assume all `dns_monitor` choices apply to this runtime.
 4. State any new assumptions and show how a proposal affects the existing baseline, failure behavior, deployment boundary, and user-visible API.

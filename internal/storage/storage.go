@@ -59,7 +59,7 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	if version > 3 {
+	if version > 5 {
 		db.Close()
 		return nil, errors.New("database schema is newer than this AppDGo binary")
 	}
@@ -108,6 +108,42 @@ PRAGMA user_version=2;`)
 			return nil, beginErr
 		}
 		_, err = tx.Exec(`ALTER TABLE app_instances ADD COLUMN schema_version INTEGER NOT NULL DEFAULT 1; PRAGMA user_version=3;`)
+		if err == nil {
+			err = tx.Commit()
+		} else {
+			tx.Rollback()
+		}
+		if err != nil {
+			db.Close()
+			return nil, err
+		}
+	}
+	if version < 4 {
+		tx, beginErr := db.Begin()
+		if beginErr != nil {
+			db.Close()
+			return nil, beginErr
+		}
+		_, err = tx.Exec(`ALTER TABLE app_instances ADD COLUMN room_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE app_instances ADD COLUMN tags_json TEXT NOT NULL DEFAULT '[]';
+PRAGMA user_version=4;`)
+		if err == nil {
+			err = tx.Commit()
+		} else {
+			tx.Rollback()
+		}
+		if err != nil {
+			db.Close()
+			return nil, err
+		}
+	}
+	if version < 5 {
+		tx, beginErr := db.Begin()
+		if beginErr != nil {
+			db.Close()
+			return nil, beginErr
+		}
+		_, err = tx.Exec(`ALTER TABLE app_instances ADD COLUMN slider_ranges_json TEXT NOT NULL DEFAULT '{}'; PRAGMA user_version=5;`)
 		if err == nil {
 			err = tx.Commit()
 		} else {

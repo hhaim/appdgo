@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/static/styles.css">
   <link rel="stylesheet" href="/static/appdgo.css">
   <link rel="stylesheet" href="./app.css">
+  <script src="/static/icons.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
 <body>
@@ -21,7 +22,7 @@
       <div class="app-content">
         <p class="deadline" id="deadline">Checking your timer…</p>
         <p class="field-help" id="duration"></p>
-        <div class="form-actions"><button class="primary-button" id="start" disabled>Start countdown</button><button id="cancel" disabled>Cancel countdown</button></div>
+        <div class="form-actions"><button class="primary-button" id="start" data-icon="play" aria-label="Start countdown" title="Start countdown" disabled>Start countdown</button><button id="cancel" data-icon="stop" aria-label="Cancel countdown" title="Cancel countdown" disabled>Cancel countdown</button></div>
         <p class="field-help">Start turns on the configured input. Cancel removes the countdown and leaves the input and switches as they are.</p>
       </div>
     </section>

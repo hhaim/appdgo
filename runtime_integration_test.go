@@ -45,11 +45,13 @@ type fakeHA struct {
 	mu                 sync.Mutex
 	clients            map[*fakeClient]bool
 	states             map[string]string
+	attributes         map[string]map[string]any
 	serviceCount       atomic.Int64
 	fireCount          atomic.Int64
 	dropAction         atomic.Bool
 	rejectService      atomic.Bool
 	silentService      atomic.Bool
+	holdServiceState   atomic.Bool
 	lastServiceID      atomic.Int64
 	dropPong           atomic.Bool
 	authCount          atomic.Int64
@@ -61,7 +63,7 @@ type fakeHA struct {
 
 func newHA(t *testing.T, states map[string]string) *fakeHA {
 	t.Helper()
-	h := &fakeHA{clients: map[*fakeClient]bool{}, states: states, subscriptions: make(chan []string, 64), eventSubscriptions: make(chan string, 64), serviceCalls: make(chan appdgo.ServiceCall, 64), firedEvents: make(chan appdgo.Event, 64)}
+	h := &fakeHA{clients: map[*fakeClient]bool{}, states: states, attributes: map[string]map[string]any{}, subscriptions: make(chan []string, 64), eventSubscriptions: make(chan string, 64), serviceCalls: make(chan appdgo.ServiceCall, 64), firedEvents: make(chan appdgo.Event, 64)}
 	h.server = httptest.NewServer(http.HandlerFunc(h.serve))
 	t.Cleanup(func() { h.closeClients(); h.server.Close() })
 	return h
@@ -158,7 +160,11 @@ func (h *fakeHA) serve(w http.ResponseWriter, r *http.Request) {
 			for _, id := range msg.EntityIDs {
 				c.entities[id] = true
 				if value, ok := h.states[id]; ok {
-					states[id] = map[string]any{"s": value, "a": map[string]any{"friendly_name": "Test entity", "nested": map[string]any{"value": "original"}}}
+					attrs := h.attributes[id]
+					if attrs == nil {
+						attrs = map[string]any{"friendly_name": "Test entity", "nested": map[string]any{"value": "original"}}
+					}
+					states[id] = map[string]any{"s": value, "a": attrs}
 				}
 			}
 			h.mu.Unlock()
@@ -184,7 +190,7 @@ func (h *fakeHA) serve(w http.ResponseWriter, r *http.Request) {
 				conn.Close()
 				return
 			}
-			if msg.Service == "turn_on" || msg.Service == "turn_off" {
+			if !h.holdServiceState.Load() && (msg.Service == "turn_on" || msg.Service == "turn_off") {
 				value := "off"
 				if msg.Service == "turn_on" {
 					value = "on"

@@ -13,3 +13,6 @@ docs
 **/*_test.go
 internal/web/testdata
 internal/hasssim/testdata
+
+# JavaScript dependencies are used only for isolated DOM unit tests.
+node_modules/

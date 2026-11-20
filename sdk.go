@@ -38,7 +38,11 @@ type AppSpec struct {
 	ID               string
 	Title            string
 	ReadDependencies []string
-	Initialize       func(*AppContext) error
+	// ObserveUnavailable keeps callbacks/HTTP active after initialization when
+	// a dependency becomes unusable. The app must check StateSnapshot.Usable.
+	// Initial startup still waits for every declared dependency to be usable.
+	ObserveUnavailable bool
+	Initialize         func(*AppContext) error
 	// PrepareConfig runs in G1 without mutation or I/O. Its returned function
 	// installs an independent typed config after commit, without failure or I/O.
 	PrepareConfig func(json.RawMessage) (func(), error)

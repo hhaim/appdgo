@@ -1,0 +1,15 @@
+{
+  "id": "room-timer-off",
+  "type": "pir-timer-off",
+  "name": "Room timer off",
+  "enabled": false,
+  "schema_version": 1,
+  "slider_ranges": {
+    "duration_minutes": { "min": 15, "max": 30 }
+  },
+  "config": {
+    "entity": "light.room",
+    "pir_entities": ["binary_sensor.room_motion"],
+    "duration_minutes": 15
+  }
+}

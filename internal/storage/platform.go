@@ -3,6 +3,7 @@ package storage
 import (
 	"appdgo/internal/model"
 	"database/sql"
+	"encoding/json"
 	"errors"
 )
 
@@ -12,7 +13,7 @@ func (s *Store) LoadPlatform() ([]model.AppConfig, model.PageFireSettings, error
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, pagefire, err
 	}
-	rows, err := s.DB.Query(`SELECT id,type_id,name,enabled,revision,config_json,schema_version FROM app_instances ORDER BY id`)
+	rows, err := s.DB.Query(`SELECT id,type_id,name,enabled,revision,config_json,schema_version,room_name,tags_json,slider_ranges_json FROM app_instances ORDER BY id`)
 	if err != nil {
 		return nil, pagefire, err
 	}
@@ -20,8 +21,14 @@ func (s *Store) LoadPlatform() ([]model.AppConfig, model.PageFireSettings, error
 	apps := []model.AppConfig{}
 	for rows.Next() {
 		var a model.AppConfig
-		var config string
-		if err := rows.Scan(&a.ID, &a.Type, &a.Name, &a.Enabled, &a.Revision, &config, &a.SchemaVersion); err != nil {
+		var config, tags, ranges string
+		if err := rows.Scan(&a.ID, &a.Type, &a.Name, &a.Enabled, &a.Revision, &config, &a.SchemaVersion, &a.RoomName, &tags, &ranges); err != nil {
+			return nil, pagefire, err
+		}
+		if err := json.Unmarshal([]byte(tags), &a.Tags); err != nil {
+			return nil, pagefire, err
+		}
+		if err := json.Unmarshal([]byte(ranges), &a.SliderRanges); err != nil {
 			return nil, pagefire, err
 		}
 		a.Config = []byte(config)
@@ -31,6 +38,20 @@ func (s *Store) LoadPlatform() ([]model.AppConfig, model.PageFireSettings, error
 }
 
 func SaveApp(db *sql.DB, a model.AppConfig, expected int64, create bool) (model.AppConfig, error) {
+	if a.Tags == nil {
+		a.Tags = []string{}
+	}
+	tags, err := json.Marshal(a.Tags)
+	if err != nil {
+		return a, err
+	}
+	if a.SliderRanges == nil {
+		a.SliderRanges = map[string]model.SliderRange{}
+	}
+	ranges, err := json.Marshal(a.SliderRanges)
+	if err != nil {
+		return a, err
+	}
 	tx, err := db.Begin()
 	if err != nil {
 		return a, err
@@ -48,7 +69,7 @@ func SaveApp(db *sql.DB, a model.AppConfig, expected int64, create bool) (model.
 	if a.SchemaVersion == 0 {
 		a.SchemaVersion = 1
 	}
-	_, err = tx.Exec(`INSERT INTO app_instances(id,type_id,name,enabled,revision,config_json,schema_version) VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET type_id=excluded.type_id,name=excluded.name,enabled=excluded.enabled,revision=excluded.revision,config_json=excluded.config_json,schema_version=excluded.schema_version`, a.ID, a.Type, a.Name, a.Enabled, a.Revision, string(a.Config), a.SchemaVersion)
+	_, err = tx.Exec(`INSERT INTO app_instances(id,type_id,name,enabled,revision,config_json,schema_version,room_name,tags_json,slider_ranges_json) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET type_id=excluded.type_id,name=excluded.name,enabled=excluded.enabled,revision=excluded.revision,config_json=excluded.config_json,schema_version=excluded.schema_version,room_name=excluded.room_name,tags_json=excluded.tags_json,slider_ranges_json=excluded.slider_ranges_json`, a.ID, a.Type, a.Name, a.Enabled, a.Revision, string(a.Config), a.SchemaVersion, a.RoomName, string(tags), string(ranges))
 	if err != nil {
 		return a, err
 	}

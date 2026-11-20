@@ -1,0 +1,40 @@
+# PIR timer off
+
+Create **PIR timer off** (`pir-timer-off`) from App instances. It controls one light, switch or climate entity and never turns it on.
+
+| Setting | Control | Apply |
+| --- | --- | --- |
+| Entity to turn off | One light/switch/climate entity | Restart |
+| PIR sensors | Optional binary sensors or PIR groups | Restart |
+| Turn-off interval | Persisted slider, 15–30 min, default 15 | Live, next interval |
+| PIR active times | Optional shared weekly schedule | Restart |
+| Shabbat protection | Fixed on; SDK cached Hebcal flag | Automatic |
+
+## Logic
+
+- A genuine OFF-to-active transition starts a full interval and clears the activity bit. Both old and new states must be usable; unknown/unavailable recovery and enabled climate mode changes are ignored.
+- Each individual PIR off-to-on transition sets the bit during a countdown if the positive schedule permits it. Omit the schedule to allow PIR at any time. The shared weekly schedule model checks start-inclusive/end-exclusive windows at the PIR event's time.
+- At expiry, the turn-off callback checks `ctx.IsSaturday()` once. During Shabbat it clears the bit, skips OFF and returns without rearming any timer.
+- Otherwise, a set activity bit starts a fresh interval; a clear bit requests OFF and reuses the same timer for verification five seconds later.
+- Observed OFF stops the timer immediately. Otherwise retry at five-second intervals, with one initial request and at most three retries. After the last verification, stop and log a latched error. A genuine active-to-OFF transition clears the failure.
+- Startup/reconnect starts a fresh interval if the synchronized output is active. The same Shabbat guard applies when that interval expires. Entering Shabbat never forces the device off.
+
+For climate, `heat`, `cool`, `heat_cool`, `auto`, `dry` and `fan_only` count as active. The service is selected by entity domain: `light/turn_off`, `switch/turn_off` or `climate/turn_off`. A service acknowledgement is not proof that the device is off.
+
+The duration slider uses the existing configuration/SQLite lifecycle and per-instance slider-range editor. Save applies a new duration to the next interval without moving the current deadline.
+
+## Shabbat in the SDK
+
+The app declares `appdgo.HebcalEntity` (`hebcal.hebcal`) as a read dependency, so startup waits for its usable state. The engine caches its on/off state as one Shabbat flag. `ctx.IsSaturday()` reads that flag and returns an error when calendar data is unavailable. The integration's state is authoritative, including any holidays it represents; start/end attributes are not reinterpreted by this automation.
+
+There are no app-owned Shabbat flags, calendar listeners, boundary timers, date parsing or replay events. The single turn-off callback checks the SDK flag before either extending an interval or issuing/retrying OFF. If Shabbat begins during verification, the next check stops the retry cycle without another OFF request.
+
+Once skipped, no timer remains. A later calendar update alone does not restart the app; a new genuine output activation or app restart starts a new interval.
+
+The app opts into `AppSpec.ObserveUnavailable` so its verification deadline can finish even when a dependency becomes unavailable after initialization. Startup still waits for usable dependencies.
+
+## Status and example
+
+`GET /api/apps/{id}/status` returns the config, phase, activity bit, SDK Shabbat state/readiness, schedule gate, countdown or verification deadline, attempts and last error. The implementation owns one timer, shown under the appropriate status field.
+
+Import [the disabled example manifest](examples/pir-timer-off-instance.json), choose your entities and enable it when ready. Existing SimpleTimerOff instances are unchanged.

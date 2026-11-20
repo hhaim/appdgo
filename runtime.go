@@ -940,6 +940,7 @@ func (r *Runtime) applyDelta(raw json.RawMessage, initial bool) error {
 	}
 	if initial {
 		r.cache = map[string]StateSnapshot{}
+		r.saturday = false
 	}
 	apply := func(id string, s StateSnapshot, removed bool) {
 		if !r.trackedEntities[id] {
@@ -952,6 +953,9 @@ func (r *Runtime) applyDelta(raw json.RawMessage, initial bool) error {
 		s.ReceivedAt = r.now().UTC()
 		s.Usable = !removed && s.Value != "unknown" && s.Value != "unavailable"
 		r.cache[id] = s
+		if id == HebcalEntity && s.Usable {
+			r.saturday = s.Value == "on"
+		}
 		if id == "sun.sun" {
 			r.refreshSunTimers(r.now())
 		}
@@ -1096,7 +1100,7 @@ func (r *Runtime) Snapshot(ctx context.Context) (Snapshot, error) {
 			if appErr == "" {
 				appErr = listenerErr
 			}
-			info := AppInfo{Phase: r.appPhase(app), ID: app.spec.ID, Ready: app.initialized && appErr == "" && r.appReady(app) && ready, Error: appErr, Title: app.spec.Title, Enabled: true}
+			info := AppInfo{Phase: r.appPhase(app), ID: app.spec.ID, Ready: app.initialized && appErr == "" && (app.spec.ObserveUnavailable || r.appReady(app)) && ready, Error: appErr, Title: app.spec.Title, Enabled: true}
 			if config, ok := r.instances[app.spec.ID]; ok {
 				info.Type = config.Type
 				info.Revision = config.Revision

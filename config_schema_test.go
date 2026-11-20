@@ -18,6 +18,7 @@ fields:
     type: object
     label: Settings
     help: Nested tuning.
+    ui: {section: tunable}
     fields:
       count: {type: integer, label: Count, help: Threshold., default: 3, minimum: 1, maximum: 5, apply: live}
 `)
@@ -27,6 +28,9 @@ fields:
 	}
 	if typ.Fields[0].Name != "schedule" || typ.Fields[1].Name != "settings" {
 		t.Fatal("metadata order lost")
+	}
+	if typ.Fields[1].UI.Section != "tunable" {
+		t.Fatal("field presentation hint lost")
 	}
 	for _, test := range []struct {
 		value string
@@ -67,6 +71,7 @@ fields:
 		base + "fields: {}\n",
 		strings.Replace(base, "  value:", "  value: {type: string, label: Value, help: Test.}\n  value:", 1),
 		strings.Replace(base, "type: integer", "type: integer, apply: typo", 1),
+		strings.Replace(base, "type: integer", "type: integer, ui: {section: typo}", 1),
 	} {
 		if _, err := LoadAppType([]byte(raw), nil); err == nil {
 			t.Fatalf("invalid metadata accepted: %s", raw)
@@ -88,5 +93,30 @@ func TestLiveComparisonUsesCompleteActiveConfiguration(t *testing.T) {
 	}
 	if typ.canApplyLive(a, []byte(`{"threshold":1800,"entity":"sensor.second"}`)) {
 		t.Fatal("pending structural change applied")
+	}
+}
+
+func TestTunableWidgetCompatibility(t *testing.T) {
+	for _, test := range []struct {
+		field string
+		valid bool
+	}{
+		{"{type: boolean, ui: {widget: toggle}, default: true}", true},
+		{"{type: string, ui: {widget: text_input}, default: hello}", true},
+		{"{type: select, ui: {widget: dropdown}, options: [eco, boost], default: eco}", true},
+		{"{type: Schedule@1, ui: {widget: weekly_schedule}}", true},
+		{"{type: string, ui: {widget: toggle}}", false},
+		{"{type: boolean, ui: {widget: dropdown}}", false},
+		{"{type: string, ui: {widget: weekly_schedule}}", false},
+		{"{type: boolean, ui: {widget: number_input}}", false},
+	} {
+		raw := "id: test\nlabel: Test\ndescription: Test controls.\nconfig_description: Example values.\ntags: [testing]\nfields:\n  value: " + strings.Replace(test.field, "{type:", "{label: Value, help: Example., type:", 1) + "\n"
+		typ, err := LoadAppType([]byte(raw), nil)
+		if (err == nil) != test.valid {
+			t.Fatalf("%s: %v", test.field, err)
+		}
+		if test.valid && (len(typ.Tags) != 1 || typ.Tags[0] != "testing") {
+			t.Fatal("immutable type tags were lost")
+		}
 	}
 }

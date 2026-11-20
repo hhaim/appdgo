@@ -1,0 +1,248 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+const {test}=require('node:test');
+const {JSDOM,VirtualConsole}=require('jsdom');
+const assets=path.join(__dirname,'static');
+const copy=value=>structuredClone(value);
+const field=(name,type,extra={})=>({name,type,label:name,help:`Help for ${name}.`,required:true,apply:'live',...extra});
+const schedule={rules:[{start:{d:1,t:'18:00'},end:{d:1,t:'20:00'},mode:'evening'}]};
+const type={id:'playground',name:'Playground',description:'Inert control examples.',tags:['testing'],schema_version:1,config_description:'Example values only.',types:{'Schedule@1':{fields:[]}},fields:[
+  field('brightness','integer',{label:'Brightness',unit:'%',min:0,max:100,default:60,ui:{widget:'slider',group:'Controls'}}),
+  field('active','boolean',{default:true,ui:{widget:'toggle',group:'Controls'}}),
+  field('message','string',{default:'Hello',ui:{group:'Controls'}}),
+  field('mode','select',{default:'eco',options:['eco','boost'],ui:{widget:'dropdown',group:'Controls'}}),
+  field('delay','number',{default:1.25,min:0,max:60,ui:{widget:'number_input',step:0.25,group:'Controls'}}),
+  field('weekly','Schedule@1',{default:schedule,ui:{widget:'weekly_schedule',section:'tunable'}}),
+  field('entity','entity',{default:'light.playground',apply:'restart',ui:{section:'fixed'}})
+]};
+const config={brightness:60,active:true,message:'Hello',mode:'eco',delay:1.25,weekly:schedule,entity:'light.playground'};
+async function settle(){for(let i=0;i<10;i++)await new Promise(setImmediate);}
+
+async function setup(t,{trackedEntities=[],entityDomains}={}){
+  const appType=copy(type);if(entityDomains)appType.fields.find(field=>field.name==='entity').ui.domains=entityDomains;
+  const errors=[],polls=[],writes=[],instances=[{id:'saved',name:'Saved demo',type:'playground',enabled:true,room_name:'neta',tags:['global','timer'],revision:1,schema_version:1,config:copy(config),slider_ranges:{brightness:{min:10,max:90}}}];
+  const console=new VirtualConsole();console.on('jsdomError',error=>errors.push(error));
+  const dom=new JSDOM(fs.readFileSync(path.join(assets,'index.html'),'utf8'),{url:'http://localhost:8080/?view=apps',runScripts:'outside-only',virtualConsole:console});
+  const w=dom.window,d=w.document;
+  w.structuredClone=copy;w.HTMLElement.prototype.scrollIntoView=()=>{};w.confirm=()=>true;
+  w.setInterval=fn=>{polls.push(fn);return polls.length;};
+  const snapshot=()=>({settings:{revision:1,hass_url:'http://localhost:18123',timezone:'UTC'},status:{phase:'ready',ready:true,local_time:'2026-11-20T10:00:00Z'},entities:trackedEntities,timers:[],operations:[],apps:instances.map(instance=>({id:instance.id,title:instance.name,enabled:instance.enabled,ready:instance.enabled,revision:instance.revision,applied_revision:instance.enabled?instance.revision:0}))});
+  w.fetch=async(url,options={})=>{
+    const method=options.method||'GET',body=options.body?JSON.parse(options.body):undefined;
+    let result;
+    if(method==='GET'){
+      if(url==='/api/profile')result={profile:'real'};
+      else if(url==='/api/snapshot')result=snapshot();
+      else if(url==='/api/app-types')result=[appType];
+      else if(url==='/api/app-instances')result=instances;
+      else if(url==='/api/settings/pagefire')result={revision:0,url:'',enabled:false,key_configured:false};
+      else throw new Error(`Unexpected GET ${url}`);
+    }else{
+      writes.push({url,method,body:copy(body)});
+      if(url.endsWith('/restart'))result={status:'completed'};
+      else if(method==='POST'&&url==='/api/entities'){trackedEntities.push({entity_id:body.entity_id,name:body.name,state:{usable:false,value:''}});result={status:'completed'};}
+      else if(method==='POST'&&url==='/api/app-instances'){
+        if(instances.some(instance=>instance.id===body.id))return {ok:false,status:409,json:async()=>({error:`Instance ID "${body.id}" already exists. Choose a different ID or edit the existing instance.`})};
+        instances.push({...copy(body),revision:1});result={status:'completed'};
+      }else if(method==='PUT'&&url.startsWith('/api/app-instances/')){
+        const current=instances.find(instance=>instance.id===body.id);
+        if(current.revision!==body.expected_revision)return {ok:false,status:409,json:async()=>({error:'This instance changed since you opened it. Reload the saved instance before saving your changes.'})};
+        Object.assign(current,copy(body),{revision:current.revision+1});result={status:'completed'};
+      }else throw new Error(`Unexpected write ${method} ${url}`);
+    }
+    return {ok:true,status:200,json:async()=>copy(result)};
+  };
+  const style=d.createElement('style');style.textContent=fs.readFileSync(path.join(assets,'appdgo.css'),'utf8');d.head.append(style);
+  const context=dom.getInternalVMContext();
+  for(const script of d.querySelectorAll('script[src]'))vm.runInContext(fs.readFileSync(path.join(assets,path.basename(script.src)),'utf8'),context,{filename:path.basename(script.src)});
+  await settle();
+  t.after(()=>{dom.window.close();assert.deepEqual(errors,[],'DOM execution errors');});
+  const get=id=>d.getElementById(id);
+  const input=(id,value)=>{const el=get(id);el.value=value;el.dispatchEvent(new w.Event('input',{bubbles:true}));return el;};
+  const select=(id,value)=>{const el=get(id);el.value=value;el.dispatchEvent(new w.Event('change',{bubbles:true}));};
+  const create=()=>{get('create-instance').click();select('instance-type','playground');input('instance-id','new-demo');input('instance-name','New demo');};
+  return {w,d,get,input,select,create,writes,instances,polls};
+}
+
+test('icon actions retain labels and a restart click on its SVG reaches the correct instance',async t=>{
+  const ui=await setup(t);
+  assert.equal(ui.get('create-instance').textContent.trim(),'');
+  assert.equal(ui.get('create-instance').getAttribute('aria-label'),'New instance');
+  assert.equal(ui.get('create-instance').title,'New instance');
+  const restart=ui.d.querySelector('[data-restart-instance="saved"]');
+  assert.equal(restart.textContent.trim(),'');assert.equal(restart.getAttribute('aria-label'),'Restart Saved demo');
+  restart.querySelector('svg').dispatchEvent(new ui.w.MouseEvent('click',{bubbles:true}));await settle();
+  assert.equal(ui.writes.length,1);assert.equal(ui.writes[0].url,'/api/app-instances/saved/restart');
+});
+
+test('brightness max 200 marks Max, blocks creation, and a corrected range saves successfully',async t=>{
+  const ui=await setup(t);ui.create();
+  ui.input('config-field-brightness-max','200');
+  assert.equal(ui.get('config-field-brightness-min').validationMessage,'');
+  assert.equal(ui.get('config-field-brightness-max').validationMessage,'Brightness maximum cannot exceed 100%.');
+  assert.equal(ui.get('config-field-brightness-max').getAttribute('aria-invalid'),'true');
+  assert.equal(ui.get('config-field-brightness-range-error').hidden,false);
+  ui.get('save-instance').click();await settle();assert.equal(ui.writes.length,0);
+  ui.input('config-field-brightness-min','20');ui.input('config-field-brightness-max','80');
+  assert.equal(ui.get('instance-form').checkValidity(),true);
+  ui.get('save-instance').click();await settle();
+  assert.equal(ui.writes.length,1);assert.equal(ui.writes[0].method,'POST');
+  assert.deepEqual(ui.writes[0].body.slider_ranges.brightness,{min:20,max:80});
+  assert.equal(ui.writes[0].body.config.brightness,60);
+  assert.equal(ui.get('instance-editor').classList.contains('is-compact'),true);
+  assert.equal(ui.d.querySelector('.slider-range-editor').hidden,true);
+  ui.get('instance-settings').click();
+  assert.equal(ui.d.querySelector('.slider-range-editor').hidden,false);
+  assert.equal(ui.get('config-field-brightness-min').value,'20');
+  assert.equal(ui.get('config-field-brightness-max').value,'80');
+});
+
+test('creation is vertical while selected instances hide setup until Settings is opened',async t=>{
+  const ui=await setup(t);ui.create();
+  const group=ui.d.querySelector('#instance-fields > fieldset');
+  assert.match(ui.w.getComputedStyle(group).gridTemplateColumns.replaceAll(' ',''),/^minmax\(0,1fr\)$/);
+  assert.equal(ui.get('instance-fixed').hidden,false);
+  ui.get('close-instance-editor').click();ui.d.querySelector('[data-select-instance="saved"]').click();
+  assert.equal(ui.get('instance-info').hidden,true);assert.equal(ui.get('instance-fixed').hidden,true);
+  assert.equal(ui.get('instance-json-panel').hidden,true);
+  assert.equal(ui.get('config-field-brightness-slider').min,'10');
+  assert.equal(ui.get('config-field-brightness-slider').max,'90');
+  ui.get('instance-settings').click();assert.equal(ui.get('instance-fixed').hidden,false);
+});
+
+test('tunable changes update JSON and survive status polling without rebuilding the draft',async t=>{
+  const ui=await setup(t);ui.d.querySelector('[data-select-instance="saved"]').click();
+  const message=ui.input('config-field-message','My unsaved text');
+  ui.get('config-field-active').click();ui.select('config-field-mode','boost');ui.input('config-field-delay','2.5');
+  let value=JSON.parse(ui.get('instance-json').value);
+  assert.equal(value.active,false);assert.equal(value.mode,'boost');assert.equal(value.delay,2.5);
+  await Promise.all(ui.polls.map(poll=>poll()));await settle();
+  assert.equal(ui.get('config-field-message'),message);assert.equal(message.value,'My unsaved text');
+  assert.equal(ui.d.querySelector('[data-restart-instance="saved"]').disabled,true);
+  assert.equal(ui.get('config-field-active').getAttribute('role'),'switch');
+  assert.ok(ui.get('config-field-active').nextElementSibling.classList.contains('switch-track'));
+});
+
+test('type descriptions remain read-only and instance search matches room plus tags',async t=>{
+  const ui=await setup(t);
+  ui.input('instance-search','neta timer');assert.equal(ui.d.querySelectorAll('#app-list tr[data-select-instance]').length,1);
+  ui.input('instance-search','missing');assert.match(ui.get('app-list').textContent,/No instances match/);
+  ui.d.querySelector('.sidebar [data-view="app-types"]').click();ui.input('app-type-search','testing');
+  ui.d.querySelector('#app-type-list [data-select-type="playground"]').click();
+  assert.equal(ui.get('app-type-detail').hidden,false);
+  assert.equal(ui.get('app-type-detail').querySelectorAll('input,textarea,select').length,0);
+});
+
+test('schedule day-group addition updates ordinary weekly JSON with the chosen string value',async t=>{
+  const ui=await setup(t);ui.d.querySelector('[data-select-instance="saved"]').click();
+  const group=ui.d.querySelector('.schedule-preset select');group.value='except_shabbat';
+  const mode=ui.d.querySelector('[aria-label="Common window Value / mode"]');mode.value='morning';
+  ui.d.querySelector('.schedule-preset button').click();
+  const rules=JSON.parse(ui.get('instance-json').value).weekly.rules;
+  assert.equal(rules.length,7);assert.equal(rules[0].mode,'evening');
+  assert.deepEqual(rules.slice(1).map(rule=>rule.start.d),[1,2,3,4,5,6]);
+  assert.ok(rules.slice(1).every(rule=>rule.mode==='morning'));
+  ui.d.querySelector('.schedule-preset button').click();
+  assert.equal(JSON.parse(ui.get('instance-json').value).weekly.rules.length,7,'identical windows should not duplicate');
+});
+
+
+test('tracking an entity refreshes the visible picker without losing an unfinished instance',async t=>{
+  const ui=await setup(t);ui.create();
+  const message=ui.input('config-field-message','Keep this unfinished draft');
+  const manual=ui.get('config-field-entity'),picker=ui.get('config-field-entity-picker');
+  assert.equal(manual.value,'light.playground');assert.equal(picker.options.length,1);
+  assert.match(picker.nextElementSibling.textContent,/Entities page first/);
+  picker.parentElement.querySelector('.entity-manage').click();
+  assert.equal(ui.get('entities-view').hidden,false);
+  ui.input('entity-id','light.kitchen');ui.input('entity-name','Kitchen light');
+  ui.get('entity-form').querySelector('button[type="submit"]').click();await settle();
+  assert.equal(ui.writes[0].url,'/api/entities');
+  assert.ok([...picker.options].some(option=>option.value==='light.kitchen'));
+  ui.d.querySelector('.sidebar [data-view="apps"]').click();
+  assert.equal(ui.get('config-field-message'),message);assert.equal(message.value,'Keep this unfinished draft');
+  assert.equal(manual.value,'light.playground','refresh must not silently choose a different entity');
+  ui.select('config-field-entity-picker','light.kitchen');
+  assert.equal(manual.value,'light.kitchen');assert.equal(JSON.parse(ui.get('instance-json').value).entity,'light.kitchen');
+  ui.get('save-instance').click();await settle();
+  assert.equal(ui.writes.length,2);assert.equal(ui.writes[1].body.config.entity,'light.kitchen');
+});
+
+test('entity picker lists known matches despite a prefilled placeholder and supports manual IDs',async t=>{
+  const trackedEntities=[
+    {entity_id:'light.kitchen',name:'Kitchen light',state:{usable:false,value:''}},
+    {entity_id:'switch.boiler',name:'Boiler',state:{usable:false,value:''}}
+  ];
+  const ui=await setup(t,{trackedEntities,entityDomains:['light']});ui.create();
+  const picker=ui.get('config-field-entity-picker');
+  assert.deepEqual([...picker.options].map(option=>option.value),['','light.kitchen']);
+  assert.match(picker.options[1].textContent,/Kitchen light/);
+  ui.select('config-field-entity-picker','light.kitchen');
+  assert.equal(ui.get('config-field-entity').value,'light.kitchen');
+  ui.input('config-field-entity','light.manual');
+  assert.equal(picker.value,'');assert.equal(JSON.parse(ui.get('instance-json').value).entity,'light.manual');
+});
+
+
+test('duplicate creation reports a visible actionable error and can recover without losing the draft',async t=>{
+  const ui=await setup(t);ui.create();ui.input('instance-id','saved');ui.input('config-field-message','Keep rejected draft');
+  ui.get('save-instance').click();await settle();
+  const feedback=ui.get('instance-form-feedback');
+  assert.equal(feedback.hidden,false);assert.equal(feedback.getAttribute('role'),'alert');assert.match(feedback.textContent,/already exists/);
+  assert.equal(ui.get('config-field-message').value,'Keep rejected draft');assert.equal(ui.get('instance-id').disabled,false);
+  ui.input('instance-id','another-demo');ui.get('save-instance').click();await settle();
+  assert.equal(feedback.getAttribute('role'),'status');assert.match(feedback.textContent,/saved/);assert.ok(ui.instances.some(instance=>instance.id==='another-demo'));
+});
+
+test('new IDs are suggested and stale edits offer an explicit reload',async t=>{
+  const ui=await setup(t);ui.get('create-instance').click();ui.select('instance-type','playground');
+  assert.equal(ui.get('instance-id').value,'playground-1');
+  ui.get('close-instance-editor').click();ui.d.querySelector('[data-select-instance="saved"]').click();
+  ui.input('config-field-message','Stale draft');ui.instances[0].revision=2;ui.instances[0].config.message='External edit';
+  ui.get('save-instance').click();await settle();
+  assert.match(ui.get('instance-form-feedback').textContent,/changed since/);assert.equal(ui.get('reload-instance').hidden,false);
+  ui.get('reload-instance').click();await settle();assert.equal(ui.get('config-field-message').value,'External edit');
+});
+
+test('complete instance JSON loads a review draft and creates through the normal save action',async t=>{
+  const ui=await setup(t);ui.get('import-instance').click();
+  const json={id:'from-json',type:'playground',name:'Imported demo',room_name:'main',tags:['json'],enabled:true,slider_ranges:{brightness:{min:20,max:90}},config:{...copy(config),message:'From JSON',brightness:70}};
+  ui.input('instance-import-json',JSON.stringify(json));ui.get('review-instance-import').click();
+  assert.equal(ui.get('instance-import-panel').hidden,true);assert.equal(ui.get('instance-id').value,'from-json');
+  assert.equal(ui.get('instance-use-json').checked,true);assert.equal(ui.writes.length,0,'import must wait for explicit creation');
+  ui.get('save-instance').click();await settle();assert.equal(ui.writes.length,1);assert.equal(ui.writes[0].body.config.message,'From JSON');
+  assert.equal(ui.writes[0].body.room_name,'main');assert.equal(ui.writes[0].body.expected_revision,0);
+});
+
+test('invalid and duplicate import JSON stays visible and never overwrites instances',async t=>{
+  const ui=await setup(t);ui.get('import-instance').click();
+  for(const text of ['{bad',JSON.stringify({id:'saved',type:'playground',config:{}}),JSON.stringify({id:'new-one',type:'unknown',config:{}})]){
+    ui.input('instance-import-json',text);ui.get('review-instance-import').click();
+    assert.equal(ui.get('instance-import-error').hidden,false);assert.equal(ui.get('instance-import-panel').hidden,false);assert.equal(ui.writes.length,0);
+  }
+});
+
+test('action buttons share icon markup and accessible names across forms and generated controls',async t=>{
+  const ui=await setup(t);ui.create();
+  for(const button of ui.d.querySelectorAll('button')){
+    if(button.matches('[data-view],.row-name'))continue;
+    assert.ok(button.querySelector('svg'),`Missing icon: ${button.id||button.textContent}`);
+    assert.ok(button.getAttribute('aria-label'),`Missing accessible label: ${button.id}`);
+    assert.ok(button.title,`Missing tooltip: ${button.id}`);
+    assert.equal(button.textContent.trim(),'');
+  }
+});
+
+test('app-owned timer and event pages use the same accessible icon actions',()=>{
+  for(const app of ['simpletimeroff','eventservice']){
+    const html=fs.readFileSync(path.join(__dirname,'../../apps',app,'ux/index.html'),'utf8');
+    const dom=new JSDOM(html,{runScripts:'outside-only'});
+    vm.runInContext(fs.readFileSync(path.join(assets,'icons.js'),'utf8'),dom.getInternalVMContext());
+    for(const button of dom.window.document.querySelectorAll('button')){
+      assert.ok(button.querySelector('svg'),app);assert.ok(button.getAttribute('aria-label'),app);assert.ok(button.title,app);assert.equal(button.textContent.trim(),'');
+    }
+    dom.window.close();
+  }
+});
