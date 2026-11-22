@@ -2,7 +2,7 @@
 
 [View the reference with Go syntax highlighting](sdk-api-reference.html).
 
-All **36 public AppContext methods**, with app configuration, UX metadata and registration helpers. Checked against the local `appdgo` source on 2026-11-05.
+Public **AppContext methods**, with app configuration, UX metadata and registration helpers.
 
 Use `c *appdgo.AppContext` only in the active callback. Store handles and private data in your app object, then use the fresh context passed to each callback. Callbacks run serially in G1: return promptly and keep network/file I/O outside them. Examples are independent fragments; table examples omit error handling for brevity.
 
@@ -48,9 +48,8 @@ if state.Usable && state.Value == "on" {
 
 ```go
 listener, err := c.ListenState(appdgo.StateSpec{
-    Entity: "binary_sensor.motion", Old: "off", New: "on",
+    Entity: "binary_sensor.motion", Old: "off", New: "on", UsableOnly: true,
 }, func(c *appdgo.AppContext, change appdgo.StateChange) {
-    if !change.New.Usable { return }
     c.Log("%s: %s -> %s", change.EntityID, change.Old.Value, change.New.Value)
     if _, err := c.TurnOn("light.kitchen", nil); err != nil {
         c.LogError("turn on", err)
@@ -59,6 +58,8 @@ listener, err := c.ListenState(appdgo.StateSpec{
 ```
 
 `ListenState` returns `(ListenerHandle, error)`. Empty `Old`/`New` means no filter. `Attribute: ""` or `"state"` observes value changes; `Attribute: "all"` also delivers attribute changes. Named individual attributes are unsupported: inspect `change.New.Attributes` in an `"all"` callback. Use `GetState` for the initial value.
+
+`UsableOnly` requires a usable old and new snapshot. `ListenPower(entity, edge, callback)` accepts `PowerOnEdge`, `PowerOffEdge` or `PowerBothEdges`. It applies `PowerState(snapshot)` to the old and new states. Only a known ON-to-OFF or OFF-to-ON change matches. Enabled climate modes count as ON, including when the HVAC action is idle. Recovery from an unusable state and changes between enabled modes produce no power edge.
 
 | API | Example |
 |---|---|
@@ -86,6 +87,8 @@ callback := func(c *appdgo.AppContext, event appdgo.TimerEvent) {
 | `info, err := c.InfoTimer(timer)` | Copied `Handle`, `EntityID`, `Deadline`, `Waiting`. |
 | `err := c.ResetTimer(timer, 20*time.Minute)` | Reset an existing relative `RunIn` timer. |
 | `removed, err := c.CancelTimer(timer)` | Cancel any owned relative/calendar/sun timer. |
+
+An app field of type `OneShotTimer` owns a single relative timer. Its zero value is ready to use. `Start(c, delay, callback)` replaces any armed deadline and clears the handle before calling `callback(c)` at expiry. `Reset`, `Cancel`, `Active` and `Info` inspect or control that timer. Keep the field at a stable address while armed.
 
 Clocks accept `HH:MM[:SS]`; Go weekdays use Sunday=0. Calendar schedules follow the configured timezone; timezone edits preserve absolute instants and relative deadlines. DST gaps are skipped; ambiguous clocks use the first occurrence. Cancel/recreate calendar and sun timers to change them. Timers are in memory and use a 100 ms tick.
 
@@ -171,6 +174,7 @@ operation, err := c.CallService(appdgo.ServiceCall{
 |---|---|
 | `TurnOn` | `operation, err := c.TurnOn("light.kitchen", done)` |
 | `TurnOff` | `operation, err := c.TurnOff("light.kitchen", nil)` |
+| `CallEntityService` | `operation, err := c.CallEntityService("climate.room", "turn_off", nil)` targets `climate/turn_off` with the entity ID. |
 | `GetOperation` | `result, err := c.GetOperation(operation)` |
 | `SetState` | Below; returns `(OperationHandle, error)`. |
 
@@ -185,10 +189,17 @@ operation, err := c.SetState("sensor.water_bursts", appdgo.StateWrite{
 
 Commands return immediately with admission status; completion arrives later through `done` or `GetOperation`. `done` may be nil. Handle immediate errors such as `ErrBusy`, `ErrNotReady`, `ErrNotFound` and `ErrStopped`. Disconnects/timeouts can leave an unknown remote outcome; commands are not automatically replayed. JSON command payloads are limited to 64 KiB.
 
+Configure repeated shutdowns with `NewOffVerification(entity, options, done)` during app initialization. `verifier.TurnOff(c)` starts a cycle with a temporary state listener and retry timer. Calling it while verification is active keeps the current cycle and retry budget. Use `ForceTurnOff(c)` when an earlier ON may still be in flight and the first OFF command must be sent even if the cache shows OFF.
+
+Set a retry delay, attempt limit, and a `Request` function that decides whether to submit OFF for each observation. A usable OFF edge or a timed check that finds usable OFF confirms the cycle. `ConfirmOnRecovery` accepts a usable OFF update immediately after an outage. `BeforeRetry` runs before every timed check, including the final one. The app guards initial entry.
+
+The SDK logs observed confirmation and terminal errors and invokes `done` once per settled cycle. Immediate confirmation can invoke `done` before `TurnOff` returns. Setup failures return an error directly. `OffVerification` exposes `Active`, `Attempts`, `Info` and `Cancel`. Cancellation removes the listener and timer without calling `done`. `c.EnsureOff` remains available for one-off verification.
+
 ## 9. Notifications
 
 ```go
 operation, err := c.Notify("Water monitor started", done)
+operation, err = c.NotifyHigh("Water shutoff failed", "The valve is still open after three attempts.", done)
 operation, err = c.NotifyPageFire(appdgo.PageFireEvent{
     IncidentKey: "water-leak", Event: "start", Severity: "high",
     Summary: "Continuous water flow", Details: "Flow exceeded the configured limit.",
@@ -196,7 +207,9 @@ operation, err = c.NotifyPageFire(appdgo.PageFireEvent{
 }, done)
 ```
 
-`Notify` sends low-severity info. `NotifyPageFire` supports events `start`/`stop`/`info`, optional `EventID` and severities `low`/`mid`/`high`. Configure/enable PageFire in service settings. Event and incident IDs are prefixed with the app instance ID.
+`Notify` sends low-severity info. `NotifyHigh` sends a one-shot `info` event with severity `high` and optional details. `NotifyPageFire` supports `start`, `stop`, and `info` events with `low`, `mid`, or `high` severity. It lets you set the incident key and optionally the event ID. AppDGo prefixes both with the app instance ID.
+
+In **Settings → PageFire notifications**, enable notifications and save the PageFire base URL and event ingestion key. Calls submit directly to PageFire using these shared settings. Pass `nil` if you do not need a completion callback. Completion reports PageFire ingestion, which is separate from delivery to the recipient.
 
 ## 10. Counters and Grafana
 

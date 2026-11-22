@@ -8,6 +8,28 @@ import (
 	"testing"
 )
 
+func TestCreateAppsRollsBackOnConflict(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "bulk.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	existing := model.AppConfig{ID: "existing", Type: "test", Name: "Existing", Config: []byte(`{}`)}
+	saved, err := SaveApp(store.DB, existing, 0, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := model.AppConfig{ID: "next", Type: "test", Name: "Next", Config: []byte(`{}`)}
+	existing.Name = "Conflicting name"
+	if _, err := CreateApps(store.DB, []model.AppConfig{next, existing}); err != ErrConflict {
+		t.Fatalf("expected a conflict when appending an existing ID, got %v", err)
+	}
+	apps, _, err := store.LoadPlatform()
+	if err != nil || !reflect.DeepEqual(apps, []model.AppConfig{saved}) {
+		t.Fatalf("partial batch committed: %+v, %v", apps, err)
+	}
+}
+
 func TestVersionOneMigrationPreservesExistingData(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "legacy.sqlite")
 	db, err := sql.Open("sqlite", path)

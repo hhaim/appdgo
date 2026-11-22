@@ -24,6 +24,8 @@ Use existing AppContext methods, timers, listeners, schedules, service calls, tu
 
 Write the behavior as a few explicit transitions before coding. Keep only state that changes a later decision and cannot be read from the current HA cache or derived from an owned timer. Prefer one named phase and one owned timer over overlapping booleans, phase-specific controllers, or duplicate state copies.
 
+Represent app phases with a named Go type and a single `const` block that lists every phase. Use typed constants in assignments and comparisons. When a status API already exposes phase strings, preserve those values with string-backed constants or explicit conversion at the API boundary.
+
 For a timer-off automation, a compact model is typically:
 
 ```text
@@ -63,6 +65,14 @@ Log decisions and outcomes, not every callback. Include the app/entity, transiti
 - retry, Shabbat skip, and terminal failure.
 
 Use `LogError` for failures with the error value. Avoid vague messages, repeated logs on unchanged state, and logging sensitive config. Do not claim a service command succeeded until HA state confirms it.
+
+## Verify PageFire incident pairs
+
+For every PageFire incident producer, trace the triggering observation through confirmed recovery:
+
+- Verify one logical `start` with `Severity: "high"` per triggered `IncidentKey`, followed by one `stop` for the same key when observations confirm the condition cleared. Check that a condition which never opened an incident sends no routine `stop`. Give the start and stop different event IDs, and reuse an event ID when retrying that same event.
+- Let PageFire handle notification delivery, reminders, and acknowledgement. Keep `mid` or `info` events out of the incident lifecycle. Review standalone reports against the app's requirements.
+- Check both SDK submission errors and PageFire ingestion receipts. Review restart, reconnect, and uncertain delivery explicitly so a condition that is still active stays open and an incident that has cleared can be resolved. Call out any deliberate reconciliation stop whose start predates the current app instance.
 
 ## Add a small set of debug counters
 

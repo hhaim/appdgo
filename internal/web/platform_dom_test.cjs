@@ -20,7 +20,7 @@ const type={id:'playground',name:'Playground',description:'Inert control example
 const config={brightness:60,active:true,message:'Hello',mode:'eco',delay:1.25,weekly:schedule,entity:'light.playground'};
 async function settle(){for(let i=0;i<10;i++)await new Promise(setImmediate);}
 
-async function setup(t,{trackedEntities=[],entityDomains}={}){
+async function setup(t,{trackedEntities=[],entityDomains,backupRequest,bulkRequest}={}){
   const appType=copy(type);if(entityDomains)appType.fields.find(field=>field.name==='entity').ui.domains=entityDomains;
   const errors=[],polls=[],writes=[],instances=[{id:'saved',name:'Saved demo',type:'playground',enabled:true,room_name:'neta',tags:['global','timer'],revision:1,schema_version:1,config:copy(config),slider_ranges:{brightness:{min:10,max:90}}}];
   const console=new VirtualConsole();console.on('jsdomError',error=>errors.push(error));
@@ -30,6 +30,16 @@ async function setup(t,{trackedEntities=[],entityDomains}={}){
   w.setInterval=fn=>{polls.push(fn);return polls.length;};
   const snapshot=()=>({settings:{revision:1,hass_url:'http://localhost:18123',timezone:'UTC'},status:{phase:'ready',ready:true,local_time:'2026-11-20T10:00:00Z'},entities:trackedEntities,timers:[],operations:[],apps:instances.map(instance=>({id:instance.id,title:instance.name,enabled:instance.enabled,ready:instance.enabled,revision:instance.revision,applied_revision:instance.enabled?instance.revision:0}))});
   w.fetch=async(url,options={})=>{
+    if(backupRequest&&url.startsWith('/api/state/'))return backupRequest(url,options);
+    if(bulkRequest&&(url.startsWith('/api/app-instances/import-bulk')||url==='/api/operations/bulk'))return bulkRequest(url,options);
+    if(url==='/api/app-instances/import-preview'){
+      assert.equal(options.headers['Content-Type'],'application/yaml');
+      if(options.body==='name: Room copy\ntype: playground'){
+        const draft={name:'Room copy',type:'playground',enabled:false,schema_version:1,tags:['one, two'],slider_ranges:{brightness:{min:10,max:90}},config};
+        return {ok:true,json:async()=>copy(draft)};
+      }
+      return {ok:false,status:422,json:async()=>({error:'Invalid YAML'})};
+    }
     const method=options.method||'GET',body=options.body?JSON.parse(options.body):undefined;
     let result;
     if(method==='GET'){
@@ -45,7 +55,8 @@ async function setup(t,{trackedEntities=[],entityDomains}={}){
       else if(method==='POST'&&url==='/api/entities'){trackedEntities.push({entity_id:body.entity_id,name:body.name,state:{usable:false,value:''}});result={status:'completed'};}
       else if(method==='POST'&&url==='/api/app-instances'){
         if(instances.some(instance=>instance.id===body.id))return {ok:false,status:409,json:async()=>({error:`Instance ID "${body.id}" already exists. Choose a different ID or edit the existing instance.`})};
-        instances.push({...copy(body),revision:1});result={status:'completed'};
+        const id=body.id||body.name.toLowerCase().replaceAll(' ','-');
+        instances.push({...copy(body),id,revision:1});result={status:'completed',result:{instance_id:id}};
       }else if(method==='PUT'&&url.startsWith('/api/app-instances/')){
         const current=instances.find(instance=>instance.id===body.id);
         if(current.revision!==body.expected_revision)return {ok:false,status:409,json:async()=>({error:'This instance changed since you opened it. Reload the saved instance before saving your changes.'})};
@@ -65,6 +76,72 @@ async function setup(t,{trackedEntities=[],entityDomains}={}){
   const create=()=>{get('create-instance').click();select('instance-type','playground');input('instance-id','new-demo');input('instance-name','New demo');};
   return {w,d,get,input,select,create,writes,instances,polls};
 }
+
+test('bulk YAML upload previews the exact file before appending and shows saved results',async t=>{
+  const calls=[];
+  const entries=[
+    {id:'new-room',name:'New room',type:'playground',enabled:false,action:'create'},
+    {id:'saved',name:'Saved demo',type:'playground',enabled:true,action:'skip'},
+  ];
+  const ui=await setup(t,{bulkRequest:async(url,options)=>{
+    calls.push(url);
+    if(url==='/api/operations/bulk'){
+      ui.instances.push({id:'new-room',name:'New room',type:'playground',enabled:false,revision:1,config:copy(config)});
+      return {ok:true,json:async()=>({status:'completed',finished_at:'now',result:{created_ids:['new-room'],skipped_ids:['saved']}})};
+    }
+    assert.equal(options.method,'POST');
+    assert.equal(options.headers['Content-Type'],'application/yaml');
+    assert.equal(options.body,file);
+    return {ok:true,json:async()=>url.endsWith('/preview')?{entries}:{operation_id:'bulk'}};
+  }});
+  ui.get('bulk-import-instances').click();
+  const input=ui.get('bulk-import-file');
+  const file=new ui.w.File(['instances: []'],'instances.yaml');
+  Object.defineProperty(input,'files',{value:[file]});
+  input.dispatchEvent(new ui.w.Event('change'));
+  assert.equal(ui.get('apply-bulk-import').disabled,true);
+  ui.get('preview-bulk-import').click();await settle();
+  assert.deepEqual(calls,['/api/app-instances/import-bulk/preview']);
+  assert.match(ui.get('bulk-import-entries').textContent,/Skip existing ID/);
+  assert.equal(ui.get('apply-bulk-import').disabled,false);
+  ui.get('bulk-import-form').dispatchEvent(new ui.w.Event('submit',{cancelable:true}));await settle();
+  assert.deepEqual(calls,['/api/app-instances/import-bulk/preview','/api/app-instances/import-bulk','/api/operations/bulk']);
+  assert.match(ui.get('bulk-import-feedback').textContent,/Appended 1, skipped 1/);
+  assert.equal(ui.get('apply-bulk-import').disabled,true);
+  assert.ok(ui.d.querySelector('#app-list [data-select-instance="new-room"]'));
+});
+
+test('Settings downloads a backup and shows the recovery path after uploading a file',async t=>{
+  const calls=[];
+  const ui=await setup(t,{backupRequest:async(url,options)=>{
+    calls.push(url);
+    assert.equal(options.method,'POST');
+    assert.equal(options.headers['X-AppdGo'],'1');
+    if(url==='/api/state/export')return {
+      ok:true,headers:{get:()=>'attachment; filename="appdgo-real-test.backup.json"'},
+      blob:async()=>new ui.w.Blob(['backup']),
+    };
+    assert.equal(options.headers['Content-Type'],'application/octet-stream');
+    assert.equal(options.body.name,'appdgo-real-test.backup.json');
+    return {ok:true,json:async()=>({database_path:'/data/recovered.sqlite'})};
+  }});
+  ui.d.querySelector('.sidebar-nav [data-view="settings"]').click();
+  assert.equal(ui.get('settings-view').hidden,false);
+  assert.equal(ui.get('restore-backup').disabled,true);
+  let downloaded;
+  ui.w.URL.createObjectURL=()=> 'blob:mock';
+  ui.w.URL.revokeObjectURL=()=>{};
+  ui.w.HTMLAnchorElement.prototype.click=function(){downloaded=this.download;};
+  ui.get('download-backup').click();await settle();
+  assert.equal(downloaded,'appdgo-real-test.backup.json');
+  const field=ui.get('backup-file');
+  Object.defineProperty(field,'files',{value:[new ui.w.File(['backup'],downloaded)]});
+  field.dispatchEvent(new ui.w.Event('change'));
+  ui.get('backup-form').dispatchEvent(new ui.w.Event('submit',{cancelable:true}));await settle();
+  assert.deepEqual(calls,['/api/state/export','/api/state/import']);
+  assert.equal(ui.get('backup-recovery').hidden,false);
+  assert.equal(ui.get('backup-database-path').textContent,'/data/recovered.sqlite');
+});
 
 test('icon actions retain labels and a restart click on its SVG reaches the correct instance',async t=>{
   const ui=await setup(t);
@@ -255,8 +332,34 @@ test('invalid and duplicate import JSON stays visible and never overwrites insta
   const ui=await setup(t);ui.get('import-instance').click();
   for(const text of ['{bad',JSON.stringify({id:'saved',type:'playground',config:{}}),JSON.stringify({id:'new-one',type:'unknown',config:{}})]){
     ui.input('instance-import-json',text);ui.get('review-instance-import').click();
+    await settle();
     assert.equal(ui.get('instance-import-error').hidden,false);assert.equal(ui.get('instance-import-panel').hidden,false);assert.equal(ui.writes.length,0);
   }
+});
+
+test('saved instances link to YAML export and a YAML preview creates a copy with an assigned ID',async t=>{
+  const ui=await setup(t);
+  ui.d.querySelector('[data-edit-instance="saved"]').click();
+  const link=ui.get('export-instance');
+  assert.equal(link.hidden,false);
+  assert.equal(link.getAttribute('href'),'/api/app-instances/saved/export');
+  ui.get('import-instance').click();
+  ui.input('instance-import-json','name: Room copy\ntype: playground');
+  ui.get('review-instance-import').click();
+  await settle();
+  assert.equal(ui.get('instance-import-panel').hidden,true);
+  assert.equal(ui.get('instance-id').value,'');
+  assert.equal(ui.get('instance-id').required,false);
+  assert.equal(ui.get('instance-enabled').checked,false);
+  assert.equal(ui.writes.length,0);
+  ui.get('save-instance').click();
+  await settle();
+  assert.equal(ui.writes.length,1);
+  assert.equal(ui.writes[0].body.name,'Room copy');
+  assert.deepEqual(ui.writes[0].body.tags,['one, two']);
+  assert.deepEqual(ui.writes[0].body.config,config);
+  assert.equal(ui.get('instance-id').value,'room-copy');
+  assert.equal(link.getAttribute('href'),'/api/app-instances/room-copy/export');
 });
 
 test('action buttons share icon markup and accessible names across forms and generated controls',async t=>{
@@ -266,7 +369,7 @@ test('action buttons share icon markup and accessible names across forms and gen
     assert.ok(button.querySelector('svg'),`Missing icon: ${button.id||button.textContent}`);
     assert.ok(button.getAttribute('aria-label'),`Missing accessible label: ${button.id}`);
     assert.ok(button.title,`Missing tooltip: ${button.id}`);
-    assert.equal(button.textContent.trim(),'');
+    assert.equal(button.textContent.trim(),button.hasAttribute('data-icon-label')?button.getAttribute('aria-label'):'');
   }
 });
 

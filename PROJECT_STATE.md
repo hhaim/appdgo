@@ -41,9 +41,9 @@ Updated 2026-11-20. The canonical checkout is `/Users/hhaim/scratch/appdgo`. Sta
 - Apply the [app-instance skill](.agents/skills/app-instance-automation/SKILL.md) for app work. Use a small state machine, keep logic at app scope, add logs that explain decisions and observed outcomes, and count events that help diagnose the behavior.
 - If the spec leaves startup recovery open, ask for the behavior of each affected entity when it is already on, off, unknown, or unavailable. For Shabbat-aware apps, read the cached SDK state during initialization and again at later decisions that depend on it. Preserve each app's separately confirmed policy.
 
-## Earlier open work
+## SQLite disaster recovery
 
-An earlier task drafted a local SQLite disaster recovery workflow. The design calls for a consistent SQLite snapshot in a versioned JSON envelope with profile and checksum, owner-only permissions, and atomic restore to a new database path. Manual export and restore, recovery from a populated copy including committed WAL changes, and automatic backup after committed configuration updates were still open. This is separate from the existing Home Assistant connection recovery described in [the HA recovery design](docs/ha-recovery-and-command-capacity-design.md).
+The [SQLite disaster recovery workflow](docs/sqlite-disaster-recovery.md) supports single-file export and validated import through Settings, the HTTP API, or the CLI. Import creates a new database path. Opt-in automatic backups refresh after successful writes. This is separate from the runtime's [Home Assistant connection recovery](docs/ha-recovery-and-command-capacity-design.md).
 
 ## Build and verification
 

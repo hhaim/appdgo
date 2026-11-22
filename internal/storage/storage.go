@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log/slog"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -15,7 +16,12 @@ import (
 
 var ErrConflict = errors.New("settings changed; reload the current revision before saving")
 
-type Store struct{ DB *sql.DB }
+const latestSchemaVersion = 5
+
+type Store struct {
+	DB     *sql.DB
+	backup func(context.Context) error
+}
 type Job struct {
 	ID  string
 	Run func(*sql.DB) (any, error)
@@ -59,7 +65,7 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	if version > 5 {
+	if version > latestSchemaVersion {
 		db.Close()
 		return nil, errors.New("database schema is newer than this AppDGo binary")
 	}
@@ -188,6 +194,11 @@ func (s *Store) Run(ctx context.Context, jobs <-chan Job, results chan<- Result)
 			return
 		case job := <-jobs:
 			value, err := job.Run(s.DB)
+			if err == nil && s.backup != nil {
+				if backupErr := s.backup(context.WithoutCancel(ctx)); backupErr != nil {
+					slog.Warn("SQLite backup failed", "error", backupErr)
+				}
+			}
 			select {
 			case results <- Result{job.ID, value, err}:
 			case <-ctx.Done():
@@ -196,6 +207,7 @@ func (s *Store) Run(ctx context.Context, jobs <-chan Job, results chan<- Result)
 		}
 	}
 }
+
 func SaveSettings(db *sql.DB, s model.Settings, expected int64) (model.Settings, error) {
 	tx, err := db.Begin()
 	if err != nil {

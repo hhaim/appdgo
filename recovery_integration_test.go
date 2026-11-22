@@ -60,7 +60,7 @@ func TestHARecoveryRecreatesPrivateStateAndNotifiesOnce(t *testing.T) {
 		t.Fatal(value, err)
 	}
 	epoch := snap(t, r).Status.ExecutionEpoch
-	h.closeClients()
+	h.CloseClients()
 	waitFor(t, func() bool { s := snap(t, r); return s.Status.AutomationRestarts == 1 && !s.Status.Ready })
 	if s := snap(t, r); s.Status.ExecutionEpoch != epoch+1 || s.Apps[0].Ready {
 		t.Fatal("old execution stayed active", s.Status)

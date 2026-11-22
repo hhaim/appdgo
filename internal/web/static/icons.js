@@ -3,6 +3,8 @@ window.AppDGoIcons=(()=>{
   const paths={
     plus:'<path d="M12 5v14M5 12h14"/>',
     save:'<path d="M5 3h12l4 4v14H3V3h2zM7 3v6h10V3M7 21v-8h10v8"/>',
+    download:'<path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5"/>',
+    upload:'<path d="M12 15V3m-4 4 4-4 4 4M4 16v5h16v-5"/>',
     close:'<path d="m6 6 12 12M6 18 18 6"/>',
     restart:'<path d="M20 7v5h-5M20 12a8 8 0 1 0-2.4 5.7"/>',
     settings:'<path d="m9 3-.6 2.5-2 .9L4 5.7 2 9l1.9 1.8v2.4L2 15l2 3.3 2.4-.7 2 .9L9 21h4l.6-2.5 2-.9 2.4.7 2-3.3-1.9-1.8v-2.4L20 9l-2-3.3-2.4.7-2-.9L13 3z"/><circle cx="11" cy="12" r="3"/>',
@@ -19,7 +21,16 @@ window.AppDGoIcons=(()=>{
     help:'<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 0 1 6 0c0 2-3 2-3 5M12 17h.01"/>'
   };
   function svg(name){return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths[name]||paths.help}</svg>`;}
-  function set(button,name,label){button.classList.add("icon-button");if(name==="trash")button.classList.add("danger-button");button.dataset.icon=name;button.setAttribute("aria-label",label);button.title=label;button.innerHTML=svg(name);}
+  function set(button,name,label){
+    const showLabel=button.hasAttribute("data-icon-label");
+    if(!showLabel)button.classList.add("icon-button");
+    if(name==="trash")button.classList.add("danger-button");
+    button.dataset.icon=name;
+    button.setAttribute("aria-label",label);
+    button.title=label;
+    button.innerHTML=svg(name);
+    if(showLabel)button.append(label);
+  }
   for(const button of document.querySelectorAll("button[data-icon]"))set(button,button.dataset.icon,button.getAttribute("aria-label")||button.title||button.textContent.trim());
   return {svg,set};
 })();

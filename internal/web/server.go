@@ -11,6 +11,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"mime"
 	"net"
 	"net/http"
 	"net/url"
@@ -23,6 +24,7 @@ var assets embed.FS
 
 type Server struct {
 	Runtime       *appdgo.Runtime
+	DatabasePath  string
 	AdminPassword string
 	ListenPort    string
 	Profile       string
@@ -30,8 +32,16 @@ type Server struct {
 }
 type handler func(http.ResponseWriter, *http.Request) (any, error)
 
+func (s *Server) profile() string {
+	if s.Profile == "" {
+		return "real"
+	}
+	return s.Profile
+}
+
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	s.registerStateBackup(mux)
 	wrap := func(code int, fn handler) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
@@ -49,10 +59,7 @@ func (s *Server) Handler() http.Handler {
 	}
 	snapshot := func(r *http.Request) (appdgo.Snapshot, error) { return s.Runtime.Snapshot(r.Context()) }
 	mux.HandleFunc("GET /api/profile", wrap(200, func(w http.ResponseWriter, r *http.Request) (any, error) {
-		profile := s.Profile
-		if profile == "" {
-			profile = "real"
-		}
+		profile := s.profile()
 		value := map[string]string{"profile": profile}
 		if profile == "sim" {
 			value["simulator_url"] = s.SimulatorURL
@@ -139,9 +146,28 @@ func (s *Server) Handler() http.Handler {
 	}))
 	mux.HandleFunc("GET /api/app-types", wrap(200, func(w http.ResponseWriter, r *http.Request) (any, error) { return s.Runtime.AppTypes(r.Context()) }))
 	mux.HandleFunc("GET /api/app-instances", wrap(200, func(w http.ResponseWriter, r *http.Request) (any, error) { return s.Runtime.AppInstances(r.Context()) }))
+	mux.HandleFunc("GET /api/app-instances/{id}/export", s.exportInstanceYAML)
+	mux.HandleFunc("POST /api/app-instances/import-preview", wrap(200, previewInstanceYAML))
+	mux.HandleFunc("POST /api/app-instances/import-bulk/preview", wrap(200, func(w http.ResponseWriter, r *http.Request) (any, error) {
+		return s.importInstancesYAML(w, r, true)
+	}))
+	mux.HandleFunc("POST /api/app-instances/import-bulk", wrap(202, func(w http.ResponseWriter, r *http.Request) (any, error) {
+		return s.importInstancesYAML(w, r, false)
+	}))
 	mux.HandleFunc("POST /api/app-instances", wrap(202, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		var in appdgo.InstanceInput
-		if err := decode(w, r, &in); err != nil {
+		var err error
+		mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if mediaType == instanceYAMLType {
+			doc, decodeErr := decodeInstanceYAML(w, r)
+			if decodeErr != nil {
+				return nil, decodeErr
+			}
+			in, err = doc.input()
+		} else {
+			err = decode(w, r, &in)
+		}
+		if err != nil {
 			return nil, err
 		}
 		id, err := s.Runtime.SaveInstance(r.Context(), in, true)
@@ -312,7 +338,11 @@ func (s *Server) writeError(w http.ResponseWriter, err error) {
 	case errors.Is(err, context.DeadlineExceeded):
 		status = 504
 	}
+	writeJSONError(w, status, err.Error())
+}
+
+func writeJSONError(w http.ResponseWriter, status int, message string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+	json.NewEncoder(w).Encode(map[string]string{"error": message})
 }

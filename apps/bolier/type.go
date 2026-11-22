@@ -69,7 +69,7 @@ func New(id string, config Config) (appdgo.AppSpec, error) {
 	if err := validate(config); err != nil {
 		return appdgo.AppSpec{}, err
 	}
-	a := &app{config: config, state: "off", temp: 60}
+	a := &app{config: config, requestedPower: appdgo.PowerOff, temp: 60}
 	dependencies := []string{}
 	for _, entity := range []string{
 		config.Switch,

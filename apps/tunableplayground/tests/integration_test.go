@@ -1,8 +1,9 @@
-package appdgo_test
+package tunableplayground_test
 
 import (
 	"appdgo"
 	"appdgo/apps/tunableplayground"
+	"appdgo/internal/testsupport"
 	"appdgo/internal/web"
 	"context"
 	"encoding/json"
@@ -14,8 +15,8 @@ import (
 
 func TestPlaygroundDefaultsLiveValuesAndImmutableDefinition(t *testing.T) {
 	ctx := context.Background()
-	h := newHA(t, map[string]string{})
-	r, _ := startRuntime(t, filepath.Join(t.TempDir(), "playground.sqlite"))
+	h := testsupport.NewHA(t, map[string]string{})
+	r, _ := testsupport.StartRuntime(t, filepath.Join(t.TempDir(), "playground.sqlite"))
 	typ := tunableplayground.Type()
 	if err := r.RegisterType(ctx, typ); err != nil {
 		t.Fatal(err)
@@ -33,14 +34,16 @@ func TestPlaygroundDefaultsLiveValuesAndImmutableDefinition(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if result := waitOp(t, r, op); result.Status != "completed" {
+		if result := testsupport.WaitOperation(t, r, op); result.Status != "completed" {
 			t.Fatal(result)
 		}
 	}
 	save(true)
-	configure(t, r, h)
-	waitFor(t, func() bool { return len(snap(t, r).Apps) == 1 && snap(t, r).Apps[0].Ready })
-	status := tuningStatus(t, r, in.ID)
+	testsupport.Configure(t, r, h)
+	testsupport.WaitFor(t, func() bool {
+		return len(testsupport.Snapshot(t, r).Apps) == 1 && testsupport.Snapshot(t, r).Apps[0].Ready
+	})
+	status := testsupport.ReadAppStatus[map[string]any](t, r, in.ID)
 	if status["brightness"] != float64(60) || status["active"] != true || status["quiet"] != false || status["temperature"] != 22.5 {
 		t.Fatal("typed defaults were not materialized", status)
 	}
@@ -50,8 +53,8 @@ func TestPlaygroundDefaultsLiveValuesAndImmutableDefinition(t *testing.T) {
 	in.Config, _ = json.Marshal(status)
 	in.ExpectedRevision = 1
 	save(false)
-	current := tuningStatus(t, r, in.ID)
-	if current["brightness"] != float64(0) || current["active"] != false || current["repeats"] != float64(7) || snap(t, r).Apps[0].RestartRequired {
+	current := testsupport.ReadAppStatus[map[string]any](t, r, in.ID)
+	if current["brightness"] != float64(0) || current["active"] != false || current["repeats"] != float64(7) || testsupport.Snapshot(t, r).Apps[0].RestartRequired {
 		t.Fatal("live values were not applied", current)
 	}
 	rules := current["weekly_schedule"].(map[string]any)["rules"].([]any)
@@ -75,7 +78,7 @@ func TestPlaygroundDefaultsLiveValuesAndImmutableDefinition(t *testing.T) {
 			t.Fatal("invalid instance value accepted", invalid.field)
 		}
 	}
-	if h.serviceCount.Load() != 0 || h.fireCount.Load() != 0 || len(snap(t, r).Entities) != 0 {
+	if h.ServiceCount.Load() != 0 || h.FireCount.Load() != 0 || len(testsupport.Snapshot(t, r).Entities) != 0 {
 		t.Fatal("playground generated external work or entity observations")
 	}
 	req := httptest.NewRequest("PUT", "http://127.0.0.1:8080/api/app-types", strings.NewReader(`{"description":"changed"}`))

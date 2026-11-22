@@ -22,7 +22,7 @@ fields:
     ui: {widget: slider, step: 1, show_number_input: true, group: Limits}
 ```
 
-The full nine-field CWaterMonitor configuration example and typed factory adapter are in `examples/configuration/watermonitor`. Bind its `Type(factory)` to an actual Go automation implementation before registering it in a host. This example supplies configuration, not a port of the legacy Python automation. The normal host continues to register its existing app implementations.
+The host registers the compiled [Water monitor](water-monitor.md) app with its input definitions and live tunables. The separate `examples/configuration/watermonitor` package demonstrates binding metadata to a typed factory.
 
 ## Supported schemas and generated forms
 
@@ -84,7 +84,7 @@ An instance cannot save/delete/stop/restart while its SQLite save is outstanding
 
 SQLite database version 3 adds `schema_version` to `app_instances`. Version 4 adds `room_name` and `tags_json`, with empty defaults for existing instances. Version 5 adds `slider_ranges_json`, defaulting to an empty object so existing instances retain app-defined slider ranges. Values stay as one validated `config_json` document per instance, with its existing ID/type/name/enabled/revision fields. Service startup loads the latest committed config, including pending restart edits. Configuration persistence does not persist private counters, water totals, timer handles or incidents.
 
-Unsupported configuration schema versions are surfaced as instance errors and are not silently rewritten; an explicit application migration is required. This change adds version tracking and rejection, not an automatic migration language. YAML import/export of complete legacy app files remains separate; instances are currently created/edited through the existing JSON/form API.
+Unsupported configuration schema versions require an explicit application migration. Instance YAML uses the target AppDGo type's configuration schema. See the [conversion workflow](heat-app-conversion-review.md#import-the-converted-instances) for mapping legacy AppDaemon settings.
 
 ## Verification
 
@@ -203,11 +203,15 @@ Use **Manage tracked entities** to open the Entities page and track an existing 
 DOM regression tests cover the complete add-to-inventory → return-to-draft → select → save flow, manual IDs, friendly names, domain filtering, and single selection surviving input-before-change browser events and polling.
 
 
-## Creation conflicts, feedback and instance JSON import
+## Creation conflicts, feedback and instance import
 
 New-instance forms suggest an unused ID for the selected type. Duplicate creation is rejected with an explicit ID-already-exists message and never updates the original instance. Stale updates retain revision checks and show a Reload saved instance action; reload discards a draft only after the existing discard confirmation. Save feedback/errors appear beside the form action, receive focus/scroll on error, and preserve the rejected draft.
 
-The action toolbar includes an **Import instance JSON** icon. Paste a complete manifest, load it into a new-instance draft, review, then use the create icon to persist it. Import does not save immediately or overwrite an existing instance. Accepted manifest fields are id, type, name, room_name, tags, enabled, schema_version, slider_ranges and config. Omit revision fields. The original configuration JSON is retained as the save source so unknown keys or incorrect types cannot be silently dropped by generated controls; backend validation remains authoritative. Clear **Save this JSON** to switch to generated form values.
+Select a saved instance and click **Export YAML**. Change `name`, paste the YAML into **Import YAML**, review the draft and its enabled state, then click **Create**. Leave the instance ID blank to assign a new one from the display name. The export uses the saved settings, including any settings that still require a restart.
+
+Use **Bulk import YAML** to upload an `instances` manifest with explicit IDs, preview additions and skips, and append new instances in one operation. [Bulk import format and API](app-platform.md#bulk-instance-import)
+
+The import panel also accepts a complete JSON manifest with an explicit `id`. Accepted JSON fields are id, type, name, room_name, tags, enabled, schema_version, slider_ranges and config. Omit revision fields. The imported configuration is retained as the save source so unknown keys or incorrect types cannot be silently dropped by generated controls. Clear **Save this JSON** to switch to generated form values.
 
 See `docs/examples/tunable-instance.json` for a working Tunable playground example. Missing app config fields are filled by the app's declared defaults when saved. The demo entity remains inert. Change the id before importing another copy.
 

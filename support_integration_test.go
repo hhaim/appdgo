@@ -32,18 +32,6 @@ func operationHandle(t *testing.T, raw json.RawMessage) string {
 	}
 	return handle
 }
-func waitAppReady(t *testing.T, r *appdgo.Runtime, id string) {
-	t.Helper()
-	waitFor(t, func() bool {
-		for _, a := range snap(t, r).Apps {
-			if a.ID == id {
-				return a.Ready
-			}
-		}
-		return false
-	})
-}
-
 func TestPublishHAEventCopiesPayloadAndDoesNotReplay(t *testing.T) {
 	h := newHA(t, map[string]string{})
 	r, _ := startRuntime(t, filepath.Join(t.TempDir(), "publish.sqlite"))
@@ -94,25 +82,25 @@ func TestPublishHAEventCopiesPayloadAndDoesNotReplay(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("completion missing")
 	}
-	<-h.firedEvents
+	<-h.FiredEvents
 	id = operationHandle(t, appRequest(t, r, "publisher", "empty", ""))
 	waitOp(t, r, id)
-	if event := <-h.firedEvents; event.Data == nil || len(event.Data) != 0 {
+	if event := <-h.FiredEvents; event.Data == nil || len(event.Data) != 0 {
 		t.Fatalf("nil event data should be an empty object: %+v", event)
 	}
 	id = operationHandle(t, appRequest(t, r, "publisher", "reject", ""))
 	if op := waitOp(t, r, id); op.Status != "failed" {
 		t.Fatal(op)
 	}
-	before, auths := h.fireCount.Load(), h.authCount.Load()
-	h.dropAction.Store(true)
+	before, auths := h.FireCount.Load(), h.AuthCount.Load()
+	h.DropAction.Store(true)
 	id = operationHandle(t, appRequest(t, r, "publisher", "publish", ""))
 	if op := waitOp(t, r, id); op.Status != "unknown" {
 		t.Fatal(op)
 	}
-	waitFor(t, func() bool { return h.authCount.Load() > auths && snap(t, r).Status.Ready })
+	waitFor(t, func() bool { return h.AuthCount.Load() > auths && snap(t, r).Status.Ready })
 	waitAppReady(t, r, "publisher")
-	if h.fireCount.Load() != before+1 {
+	if h.FireCount.Load() != before+1 {
 		t.Fatal("uncertain publication was replayed")
 	}
 }
@@ -129,7 +117,7 @@ func TestStateWritesStayOffG1AndOnlySubscriptionsChangeCache(t *testing.T) {
 	first.Store(true)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/websocket" {
-			h.serve(w, r)
+			h.ServeHTTP(w, r)
 			return
 		}
 		if !strings.HasPrefix(r.URL.Path, "/api/states/") {
@@ -237,7 +225,7 @@ func TestStateWritesStayOffG1AndOnlySubscriptionsChangeCache(t *testing.T) {
 	if string(appRequest(t, r, "writer", "cache", "")) != `"old"` {
 		t.Fatal("HTTP receipt changed cache")
 	}
-	h.setState("sensor.output", "observed")
+	h.SetState("sensor.output", "observed")
 	waitFor(t, func() bool { return string(appRequest(t, r, "writer", "cache", "")) == `"observed"` })
 }
 
@@ -247,7 +235,7 @@ func TestStoppedAppCancelsQueuedStateWritesAndCallbacks(t *testing.T) {
 	release := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/websocket" {
-			h.serve(w, r)
+			h.ServeHTTP(w, r)
 			return
 		}
 		started <- struct{}{}
@@ -336,8 +324,8 @@ func TestScheduleRestoresCurrentPhaseAfterReconnect(t *testing.T) {
 	}
 	waitAppReady(t, r, "weekly")
 	check()
-	auths := h.authCount.Load()
-	h.closeClients()
-	waitFor(t, func() bool { return h.authCount.Load() > auths && snap(t, r).Status.Ready })
+	auths := h.AuthCount.Load()
+	h.CloseClients()
+	waitFor(t, func() bool { return h.AuthCount.Load() > auths && snap(t, r).Status.Ready })
 	check()
 }

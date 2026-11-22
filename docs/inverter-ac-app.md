@@ -1,0 +1,28 @@
+# Inverter AC
+
+The `inverter-ac-app` type ports AppDaemon's `InverterAcApp`. It controls one Home Assistant climate entity using indoor and outdoor heat indexes, a master enable helper, a manual request helper and optional schedule windows.
+
+## Run and recheck
+
+| Phase | Transition |
+| --- | --- |
+| Idle | With the master enable ON, an active schedule or manual request selects a profile. Both heat indexes must be valid and fresh. Both above the cooling midpoint plus its deadband request cooling. Both below the heating midpoint minus its deadband request heating. |
+| Starting | Send `climate.set_temperature` with the selected HVAC mode and setpoint. Start the run timer when Home Assistant reports the requested mode. An unconfirmed start is shut down and held until a new request. |
+| Running | Request OFF at the configured run limit, when the schedule ends, on manual OFF, or when the master enable turns off or becomes unavailable. A direct OFF at the climate entity is respected until a new manual request or schedule window. |
+| Stopping | Verify that Home Assistant reports OFF. Retry at five-second intervals with up to four total attempts. An unconfirmed shutdown holds automatic starts until OFF is observed. |
+| Paused | After confirmed OFF, wait the configured minimum OFF pause. Then use the latest readings and active request to decide whether another cycle is needed. |
+
+On app startup or Home Assistant reconnect, an already-enabled climate mode is adopted and gets a fresh run timer. A confirmed OFF starts in idle and evaluates current requests. AppDGo waits for usable declared entities before initializing. A startup schedule callback with no matching window allows an existing manual request to be evaluated. When an active schedule ends or the manual request is switched OFF, the app stops the cycle and waits for a new manual ON or schedule window.
+
+The defaults are **60 minutes** per run and **5 minutes** minimum OFF. Midpoints, deadbands and setpoints are live tunables. Setpoints apply at the next start. Timing edits apply when the corresponding timer is next armed. Change entity IDs or the schedule through the configuration and restart the app to apply them. Schedule entries name the profile in their `mode` field.
+
+## Basement migration
+
+The private manifest entry `inverter_ac_base_room` is staged disabled. Its legacy schedule is empty, so the basement button can continue requesting automatic heating or cooling through `input_boolean.base_ac_input`. The existing indoor and outdoor heat-index producers are still required.
+
+| Mode | Midpoint | Deadband | Start threshold for both readings | Climate setpoint |
+| --- | ---: | ---: | ---: | ---: |
+| Cool | 24°C | ±0.5°C | Above 24.5°C | 22°C |
+| Heat | 20.5°C | ±0.5°C | Below 20°C | 23°C |
+
+The migrated maximum age is 240 minutes. For a heat-index entity that publishes a `sampled_at` attribute, the app checks that RFC3339 timestamp. For the legacy variables, it starts measuring age at a live update after startup or reconnect. The manifest also declares their underlying temperature and humidity sensors. If a source becomes unusable or nonnumeric, its derived heat index must publish a valid update after recovery before it can start a cycle. A legacy variable whose value stays constant after reconnect may take longer to qualify.

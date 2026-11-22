@@ -142,7 +142,12 @@ type probeResult struct {
 }
 
 func New(databasePath string) (*Runtime, error) {
-	store, err := storage.Open(databasePath)
+	return NewWithBackup(databasePath, "", "")
+}
+
+// NewWithBackup enables profile-specific SQLite backups when backupDir is set.
+func NewWithBackup(databasePath, backupDir, profile string) (*Runtime, error) {
+	store, err := storage.OpenWithBackup(databasePath, backupDir, profile)
 	if err != nil {
 		return nil, err
 	}

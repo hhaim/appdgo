@@ -1,0 +1,7 @@
+id: shabbat-notices
+schema_version: 1
+label: Shabbat notices
+tags: [hebcal, notifications]
+description: Notify when the retained Hebcal state changes between off and on.
+config_description: Uses the Hebcal entity as the only source of Shabbat state. Startup does not send a notice.
+fields: {}

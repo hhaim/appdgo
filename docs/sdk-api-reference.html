@@ -15,7 +15,7 @@ pre .tok-keyword{color:#c5a5ff}pre .tok-string{color:#91dfb4}pre .tok-number,pre
 @media print{body{background:#fff}main{max-width:none;margin:0;padding:0;border:0}pre{white-space:pre-wrap;break-inside:avoid}h2{break-after:avoid}tr{break-inside:avoid}nav{display:none}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style></head><body><main><nav>Go syntax highlighting<a href="sdk-api-reference.md">Markdown source</a></nav><h1>Application SDK quick reference</h1>
 <p><a href="sdk-api-reference.html">View the reference with Go syntax highlighting</a>.</p>
-<p>All <strong>36 public AppContext methods</strong>, with app configuration, UX metadata and registration helpers. Checked against the local <code>appdgo</code> source on 2026-11-05.</p>
+<p>Public <strong>AppContext methods</strong>, with app configuration, UX metadata and registration helpers.</p>
 <p>Use <code class="inline-go">c <span class="tok-operator">*</span>appdgo.<span class="tok-type">AppContext</span></code> only in the active callback. Store handles and private data in your app object, then use the fresh context passed to each callback. Callbacks run serially in G1: return promptly and keep network/file I/O outside them. Examples are independent fragments; table examples omit error handling for brevity.</p>
 <h2>1. App registration</h2>
 <pre><code class="language-go"><span class="tok-comment">// Imports: &quot;context&quot;, &quot;appdgo&quot;. runtime is a running *appdgo.Runtime.</span>
@@ -269,13 +269,15 @@ operation, err <span class="tok-operator">:=</span> c.<span class="tok-function"
 <p>Commands return immediately with admission status; completion arrives later through <code>done</code> or <code>GetOperation</code>. <code>done</code> may be nil. Handle immediate errors such as <code>ErrBusy</code>, <code>ErrNotReady</code>, <code>ErrNotFound</code> and <code>ErrStopped</code>. Disconnects/timeouts can leave an unknown remote outcome; commands are not automatically replayed. JSON command payloads are limited to 64 KiB.</p>
 <h2>9. Notifications</h2>
 <pre><code class="language-go">operation, err <span class="tok-operator">:=</span> c.<span class="tok-function">Notify</span>(<span class="tok-string">&quot;Water monitor started&quot;</span>, done)
+operation, err <span class="tok-operator">=</span> c.<span class="tok-function">NotifyHigh</span>(<span class="tok-string">&quot;Water shutoff failed&quot;</span>, <span class="tok-string">&quot;The valve is still open after three attempts.&quot;</span>, done)
 operation, err <span class="tok-operator">=</span> c.<span class="tok-function">NotifyPageFire</span>(appdgo.<span class="tok-type">PageFireEvent</span>{
     <span class="tok-type">IncidentKey</span>: <span class="tok-string">&quot;water-leak&quot;</span>, <span class="tok-type">Event</span>: <span class="tok-string">&quot;start&quot;</span>, <span class="tok-type">Severity</span>: <span class="tok-string">&quot;high&quot;</span>,
     <span class="tok-type">Summary</span>: <span class="tok-string">&quot;Continuous water flow&quot;</span>, <span class="tok-type">Details</span>: <span class="tok-string">&quot;Flow exceeded the configured limit.&quot;</span>,
     <span class="tok-type">RepeatIntervalSeconds</span>: <span class="tok-number">300</span>,
 }, done)
 </code></pre>
-<p><code>Notify</code> sends low-severity info. <code>NotifyPageFire</code> supports events <code>start</code>/<code>stop</code>/<code>info</code>, optional <code>EventID</code> and severities <code>low</code>/<code>mid</code>/<code>high</code>. Configure/enable PageFire in service settings. Event and incident IDs are prefixed with the app instance ID.</p>
+<p><code>Notify</code> sends low-severity info. <code>NotifyHigh</code> sends a one-shot <code>info</code> event with severity <code>high</code> and optional details. <code>NotifyPageFire</code> supports <code>start</code>, <code>stop</code>, and <code>info</code> events with <code>low</code>, <code>mid</code>, or <code>high</code> severity. It lets you set the incident key and optionally the event ID. AppDGo prefixes both with the app instance ID.</p>
+<p>In <strong>Settings → PageFire notifications</strong>, enable notifications and save the PageFire base URL and event ingestion key. Calls submit directly to PageFire using these shared settings. Pass <code>nil</code> if you do not need a completion callback. Completion reports PageFire ingestion, which is separate from delivery to the recipient.</p>
 <h2>10. Counters and Grafana</h2>
 <pre><code class="language-go"><span class="tok-comment">// Define in Initialize; increment in any active app callback.</span>
 <span class="tok-keyword">if</span> err <span class="tok-operator">:=</span> c.<span class="tok-function">AddCount</span>(<span class="tok-string">&quot;leaks_total&quot;</span>, <span class="tok-string">&quot;Leak incidents detected.&quot;</span>); err <span class="tok-operator">!=</span> <span class="tok-constant">nil</span> {

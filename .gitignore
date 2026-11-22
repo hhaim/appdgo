@@ -7,6 +7,9 @@
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
+*.backup.json
+.appdgo-backup-*
+.appdgo-snapshot-*
 
 # JavaScript dependencies are used only for isolated DOM unit tests.
 node_modules/

@@ -48,11 +48,8 @@ func (a *app) handleHTTP(c *appdgo.AppContext, request appdgo.AppRequest) (appdg
 
 func (a *app) status(c *appdgo.AppContext) (appdgo.AppResponse, error) {
 	var timer *appdgo.TimerInfo
-	if a.timer != "" {
-		info, err := c.InfoTimer(a.timer)
-		if err == nil {
-			timer = &info
-		}
+	if info, err := a.timer.Info(c); err == nil {
+		timer = &info
 	}
 	states := make([]appdgo.StateSnapshot, 0, len(a.config.Switches)+2)
 	for _, entity := range append([]string{a.config.InputStart, a.config.InputTime}, a.config.Switches...) {

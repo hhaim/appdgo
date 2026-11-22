@@ -38,6 +38,37 @@ func (s *Store) LoadPlatform() ([]model.AppConfig, model.PageFireSettings, error
 }
 
 func SaveApp(db *sql.DB, a model.AppConfig, expected int64, create bool) (model.AppConfig, error) {
+	tx, err := db.Begin()
+	if err != nil {
+		return a, err
+	}
+	defer tx.Rollback()
+	a, err = saveApp(tx, a, expected, create)
+	if err != nil {
+		return a, err
+	}
+	return a, tx.Commit()
+}
+
+// CreateApps appends all instances in one transaction.
+func CreateApps(db *sql.DB, apps []model.AppConfig) ([]model.AppConfig, error) {
+	tx, err := db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	committed := make([]model.AppConfig, 0, len(apps))
+	for _, app := range apps {
+		saved, err := saveApp(tx, app, 0, true)
+		if err != nil {
+			return nil, err
+		}
+		committed = append(committed, saved)
+	}
+	return committed, tx.Commit()
+}
+
+func saveApp(tx *sql.Tx, a model.AppConfig, expected int64, create bool) (model.AppConfig, error) {
 	if a.Tags == nil {
 		a.Tags = []string{}
 	}
@@ -52,11 +83,6 @@ func SaveApp(db *sql.DB, a model.AppConfig, expected int64, create bool) (model.
 	if err != nil {
 		return a, err
 	}
-	tx, err := db.Begin()
-	if err != nil {
-		return a, err
-	}
-	defer tx.Rollback()
 	var current int64
 	err = tx.QueryRow(`SELECT revision FROM app_instances WHERE id=?`, a.ID).Scan(&current)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -73,7 +99,7 @@ func SaveApp(db *sql.DB, a model.AppConfig, expected int64, create bool) (model.
 	if err != nil {
 		return a, err
 	}
-	return a, tx.Commit()
+	return a, nil
 }
 
 func DeleteApp(db *sql.DB, id string, expected int64) error {

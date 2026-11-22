@@ -1,0 +1,22 @@
+{
+  "id": "water-monitor",
+  "type": "water-monitor",
+  "name": "Water monitor",
+  "schema_version": 1,
+  "enabled": false,
+  "config": {
+    "sensor_water_total": "sensor.water_total",
+    "sensor_water_leak_detector": "variable.water_leak_detector",
+    "sensor_water_bursts": "variable.water_bursts",
+    "presence_entity": "group.device_tracker",
+    "taps_switchs": ["switch.wbi_p1", "switch.wbi_p2", "switch.wbi_p3"],
+    "max_day": 2000,
+    "max_burst_l0": 400,
+    "max_burst_l1": 800,
+    "max_away_burst_liters": 50,
+    "watchdog_duration_min": 50,
+    "watchdog_leakage_ticks": 3,
+    "flow_quiet_seconds": 180,
+    "tap_grace_seconds": 120
+  }
+}

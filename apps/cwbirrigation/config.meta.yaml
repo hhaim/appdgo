@@ -1,0 +1,151 @@
+id: cwb-irrigation
+schema_version: 1
+label: Weather-based irrigation
+tags: [irrigation, weather, automation]
+description: Run Home Assistant irrigation taps from a weather deficit or a manual switch activation.
+config_description: Configure a tap schedule and a weather queue for each switch. Existing Home Assistant duration helpers work alongside optional AppDGo overrides.
+fields:
+  enabled:
+    type: entity
+    required: true
+    label: Scheduled irrigation gate
+    help: Only an observed ON permits scheduled starts. Manual runs still work when this is OFF.
+    ui: {widget: entity_picker, domains: [input_boolean, switch, binary_sensor]}
+  water_meter:
+    type: entity
+    label: Shared water meter
+    help: Optional cumulative water sensor. Usage is attributed only when one configured tap is running and all other taps are observed OFF.
+    ui: {widget: entity_picker, domains: [sensor]}
+  taps:
+    type: array
+    required: true
+    label: Taps
+    help: Home Assistant entities and weekly schedule for each tap. Changes require an app restart.
+    min_items: 1
+    max_items: 32
+    items: {type: IrrigationTap@1}
+  duration_overrides:
+    type: array
+    label: Tap duration overrides
+    help: Match an existing tap name and set one or both durations. Overrides take priority over the corresponding Home Assistant helper for the next run.
+    max_items: 32
+    items: {type: IrrigationDuration@1}
+    apply: live
+  m_temp_celsius:
+    type: number
+    label: Hottest month daytime temperature
+    help: The temperature used to calculate the reference weekly evaporation for the next scheduled run.
+    default: 31
+    minimum: -17
+    maximum: 60
+    unit: °C
+    apply: live
+    ui: {widget: number_input, step: 0.1}
+  m_temp_hours:
+    type: number
+    label: Hottest month daylight
+    help: Average daylight hours per day for the reference weekly evaporation.
+    default: 13
+    minimum: 0.5
+    maximum: 24
+    unit: h
+    apply: live
+    ui: {widget: number_input, step: 0.1}
+  minimum_run_minutes:
+    type: number
+    label: Minimum scheduled run
+    help: Skip scheduled runs shorter than this threshold and retain their weather deficit.
+    default: 0.2
+    minimum: 0.02
+    maximum: 60
+    unit: min
+    apply: live
+    ui: {widget: number_input, step: 0.01}
+  notify_on_open:
+    type: boolean
+    label: Notify on irrigation start
+    help: Send a PageFire event with the scheduled local start time and calculated duration when an ON request is queued. Manual runs notify when Home Assistant reports ON.
+    default: false
+    apply: live
+    ui: {widget: toggle}
+types:
+  IrrigationTap@1:
+    fields:
+      name:
+        type: string
+        required: true
+        label: Tap name
+        help: Unique name used in logs and duration overrides.
+      switch:
+        type: entity
+        required: true
+        label: Tap switch
+        help: Home Assistant switch that controls this tap.
+        ui: {widget: entity_picker, domains: [switch]}
+      start_time:
+        type: time
+        required: true
+        label: Local start time
+        help: Time of day for a weather-based start on the selected weekdays.
+        ui: {widget: time_picker}
+      days:
+        type: array
+        required: true
+        label: Scheduled weekdays
+        help: Select at least one weekday.
+        min_items: 1
+        max_items: 7
+        items:
+          type: integer
+          minimum: 1
+          maximum: 7
+          ui: {widget: weekday_picker}
+      queue_sensor:
+        type: entity
+        required: true
+        label: Weather queue
+        help: wb_irrigation sensor for this tap. Negative values represent a water deficit.
+        ui: {widget: entity_picker, domains: [sensor]}
+      manual_duration_helper:
+        type: entity
+        label: Manual duration helper
+        help: Home Assistant duration in minutes. Required if there is no manual override for this tap.
+        ui: {widget: entity_picker, domains: [input_number]}
+      weekly_duration_helper:
+        type: entity
+        label: Weekly reference duration helper
+        help: Minutes needed at the reference weekly deficit. Required if there is no weekly override for this tap.
+        ui: {widget: entity_picker, domains: [input_number]}
+      water_total:
+        type: entity
+        label: Water total variable
+        help: Optional cumulative water usage for this tap. Requires the shared water meter.
+        ui: {widget: entity_picker, domains: [variable]}
+      time_total:
+        type: entity
+        label: Runtime total variable
+        help: Optional cumulative minutes measured between observed ON and OFF.
+        ui: {widget: entity_picker, domains: [variable]}
+  IrrigationDuration@1:
+    fields:
+      tap:
+        type: string
+        required: true
+        label: Tap name
+        help: Name of the tap to tune.
+      manual_minutes:
+        type: number
+        label: Manual run duration
+        help: Omit to keep reading the Home Assistant manual duration helper.
+        minimum: 0.02
+        maximum: 1440
+        unit: min
+        ui: {widget: number_input, step: 0.01}
+      weekly_minutes:
+        type: number
+        label: Weekly reference duration
+        help: Omit to read the Home Assistant weekly duration helper. Zero disables weather-based watering for this tap.
+        minimum: 0
+        maximum: 1440
+        unit: min
+        ui: {widget: number_input, step: 0.5}

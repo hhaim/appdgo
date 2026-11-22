@@ -22,7 +22,7 @@ type Config struct {
 }
 type app struct {
 	config                       Config
-	timer                        appdgo.TimerHandle
+	timer                        appdgo.OneShotTimer
 	starts, cancels, expirations uint64
 }
 
@@ -45,7 +45,6 @@ func New(id string, config Config) appdgo.AppSpec {
 }
 func (a *app) initialize(ctx *appdgo.AppContext) error {
 	ctx.Log("SimpleTimerOff")
-	a.timer = ""
 	if _, err := ctx.ListenState(appdgo.StateSpec{Entity: a.config.InputStart}, a.buttonChanged); err != nil {
 		return err
 	}
@@ -82,11 +81,11 @@ func (a *app) buttonChanged(ctx *appdgo.AppContext, event appdgo.StateChange) {
 	if !event.New.Usable {
 		return
 	}
-	if event.New.Value == "on" && a.timer == "" {
+	if event.New.Value == "on" && !a.timer.Active() {
 		if err := a.startTimer(ctx); err != nil {
 			ctx.LogError("cannot start timer", err)
 		}
-	} else if event.New.Value == "off" && a.timer != "" {
+	} else if event.New.Value == "off" && a.timer.Active() {
 		ctx.Log("stop timer")
 		if err := a.cancelTimer(ctx); err != nil {
 			ctx.LogError("cannot cancel timer", err)
@@ -95,7 +94,7 @@ func (a *app) buttonChanged(ctx *appdgo.AppContext, event appdgo.StateChange) {
 }
 
 func (a *app) startTimer(ctx *appdgo.AppContext) error {
-	if a.timer != "" {
+	if a.timer.Active() {
 		return nil
 	}
 	delay, err := a.timerDelay(ctx)
@@ -103,7 +102,7 @@ func (a *app) startTimer(ctx *appdgo.AppContext) error {
 		return err
 	}
 	ctx.Log("start timer for %d minutes for %v switches", delay/time.Minute, a.config.Switches)
-	a.timer, err = ctx.RunIn(delay, a.timerFired)
+	err = a.timer.Start(ctx, delay, a.timerFired)
 	if err == nil {
 		a.starts++
 	}
@@ -111,22 +110,17 @@ func (a *app) startTimer(ctx *appdgo.AppContext) error {
 }
 
 func (a *app) cancelTimer(ctx *appdgo.AppContext) error {
-	if a.timer == "" {
+	if !a.timer.Active() {
 		return nil
 	}
-	_, err := ctx.CancelTimer(a.timer)
+	_, err := a.timer.Cancel(ctx)
 	if err == nil {
 		a.cancels++
-		a.timer = ""
 	}
 	return err
 }
-func (a *app) timerFired(ctx *appdgo.AppContext, event appdgo.TimerEvent) {
-	if event.Handle != a.timer {
-		return
-	}
+func (a *app) timerFired(ctx *appdgo.AppContext) {
 	a.expirations++
-	a.timer = ""
 	a.turnOff(ctx, a.config.InputStart)
 	for _, entity := range a.config.Switches {
 		ctx.Log("try to turn off %s", entity)

@@ -15,7 +15,7 @@ Create **PIR timer off** (`pir-timer-off`) from App instances. It controls one l
 - A genuine OFF-to-active transition starts a full interval and clears the activity bit. Both old and new states must be usable; unknown/unavailable recovery and enabled climate mode changes are ignored.
 - Each individual PIR off-to-on transition sets the bit during a countdown if the positive schedule permits it. Omit the schedule to allow PIR at any time. The shared weekly schedule model checks start-inclusive/end-exclusive windows at the PIR event's time.
 - At expiry, the turn-off callback checks `ctx.IsSaturday()` once. During Shabbat it clears the bit, skips OFF and returns without rearming any timer.
-- Otherwise, a set activity bit starts a fresh interval; a clear bit requests OFF and reuses the same timer for verification five seconds later.
+- Otherwise, a set activity bit on an active output starts a fresh interval. When OFF is still needed, the SDK verifier requests it and checks again five seconds later. Only the countdown or the verifier has an armed timer, so they never overlap.
 - Observed OFF stops the timer immediately. Otherwise retry at five-second intervals, with one initial request and at most three retries. After the last verification, stop and log a latched error. A genuine active-to-OFF transition clears the failure.
 - Startup/reconnect starts a fresh interval if the synchronized output is active. The same Shabbat guard applies when that interval expires. Entering Shabbat never forces the device off.
 
@@ -37,6 +37,14 @@ The app opts into `AppSpec.ObserveUnavailable` so its verification deadline can 
 
 The app writes INFO logs for initialization, output activation, timer deadlines, accepted PIR activity, timer restarts at interval expiry, OFF requests/retries, observed OFF and Shabbat skips. Failures use ERROR. Each SDK log includes `app=<instance-id>`; messages include the output entity and the triggering PIR when relevant. Follow the simulation using `./b logs_sim` or `docker logs -f --tail=100 appdgo-sim-appdgo-1`. Changing app log code requires rebuilding the image. No extra counters are needed.
 
-`GET /api/apps/{id}/status` returns the config, phase, activity bit, SDK Shabbat state/readiness, schedule gate, countdown or verification deadline, attempts and last error. The implementation owns one timer, shown under the appropriate status field.
+`GET /api/apps/{id}/status` returns the config, phase, activity bit, SDK Shabbat state/readiness, schedule gate, countdown or verification deadline, attempts and last error.
 
 Import [the disabled example manifest](examples/pir-timer-off-instance.json), choose your entities and enable it when ready. Existing SimpleTimerOff instances are unchanged.
+
+## Automated tests
+
+The [app's tests](../apps/pirtimeroff/tests/) include fixed-date scenarios for auto-off, motion extension and runtime restart. Run the suite from the project root:
+
+```sh
+go test -v ./apps/pirtimeroff/tests
+```

@@ -8,8 +8,10 @@ import (
 	"errors"
 	"io"
 	"maps"
+	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"appdgo/internal/model"
@@ -203,15 +205,37 @@ func (r *Runtime) AppInstances(ctx context.Context) (json.RawMessage, error) {
 	return v.([]byte), nil
 }
 
+// SavedInstance returns a copy of the persisted configuration for one instance.
+func (r *Runtime) SavedInstance(ctx context.Context, id string) (AppConfig, error) {
+	v, err := r.call(ctx, func() (any, error) {
+		a, ok := r.instances[id]
+		if !ok {
+			return nil, ErrNotFound
+		}
+		a.Config = slices.Clone(a.Config)
+		a.Tags = slices.Clone(a.Tags)
+		a.SliderRanges = maps.Clone(a.SliderRanges)
+		return a, nil
+	})
+	if err != nil {
+		return AppConfig{}, err
+	}
+	return v.(AppConfig), nil
+}
+
 func (r *Runtime) instanceCapacity(a AppConfig, spec AppSpec) error {
+	if a.Enabled {
+		return r.appCapacity(a.ID, spec)
+	}
+	return r.appCapacity(a.ID)
+}
+
+func (r *Runtime) appCapacity(replaceID string, additions ...AppSpec) error {
 	count := len(r.apps)
-	if _, ok := r.apps[a.ID]; ok {
+	if _, ok := r.apps[replaceID]; ok {
 		count--
 	}
-	if a.Enabled {
-		count++
-	}
-	if count > 256 {
+	if count+len(additions) > 256 {
 		return ErrBusy
 	}
 	set := map[string]bool{}
@@ -219,13 +243,13 @@ func (r *Runtime) instanceCapacity(a AppConfig, spec AppSpec) error {
 		set[id] = true
 	}
 	for id, app := range r.apps {
-		if id != a.ID {
+		if id != replaceID {
 			for _, entity := range app.spec.ReadDependencies {
 				set[entity] = true
 			}
 		}
 	}
-	if a.Enabled {
+	for _, spec := range additions {
 		for _, id := range spec.ReadDependencies {
 			set[id] = true
 		}
@@ -265,20 +289,48 @@ func (r *Runtime) refreshAppSubscriptions(before []string) {
 	}
 }
 
-func (r *Runtime) SaveInstance(ctx context.Context, in InstanceInput, create bool) (string, error) {
-	in.Config = append(json.RawMessage(nil), in.Config...)
-	in.Tags = append([]string(nil), in.Tags...)
+var instanceIDSeparator = regexp.MustCompile(`[^a-z0-9]+`)
+
+// nextInstanceID runs on the runtime owner, alongside create admission.
+func (r *Runtime) nextInstanceID(name string) string {
+	base := strings.Trim(instanceIDSeparator.ReplaceAllString(strings.ToLower(name), "-"), "-")
+	if base == "" {
+		base = "app"
+	} else if base[0] < 'a' {
+		base = "app-" + base
+	}
+	for n := 1; ; n++ {
+		suffix := ""
+		if n > 1 {
+			suffix = "-" + strconv.Itoa(n)
+		}
+		id := strings.TrimRight(base[:min(len(base), 64-len(suffix))], "-") + suffix
+		_, saved := r.instances[id]
+		_, registered := r.registrations[id]
+		if id != "system" && id != "ui" && !saved && !registered && !r.instancePending[id] {
+			return id
+		}
+	}
+}
+
+func (in InstanceInput) copy() InstanceInput {
+	in.Config = slices.Clone(in.Config)
+	in.Tags = slices.Clone(in.Tags)
 	in.SliderRanges = maps.Clone(in.SliderRanges)
+	return in
+}
+
+func (in *InstanceInput) normalizeMetadata() error {
 	in.RoomName = strings.TrimSpace(in.RoomName)
 	if len(in.RoomName) > 200 || len(in.Tags) > 32 {
-		return "", errors.New("room name must be at most 200 bytes and tags must contain at most 32 values")
+		return errors.New("room name must be at most 200 bytes and tags must contain at most 32 values")
 	}
 	tags := make([]string, 0, len(in.Tags))
 	seenTags := map[string]bool{}
 	for _, tag := range in.Tags {
 		tag = strings.TrimSpace(tag)
 		if len(tag) > 64 {
-			return "", errors.New("each tag must be at most 64 bytes")
+			return errors.New("each tag must be at most 64 bytes")
 		}
 		key := strings.ToLower(tag)
 		if tag != "" && !seenTags[key] {
@@ -287,11 +339,45 @@ func (r *Runtime) SaveInstance(ctx context.Context, in InstanceInput, create boo
 		}
 	}
 	in.Tags = tags
+	return nil
+}
+
+func validInstanceID(id string) bool {
+	return appID.MatchString(id) && id != "system" && id != "ui"
+}
+
+func prepareInstance(in InstanceInput, t AppType) (AppConfig, error) {
+	if in.SchemaVersion != 0 && in.SchemaVersion != t.SchemaVersion {
+		return AppConfig{}, errors.New("configuration schema version mismatch")
+	}
+	config, err := t.normalize(in.Config)
+	if err != nil {
+		return AppConfig{}, err
+	}
+	if err := t.validateSliderRanges(in.SliderRanges); err != nil {
+		return AppConfig{}, err
+	}
+	return AppConfig{ID: in.ID, Type: in.Type, Name: strings.TrimSpace(in.Name), RoomName: in.RoomName, Tags: in.Tags, SliderRanges: in.SliderRanges, Enabled: in.Enabled, Config: config, SchemaVersion: t.SchemaVersion}, nil
+}
+
+// SaveInstance saves a complete configuration. A create with an empty ID
+// receives a unique ID derived from its display name.
+func (r *Runtime) SaveInstance(ctx context.Context, in InstanceInput, create bool) (string, error) {
+	in = in.copy()
+	if err := in.normalizeMetadata(); err != nil {
+		return "", err
+	}
 	v, err := r.call(ctx, func() (any, error) {
+		if strings.TrimSpace(in.Name) == "" || len(in.Name) > 200 {
+			return nil, errors.New("valid instance ID and display name are required")
+		}
+		if create && in.ID == "" {
+			in.ID = r.nextInstanceID(in.Name)
+		}
 		if r.instancePending[in.ID] {
 			return nil, ErrBusy
 		}
-		if !appID.MatchString(in.ID) || in.ID == "system" || in.ID == "ui" || strings.TrimSpace(in.Name) == "" || len(in.Name) > 200 {
+		if !validInstanceID(in.ID) {
 			return nil, errors.New("valid instance ID and display name are required")
 		}
 		old, exists := r.instances[in.ID]
@@ -317,17 +403,11 @@ func (r *Runtime) SaveInstance(ctx context.Context, in InstanceInput, create boo
 		if exists && old.Type != in.Type {
 			return nil, errors.New("an instance's app type cannot be changed")
 		}
-		if in.SchemaVersion != 0 && in.SchemaVersion != t.SchemaVersion {
-			return nil, errors.New("configuration schema version mismatch")
-		}
-		config, err := t.normalize(in.Config)
+		a, err := prepareInstance(in, t)
 		if err != nil {
 			return nil, err
 		}
-		if err := t.validateSliderRanges(in.SliderRanges); err != nil {
-			return nil, err
-		}
-		a := AppConfig{ID: in.ID, Type: in.Type, Name: strings.TrimSpace(in.Name), RoomName: in.RoomName, Tags: in.Tags, SliderRanges: in.SliderRanges, Enabled: in.Enabled, Config: config, SchemaVersion: t.SchemaVersion}
+		config := a.Config
 		// Construct/validate before committing, without touching a running object.
 		spec, err := r.buildInstance(a)
 		if err != nil {
@@ -403,7 +483,7 @@ func (r *Runtime) SaveInstance(ctx context.Context, in InstanceInput, create boo
 			r.instanceOperationResult(operation, a.ID)
 		})
 		if err == nil {
-			r.trackInstanceWrite(in.ID, operation)
+			r.trackInstanceWrites(operation, in.ID)
 		}
 		return operation, err
 	})
@@ -436,7 +516,7 @@ func (r *Runtime) DeleteInstance(ctx context.Context, id string, expected int64)
 			r.refreshAppSubscriptions(before)
 		})
 		if err == nil {
-			r.trackInstanceWrite(id, operation)
+			r.trackInstanceWrites(operation, id)
 		}
 		return operation, err
 	})
@@ -446,8 +526,17 @@ func (r *Runtime) DeleteInstance(ctx context.Context, id string, expected int64)
 	return v.(string), nil
 }
 
-func (r *Runtime) trackInstanceWrite(id, operation string) {
-	r.instancePending[id] = true
+func (r *Runtime) trackInstanceWrites(operation string, ids ...string) {
+	for _, id := range ids {
+		r.instancePending[id] = true
+	}
 	callback := r.dbCallbacks[operation]
-	r.dbCallbacks[operation] = func(result storage.Result) { defer delete(r.instancePending, id); callback(result) }
+	r.dbCallbacks[operation] = func(result storage.Result) {
+		defer func() {
+			for _, id := range ids {
+				delete(r.instancePending, id)
+			}
+		}()
+		callback(result)
+	}
 }

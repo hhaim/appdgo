@@ -1,0 +1,123 @@
+id: heat-app
+schema_version: 1
+label: HeatApp
+tags: [heating, cooling, thermostat]
+description: Control an AC switch with indoor heat index, temperature hysteresis and manual or scheduled profiles.
+config_description: Choose the AC switch, indoor heat index and Home Assistant helpers, then set the heating and cooling thresholds.
+fields:
+  switch:
+    type: entity
+    required: true
+    label: AC switch
+    help: Switch that powers the AC.
+    ui: {widget: entity_picker, section: fixed, domains: [switch]}
+  input:
+    type: entity
+    required: true
+    label: Manual request
+    help: Turn ON to start a run using the manual profile outside scheduled windows.
+    ui: {widget: entity_picker, section: fixed, domains: [input_boolean]}
+  enable:
+    type: entity
+    required: true
+    label: Enable automation
+    help: Turn OFF to stop the current run and disable new requests.
+    ui: {widget: entity_picker, section: fixed, domains: [input_boolean]}
+  sensor_inside:
+    type: entity
+    required: true
+    label: Indoor heat index
+    help: Sensor or variable reporting the indoor heat index in degrees Celsius.
+    ui: {widget: entity_picker, section: fixed, domains: [sensor, variable]}
+  default:
+    type: select
+    required: true
+    label: Manual profile
+    help: Profile used for manual requests outside scheduled windows.
+    default: a
+    options: [a, b, c]
+    ui: {widget: dropdown, section: fixed}
+  schedule:
+    type: Schedule@1
+    label: Profile schedule
+    help: Use a, b or c for the profile. Set both days to zero for a Hebcal event template.
+    apply: restart
+  mode:
+    type: select
+    required: true
+    label: Operating mode
+    help: Choose the thermostat logic that matches the AC's own operating mode.
+    default: cool
+    options: [cool, heat]
+    apply: live
+    ui: {widget: dropdown, section: tunable}
+  half_band:
+    type: number
+    label: Shared ± band
+    help: Add and subtract this value from every profile setpoint.
+    default: 0.5
+    minimum: 0.1
+    maximum: 3
+    unit: °C
+    apply: live
+    ui: {widget: slider, step: 0.1, show_number_input: true, section: tunable}
+  cool_a:
+    type: number
+    label: Cool A setpoint
+    help: Center of the cooling band for profile A.
+    default: 27.0
+    minimum: 18
+    maximum: 32
+    unit: °C
+    apply: live
+    ui: {widget: slider, step: 0.1, show_number_input: true, section: tunable, group: Cooling}
+  cool_b:
+    type: number
+    label: Cool B setpoint
+    help: Center of the cooling band for profile B.
+    default: 25.0
+    minimum: 18
+    maximum: 32
+    unit: °C
+    apply: live
+    ui: {widget: slider, step: 0.1, show_number_input: true, section: tunable, group: Cooling}
+  cool_c:
+    type: number
+    label: Cool C setpoint
+    help: Center of the cooling band for profile C.
+    default: 25.1
+    minimum: 18
+    maximum: 32
+    unit: °C
+    apply: live
+    ui: {widget: slider, step: 0.1, show_number_input: true, section: tunable, group: Cooling}
+  heat_a:
+    type: number
+    label: Heat A setpoint
+    help: Center of the heating band for profile A.
+    default: 23.0
+    minimum: 15
+    maximum: 30
+    unit: °C
+    apply: live
+    ui: {widget: slider, step: 0.1, show_number_input: true, section: tunable, group: Heating}
+  heat_b:
+    type: number
+    label: Heat B setpoint
+    help: Center of the heating band for profile B.
+    default: 23.0
+    minimum: 15
+    maximum: 30
+    unit: °C
+    apply: live
+    ui: {widget: slider, step: 0.1, show_number_input: true, section: tunable, group: Heating}
+  heat_c:
+    type: number
+    label: Heat C setpoint
+    help: Center of the heating band for profile C.
+    default: 23.0
+    minimum: 15
+    maximum: 30
+    unit: °C
+    apply: live
+    ui: {widget: slider, step: 0.1, show_number_input: true, section: tunable, group: Heating}

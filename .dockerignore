@@ -8,6 +8,9 @@ appdgo
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
+**/*.backup.json
+**/.appdgo-backup-*
+**/.appdgo-snapshot-*
 docs
 *.md
 **/*_test.go

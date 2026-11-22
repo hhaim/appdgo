@@ -1,0 +1,94 @@
+id: event-action
+schema_version: 1
+label: Event action
+tags: [events, buttons, automation]
+description: Run a configured sequence of Home Assistant service actions for matching event data.
+config_description: Choose the event, entity filter, optional payload match field, and fixed action rules. All settings require an app restart and are not tunables.
+fields:
+  event_type:
+    type: string
+    required: true
+    label: Event type
+    help: Exact Home Assistant event name.
+    apply: restart
+    ui: {section: fixed}
+  entity_id:
+    type: entity
+    required: true
+    label: Event entity
+    help: Event data must contain this exact value in entity_id.
+    apply: restart
+    ui: {section: fixed}
+  match_field:
+    type: string
+    label: Payload match field
+    help: Optional event data field such as click_type. Leave empty for a single wildcard rule.
+    apply: restart
+    ui: {section: fixed}
+  rules:
+    type: array
+    required: true
+    label: Event rules
+    help: Match a payload value and run its ordered actions. Values and actions are fixed until restart.
+    min_items: 1
+    max_items: 32
+    items: {type: EventRule@1}
+    apply: restart
+    ui: {section: fixed}
+types:
+  EventRule@1:
+    fields:
+      value:
+        type: string
+        required: true
+        label: Match value
+        help: Exact payload value, or * to match any value.
+      actions:
+        type: array
+        required: true
+        label: Actions
+        help: Actions run in order.
+        min_items: 1
+        max_items: 32
+        items: {type: EventAction@1}
+  EventAction@1:
+    fields:
+      domain:
+        type: string
+        required: true
+        label: Service domain
+        help: Home Assistant service domain.
+      service:
+        type: string
+        required: true
+        label: Service
+        help: Home Assistant service name.
+      target_entity:
+        type: entity
+        label: Target entity
+        help: Optional entity target. Omit for a service that uses only service data.
+      data:
+        type: json
+        label: Service data
+        help: Optional JSON object passed as service data.
+      delay_seconds:
+        type: integer
+        label: Delay before action
+        help: Delay after the previous action and before the first repetition.
+        default: 0
+        minimum: 0
+        maximum: 600
+      repeat:
+        type: integer
+        label: Repeat count
+        help: Number of times to call this service.
+        default: 1
+        minimum: 1
+        maximum: 60
+      interval_seconds:
+        type: integer
+        label: Repeat interval
+        help: Delay between repeated calls.
+        default: 0
+        minimum: 0
+        maximum: 60

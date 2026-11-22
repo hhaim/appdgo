@@ -28,6 +28,8 @@ type StateSpec struct {
 	Attribute string
 	New       string
 	Old       string
+	// UsableOnly requires both snapshots to be usable.
+	UsableOnly bool
 }
 type TimerCallback func(*AppContext, TimerEvent)
 type StateCallback func(*AppContext, StateChange)
@@ -80,6 +82,7 @@ type appInstance struct {
 }
 type listener struct {
 	spec       StateSpec
+	powerEdge  PowerEdge
 	owner      string
 	generation uint64
 	callback   StateCallback
@@ -147,6 +150,10 @@ func (c *AppContext) LogError(message string, err error) {
 	}
 }
 func (c *AppContext) ListenState(spec StateSpec, callback StateCallback) (ListenerHandle, error) {
+	return c.listenState(spec, 0, callback)
+}
+
+func (c *AppContext) listenState(spec StateSpec, edge PowerEdge, callback StateCallback) (ListenerHandle, error) {
 	if err := c.check(); err != nil {
 		return "", err
 	}
@@ -166,7 +173,7 @@ func (c *AppContext) ListenState(spec StateSpec, callback StateCallback) (Listen
 		return "", ErrBusy
 	}
 	h := ListenerHandle(c.runtime.id("listener"))
-	c.runtime.listeners[h] = listener{spec, c.owner, c.generation, callback}
+	c.runtime.listeners[h] = listener{spec, edge, c.owner, c.generation, callback}
 	return h, nil
 }
 func (c *AppContext) CancelListener(h ListenerHandle) (bool, error) {
@@ -464,6 +471,12 @@ func (r *Runtime) dispatchState(entity string, old, new StateSnapshot) {
 			continue
 		}
 		if l.spec.Old != "" && l.spec.Old != old.Value {
+			continue
+		}
+		if l.spec.UsableOnly && (!old.Usable || !new.Usable) {
+			continue
+		}
+		if l.powerEdge != 0 && l.powerEdge&powerTransition(old, new) == 0 {
 			continue
 		}
 		if !r.ownerDispatchReady(l.owner) {

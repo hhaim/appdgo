@@ -34,6 +34,7 @@ services:
       - "127.0.0.1:${APPDGO_SIM_PORT:-8081}:8080"
     environment:
       APPDGO_ADMIN_PASSWORD: "${APPDGO_ADMIN_PASSWORD:-}"
+      APPDGO_BACKUP_DIR: "${APPDGO_BACKUP_DIR:-}"
       APPDGO_SIM_HASS_URL: "${APPDGO_SIM_HASS_URL:-http://hass-sim:8123}"
       APPDGO_SIM_UI_URL: "${APPDGO_SIM_UI_URL:-http://127.0.0.1:8124}"
       APPDGO_SIM_TIMEZONE: "${APPDGO_SIM_TIMEZONE:-Asia/Jerusalem}"

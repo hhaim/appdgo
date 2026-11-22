@@ -17,8 +17,8 @@ function showView(view) {
   $("page-name").textContent=$("page-title").textContent=view==="settings"?"Settings":view==="apps"?"App instances":view==="app-types"?"App types":"Entities";
   $("page-description").textContent=view==="settings"?"Connect Home Assistant and choose how time is displayed.":view==="apps"?"Find, configure and tune your automations.":view==="app-types"?"An inventory of available automations and their configuration options.":"Watch your devices, control their state, and schedule a turn-off.";
 }
-async function api(path,method="GET",body) {
-  const response=await fetch(path,{method,headers:{"Content-Type":"application/json","X-AppdGo":"1"},body:body===undefined?undefined:JSON.stringify(body)});
+async function api(path,method="GET",body,contentType="application/json") {
+  const response=await fetch(path,{method,headers:{"Content-Type":contentType,"X-AppdGo":"1"},body:contentType==="application/json"?JSON.stringify(body):body});
   const result=await response.json().catch(()=>({error:`Request failed (${response.status})`}));
   if(!response.ok) {const error=new Error(result.error||`Request failed (${response.status})`);error.status=response.status;throw error;}
   return result;

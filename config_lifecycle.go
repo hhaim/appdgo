@@ -42,7 +42,7 @@ func (r *Runtime) instanceOperationResult(operation, id string) {
 		applied = app.appliedRevision
 	}
 	op := r.operations[operation]
-	op.Result, _ = json.Marshal(map[string]any{"saved_revision": a.Revision, "applied_revision": applied, "restart_required": a.Enabled && applied != a.Revision})
+	op.Result, _ = json.Marshal(map[string]any{"instance_id": id, "saved_revision": a.Revision, "applied_revision": applied, "restart_required": a.Enabled && applied != a.Revision})
 	r.operations[operation] = op
 }
 

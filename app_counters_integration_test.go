@@ -81,14 +81,14 @@ func TestDynamicCountersExportIsolationAndLifecycle(t *testing.T) {
 	if _, err := r.Reconnect(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, func() bool { return h.authCount.Load() >= 2 && snap(t, r).Status.Ready })
+	waitFor(t, func() bool { return h.AuthCount.Load() >= 2 && snap(t, r).Status.Ready })
 	waitAppReady(t, r, "first-app")
 	assertCount("first-app", 0)
 	appRequest(t, r, "first-app", "increment", "")
 	assertCount("first-app", 2)
 	// Changing the HA target constructs fresh app objects.
 	otherHA := newHA(t, map[string]string{})
-	op, err := r.SaveSettings(context.Background(), appdgo.SettingsInput{URL: otherHA.server.URL, Timezone: "Asia/Jerusalem", ExpectedRevision: snap(t, r).Settings.Revision})
+	op, err := r.SaveSettings(context.Background(), appdgo.SettingsInput{URL: otherHA.URL(), Timezone: "Asia/Jerusalem", ExpectedRevision: snap(t, r).Settings.Revision})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,0 +1,34 @@
+{
+  "instances": [
+    {
+      "id": "room0_button",
+      "type": "event-action",
+      "config": {
+        "event_type": "xiaomi_aqara.click",
+        "entity_id": "binary_sensor.switch_158d0001ef644c",
+        "match_field": "click_type",
+        "rules": [
+          {
+            "value": "single",
+            "actions": [
+              {"domain": "homeassistant", "service": "toggle", "target_entity": "group.shutter_r0"}
+            ]
+          },
+          {
+            "value": "double",
+            "actions": [
+              {"domain": "homeassistant", "service": "toggle", "target_entity": "group.lamps_r0"}
+            ]
+          },
+          {
+            "value": "long_click_press",
+            "actions": [
+              {"domain": "homeassistant", "service": "turn_off", "target_entity": "group.shutter_r0"},
+              {"domain": "homeassistant", "service": "turn_off", "target_entity": "group.lamps_r0"}
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

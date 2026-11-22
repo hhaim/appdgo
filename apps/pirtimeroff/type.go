@@ -67,7 +67,7 @@ func New(id string, config Config) (appdgo.AppSpec, error) {
 		copy.Rules = append([]ada.Rule(nil), copy.Rules...)
 		config.PIRSchedule = &copy
 	}
-	a := &app{config: config, phase: "idle"}
+	a := &app{config: config, phase: idle}
 	dependencies := []string{config.Entity, appdgo.HebcalEntity}
 	seen := map[string]bool{config.Entity: true, appdgo.HebcalEntity: true}
 	for _, entity := range config.PIREntities {

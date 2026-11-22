@@ -1,0 +1,42 @@
+{
+  "instances": [
+    {
+      "id": "doorbell_button",
+      "type": "event-action",
+      "config": {
+        "event_type": "xiaomi_aqara.click",
+        "entity_id": "binary_sensor.switch_158d0001e7a286",
+        "rules": [
+          {
+            "value": "*",
+            "actions": [
+              {
+                "domain": "notify",
+                "service": "notify",
+                "data": {"message": "Doorbell on .."}
+              },
+              {
+                "domain": "xiaomi_aqara",
+                "service": "play_ringtone",
+                "data": {"gw_mac": "7C:49:EB:19:3B:55", "ringtone_id": 10}
+              },
+              {
+                "domain": "homeassistant",
+                "service": "toggle",
+                "target_entity": "light.gateway_light_7c49eb193b55",
+                "repeat": 11,
+                "interval_seconds": 1
+              },
+              {
+                "domain": "light",
+                "service": "turn_off",
+                "target_entity": "light.gateway_light_7c49eb193b55",
+                "delay_seconds": 1
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

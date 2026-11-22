@@ -14,7 +14,11 @@ SQLite schema version 2 added `app_instances` and `pagefire_settings`, preservin
 |---|---|
 | `GET /api/app-types` | Names/descriptions, configuration field metadata and help |
 | `GET /api/app-instances` | Saved instance JSON and revisions |
-| `POST /api/app-instances` | Create `{id,type,name,enabled,config,expected_revision:0}` |
+| `GET /api/app-instances/{id}/export` | Download the saved instance as reusable YAML |
+| `POST /api/app-instances/import-preview` | Parse an instance YAML document into a JSON draft without saving it |
+| `POST /api/app-instances/import-bulk/preview` | Validate a YAML manifest and list proposed additions and skips |
+| `POST /api/app-instances/import-bulk` | Append new IDs from a YAML manifest in one SQLite transaction |
+| `POST /api/app-instances` | Create from JSON or from a YAML document sent with `Content-Type: application/yaml` |
 | `PUT /api/app-instances/{id}` | Save a complete replacement with its current `expected_revision` |
 | `DELETE /api/app-instances/{id}?expected_revision=N` | Delete after checking the saved revision |
 | `GET /api/apps` | Runtime readiness, errors and links, including disabled saved instances |
@@ -26,6 +30,43 @@ SQLite schema version 2 added `app_instances` and `pagefire_settings`, preservin
 | `POST /api/settings/pagefire/test` | Send a test info event using saved configuration |
 
 Mutations return an operation ID after admission; operation completion confirms the SQLite commit/apply outcome. HTTP errors distinguish conflict, capacity/readiness and validation errors. App APIs, configuration and metrics retain the shared authentication boundary and same-origin mutation protections. A remote Prometheus scraper should use the configured administrator's Basic authentication; scraping does not access app pointers from the HTTP goroutine.
+
+The YAML export includes `name`, `type`, `enabled`, `schema_version`, `config`, and any room, tags or custom slider ranges. Change `name` and send the YAML as the create request body. AppDGo assigns a unique ID from the new name and returns it as `result.instance_id` on the completed operation. A JSON create can still specify its own `id` and use `expected_revision: 0`. Leaving the ID blank also requests an automatically assigned ID.
+
+## Bulk instance import
+
+Open **App instances → Bulk import YAML**, choose the manifest, select **Review file**, then **Append instances**. Use one YAML document of up to 1 MiB with an `instances` list of 1–256 entries. Each entry uses the single-instance YAML fields and adds a required, stable `id`. New entries require `name` and `type`. Omitting `enabled` stages the app disabled. Omit revision fields.
+
+```yaml
+instances:
+  - id: example-timer
+    name: Example timer
+    type: simple-timer-off
+    enabled: false
+    schema_version: 1
+    config:
+      input_start: switch.example
+      input_time: input_number.example_timer_minutes
+      switchs: [switch.example]
+```
+
+Both POST routes take the raw file body with `Content-Type: application/yaml` and `X-AppdGo: 1`. Use the target's configured administrator credentials when Basic authentication is enabled. From the checkout, with `BASE_URL` set to the target, run the following commands. Omit `--user admin` for an unauthenticated loopback instance.
+
+```sh
+curl --fail-with-body --user admin \
+  -H 'Content-Type: application/yaml' -H 'X-AppdGo: 1' \
+  --data-binary @../appdgo-instances.yaml \
+  "$BASE_URL/api/app-instances/import-bulk/preview"
+
+curl --fail-with-body --user admin \
+  -H 'Content-Type: application/yaml' -H 'X-AppdGo: 1' \
+  --data-binary @../appdgo-instances.yaml \
+  "$BASE_URL/api/app-instances/import-bulk"
+```
+
+Preview returns HTTP 200 and an `entries` array with each entry's `id`, `name`, `type`, `enabled`, and `action` (`create` or `skip`). Skipped entries report the saved instance. Import rechecks the file and returns HTTP 202 with `entries` and `operation_id`. Poll `GET /api/operations/{id}` until `finished_at` is present. A completed operation reports `result.created_ids` and `result.skipped_ids`. If a saved instance could not be installed into the runtime, the result also lists `apply_failed_ids`. Use `GET /api/apps` for readiness and initialization errors.
+
+Duplicate IDs within the manifest and invalid new configurations reject the whole import before writing. Existing IDs are skipped, preserving their saved settings and revisions. New configurations commit together. Retrying the same file after a successful import skips the saved IDs. To change a saved instance, use the editor or the revision-checked update API. [Legacy conversion workflow](heat-app-conversion-review.md#import-the-converted-instances)
 
 ## CDB/CDBV ownership
 

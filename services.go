@@ -4,6 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"strings"
+
+	"appdgo/internal/model"
 )
 
 const maxSDKPayload = 64 << 10
@@ -34,6 +37,18 @@ func (c *AppContext) CallService(call ServiceCall, done Completion) (OperationHa
 		c.runtime.completions[id] = completionRecord{c.owner, c.generation, done}
 	}
 	return OperationHandle(id), err
+}
+
+// CallEntityService calls a service in the entity's own domain. Use CallService
+// for services that dispatch through another domain or require additional data.
+func (c *AppContext) CallEntityService(entity, service string, done Completion) (OperationHandle, error) {
+	if !model.ValidEntity(entity) {
+		return "", errors.New("valid entity required")
+	}
+	domain, _, _ := strings.Cut(entity, ".")
+	return c.CallService(ServiceCall{
+		Domain: domain, Service: service, Target: map[string]any{"entity_id": entity},
+	}, done)
 }
 
 func copySDKMap(input map[string]any) (map[string]any, error) {

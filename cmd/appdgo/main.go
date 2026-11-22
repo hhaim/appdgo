@@ -4,6 +4,7 @@ import (
 	"appdgo"
 	"appdgo/apps"
 	"appdgo/internal/simprofile"
+	"appdgo/internal/storage"
 	"appdgo/internal/web"
 	"context"
 	"errors"
@@ -21,11 +22,22 @@ func main() {
 	listen := flag.String("listen", "127.0.0.1:8080", "HTTP listen address")
 	db := flag.String("db", "", "SQLite file (default: data/appdgo.sqlite for real, data/appdgo-sim.sqlite for sim)")
 	profile := flag.String("profile", "real", "startup profile: real or sim (use a separate database for each)")
+	exportState := flag.String("export-state", "", "export all SQLite state to a new backup file and exit")
+	importState := flag.String("import-state", "", "restore a backup to a new -db path and exit")
+	backupDir := flag.String("backup-dir", os.Getenv("APPDGO_BACKUP_DIR"), "directory for automatic SQLite backups")
 	timerFactor := flag.Float64("timer-factor", 1, "simulation-only app timer speed factor (10 makes 10 minutes 1 minute)")
 	localContainer := flag.Bool("local-container", false, "allow an unauthenticated container listener with localhost-only published ports")
 	flag.Parse()
 	if *profile != "real" && *profile != "sim" {
 		slog.Error("profile must be real or sim")
+		os.Exit(1)
+	}
+	if *exportState != "" && *importState != "" {
+		slog.Error("-export-state and -import-state are mutually exclusive")
+		os.Exit(1)
+	}
+	if *importState != "" && *db == "" {
+		slog.Error("-import-state requires an explicit -db path")
 		os.Exit(1)
 	}
 	if *profile != "sim" && *timerFactor != 1 {
@@ -37,6 +49,24 @@ func main() {
 		if *profile == "sim" {
 			*db = "data/appdgo-sim.sqlite"
 		}
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if *exportState != "" {
+		if err := storage.ExportState(ctx, *db, *exportState, *profile); err != nil {
+			slog.Error("cannot export SQLite state", "error", err)
+			os.Exit(1)
+		}
+		slog.Info("exported SQLite state", "file", *exportState)
+		return
+	}
+	if *importState != "" {
+		if err := storage.ImportState(ctx, *importState, *db, *profile); err != nil {
+			slog.Error("cannot import SQLite state", "error", err)
+			os.Exit(1)
+		}
+		slog.Info("imported SQLite state", "database", *db)
+		return
 	}
 	password := os.Getenv("APPDGO_ADMIN_PASSWORD")
 	listener, err := net.Listen("tcp", *listen)
@@ -50,14 +80,12 @@ func main() {
 		slog.Error("set APPDGO_ADMIN_PASSWORD before listening outside loopback")
 		os.Exit(1)
 	}
-	runtime, err := appdgo.New(*db)
+	runtime, err := appdgo.NewWithBackup(*db, *backupDir, *profile)
 	if err != nil {
 		listener.Close()
 		slog.Error("cannot open runtime database", "error", err)
 		os.Exit(1)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	go runtime.Run(ctx)
 	if err := runtime.SetSimulationTimerFactor(ctx, *timerFactor); err != nil {
 		listener.Close()
@@ -101,7 +129,7 @@ func main() {
 	if *localContainer {
 		port = ""
 	} // Host-side mapped port can differ from the container port.
-	server := &http.Server{Handler: (&web.Server{Runtime: runtime, AdminPassword: password, ListenPort: port, Profile: *profile, SimulatorURL: envOr("APPDGO_SIM_UI_URL", "http://127.0.0.1:8124")}).Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
+	server := &http.Server{Handler: (&web.Server{Runtime: runtime, DatabasePath: *db, AdminPassword: password, ListenPort: port, Profile: *profile, SimulatorURL: envOr("APPDGO_SIM_UI_URL", "http://127.0.0.1:8124")}).Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
 	go func() {
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)

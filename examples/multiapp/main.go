@@ -52,7 +52,7 @@ func main() {
 			return
 		}
 	}
-	server := &http.Server{Addr: "127.0.0.1:8080", Handler: (&web.Server{Runtime: runtime, AdminPassword: os.Getenv("APPDGO_ADMIN_PASSWORD"), ListenPort: "8080"}).Handler(), ReadHeaderTimeout: 5 * time.Second}
+	server := &http.Server{Addr: "127.0.0.1:8080", Handler: (&web.Server{Runtime: runtime, DatabasePath: *db, AdminPassword: os.Getenv("APPDGO_ADMIN_PASSWORD"), ListenPort: "8080"}).Handler(), ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)

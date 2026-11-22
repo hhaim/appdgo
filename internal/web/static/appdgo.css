@@ -24,6 +24,9 @@ label { display:flex; flex-direction:column; gap:7px; font-size:12px; font-weigh
 .state-badge.on { color:var(--accent); background:var(--accent-soft); }
 .state-badge.unusable { color:var(--muted); }
 .settings-panel { max-width:760px; }
+#backup-upload { margin-top:22px; }
+#backup-file { max-width:100%; }
+#backup-database-path { overflow-wrap:anywhere; }
 #settings-form { padding:22px; }
 #settings-form label { margin-top:18px; }
 #settings-form label:first-child { margin-top:0; }
@@ -167,6 +170,8 @@ label { display:flex; flex-direction:column; gap:7px; font-size:12px; font-weigh
 
 .icon-button { display:inline-flex; justify-content:center; align-items:center; width:34px; min-width:34px; height:34px; min-height:34px; padding:0; flex:none; }
 .icon-button svg { display:block; width:18px; height:18px; pointer-events:none; }
+button[data-icon-label] { display:inline-flex; align-items:center; gap:8px; }
+button[data-icon-label] svg { width:16px; height:16px; flex:none; pointer-events:none; }
 .icon-button:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 .slider-range-editor > .field-error { grid-column:1/-1; color:var(--danger,#b33d35); font-size:12px; line-height:1.4; }
 
@@ -178,4 +183,3 @@ label { display:flex; flex-direction:column; gap:7px; font-size:12px; font-weigh
 .instance-feedback:focus { outline:2px solid var(--accent); outline-offset:2px; }
 .help-tip svg { width:14px; height:14px; display:block; margin:auto; pointer-events:none; }
 .entity-manage.icon-button { text-decoration:none; border:1px solid var(--line); min-height:34px; padding:0; }
-#instances-panel > .panel-heading > #import-instance { margin-left:auto; }

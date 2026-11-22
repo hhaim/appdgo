@@ -1,0 +1,117 @@
+id: humidity-switch
+schema_version: 1
+label: Humidity switch
+tags: [humidity, ventilation, shabbat]
+description: Control one switch from relative humidity with hysteresis, quiet hours, and Shabbat protection.
+config_description: Configure two humidity sensors and tune thresholds, runtime, and daily quiet hours.
+fields:
+  switch:
+    type: entity
+    required: true
+    label: Ventilation switch
+    help: Switch controlled by this app.
+    ui: {widget: entity_picker, section: fixed, domains: [switch]}
+  sensor:
+    type: entity
+    required: true
+    label: Humidity sensor
+    help: Humidity sensor that triggers and stops ventilation.
+    ui: {widget: entity_picker, section: fixed, domains: [sensor]}
+  base_sensor:
+    type: entity
+    required: true
+    label: Baseline humidity sensor
+    help: Reference humidity sensor used to avoid running when the room is not meaningfully more humid.
+    ui: {widget: entity_picker, section: fixed, domains: [sensor]}
+  enable:
+    type: entity
+    required: true
+    label: Enable helper
+    help: Turn off to stop the switch and suspend humidity control.
+    ui: {widget: entity_picker, section: fixed, domains: [input_boolean]}
+  input_start:
+    type: number
+    required: true
+    label: Start humidity
+    help: Ventilation starts only above this humidity and the baseline ratio threshold.
+    default: 75
+    minimum: 0
+    maximum: 100
+    unit: '%'
+    apply: live
+    ui: {widget: slider, step: 0.5, show_number_input: true, section: tunable, group: Humidity}
+  input_stop:
+    type: number
+    required: true
+    label: Stop humidity
+    help: Ventilation stops at or below this humidity or the baseline ratio threshold.
+    default: 65
+    minimum: 0
+    maximum: 100
+    unit: '%'
+    apply: live
+    ui: {widget: slider, step: 0.5, show_number_input: true, section: tunable, group: Humidity}
+  baseline_start_ratio:
+    type: number
+    required: true
+    label: Start baseline ratio
+    help: Start only when room humidity is above baseline multiplied by this ratio.
+    default: 1.15
+    minimum: 1
+    maximum: 2
+    apply: live
+    ui: {widget: slider, step: 0.01, show_number_input: true, section: tunable, group: Baseline comparison}
+  baseline_stop_ratio:
+    type: number
+    required: true
+    label: Stop baseline ratio
+    help: Stop when room humidity falls to baseline multiplied by this ratio.
+    default: 1.10
+    minimum: 1
+    maximum: 2
+    apply: live
+    ui: {widget: slider, step: 0.01, show_number_input: true, section: tunable, group: Baseline comparison}
+  max_time_minutes:
+    type: integer
+    required: true
+    label: Maximum run
+    help: Stop ventilation and begin cooldown after this many continuous minutes.
+    default: 30
+    minimum: 1
+    maximum: 1440
+    unit: min
+    apply: live
+    ui: {widget: slider, step: 1, show_number_input: true, section: tunable, group: Runtime}
+  cooldown_minutes:
+    type: integer
+    required: true
+    label: Cooldown
+    help: Wait this long after a maximum-runtime stop before monitoring resumes.
+    default: 10
+    minimum: 1
+    maximum: 1440
+    unit: min
+    apply: live
+    ui: {widget: slider, step: 1, show_number_input: true, section: tunable, group: Runtime}
+  quiet_start:
+    type: time
+    required: true
+    label: Quiet hours start
+    help: Daily time when humidity monitoring is disabled and the switch is turned off. Applies every day; Shabbat protection also disables the app.
+    default: "00:00"
+    apply: restart
+    ui: {widget: time_picker, section: tunable, group: Quiet hours}
+  quiet_end:
+    type: time
+    required: true
+    label: Quiet hours end
+    help: Daily time when monitoring may resume, if enabled and outside Shabbat.
+    default: "06:00"
+    apply: restart
+    ui: {widget: time_picker, section: tunable, group: Quiet hours}
+  notify_service:
+    type: string
+    label: Max-runtime notification service
+    help: Optional Home Assistant service in domain/service form, for example notify/telegram.
+    apply: restart
+    ui: {section: fixed}

@@ -1,0 +1,47 @@
+id: outdoor-lamp-with-pir
+schema_version: 1
+label: Outdoor lamp with PIR
+tags: [lighting, motion, schedule, automation]
+description: Control one output with a schedule and dark-time PIR override.
+config_description: The schedule controls the output during its active windows. Outside those windows, PIR motion can control it after sunset and outside Shabbat.
+fields:
+  output:
+    type: entity
+    required: true
+    label: Output
+    help: A group, light, switch or input_boolean controlled by this app.
+    apply: restart
+    ui: {widget: entity_picker, section: fixed, domains: [group, light, switch, input_boolean]}
+  sensors:
+    type: entity_list
+    required: true
+    label: PIR sensors
+    help: Binary sensors or groups. Only off-to-on transitions count as motion.
+    apply: restart
+    ui: {widget: entity_multi_picker, section: fixed, domains: [binary_sensor, group]}
+  schedule:
+    type: Schedule@1
+    required: true
+    label: Output schedule
+    help: The schedule requests ON at the start and OFF at the end of a window, and suppresses PIR while active. Day 0 rules use Hebcal event windows.
+    apply: restart
+    ui: {widget: weekly_schedule, section: fixed}
+  delay_minutes:
+    type: integer
+    required: true
+    label: PIR off delay
+    help: Set 1–120 minutes. Accepted motion restarts this timer. Changes apply to the next accepted motion event.
+    default: 15
+    minimum: 1
+    maximum: 120
+    unit: min
+    apply: live
+    ui: {widget: slider, step: 1, show_number_input: true, section: tunable}
+  auto_turn_on:
+    type: boolean
+    required: true
+    label: Turn on from PIR
+    help: When off, accepted motion only starts or restarts the auto-off timer. Scheduled windows still request ON.
+    default: true
+    apply: live
+    ui: {widget: toggle, section: tunable}

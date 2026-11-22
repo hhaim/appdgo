@@ -56,11 +56,17 @@ The URL/token/timezone and entity list survive process restarts in SQLite. The d
 
 The server binds to loopback by default. To bind on another interface, set `APPDGO_ADMIN_PASSWORD` and use HTTP Basic authentication with username `admin`. The service refuses non-loopback binding without that password. Use TLS termination for network access. Mutating API requests also require the `X-AppdGo: 1` header and reject cross-origin browser requests.
 
+## SQLite disaster recovery
+
+Open **Settings → Backup and restore** to download all committed SQLite state or upload a backup to create a recovery database. Set `APPDGO_BACKUP_DIR` for automatic backups. The files contain the saved HA token and PageFire key. See [the backup and recovery workflow](docs/sqlite-disaster-recovery.md) for API, native, and Docker commands.
+
 ## Go automation API
 
 See the [complete SDK quick reference](docs/sdk-api-reference.md) ([Go syntax highlighting](docs/sdk-api-reference.html)) for application API examples and configuration UX metadata.
 
 The service now includes a typed app catalogue, generated configuration forms and a JSON editor under **Apps**. Create, edit, enable/disable or delete instances there; their validated configuration and revisions are saved in SQLite and restored on startup. **Settings → PageFire notifications** configures the optional notification sink. Per-app counters are available in the Apps screen and at `/metrics`. See [the app platform API and ownership guide](docs/app-platform.md) and [embedded YAML configuration metadata, live tuning and instance restart](docs/configuration-metadata.md).
+
+Use **App instances → Bulk import YAML** to deploy converted AppDaemon instances from a private manifest. The import appends new IDs and skips saved IDs. [Conversion workflow](docs/heat-app-conversion-review.md#import-the-converted-instances) · [Bulk import API](docs/app-platform.md#bulk-instance-import)
 
 Register an app with declared read dependencies and an initialization callback. The runtime initializes it after its dependencies have usable cached state. All callbacks run in G1; they must return promptly.
 
@@ -215,6 +221,8 @@ Omitting `access_token` while editing keeps the existing token; an explicit empt
 ## Checks
 
 See [controlled-clock system tests](docs/system-testing.md) for fast week/year simulations, DST cases and local HA WebSocket failure scenarios.
+
+Each app in the [catalogue](apps/register.go) keeps its code, metadata and tests together under `apps/<app-name>/`. Run all app suites with `go test ./apps/...` or run one directly, for example `go test -v ./apps/pirtimeroff/tests`.
 
 ```sh
 /opt/homebrew/bin/go test -race ./...

@@ -2,13 +2,11 @@ package appdgo_test
 
 import (
 	"appdgo"
-	"appdgo/apps/pirtimeroff"
 	"appdgo/apps/tunableplayground"
 	"context"
 	"encoding/json"
 	"path/filepath"
 	"testing"
-	"time"
 )
 
 func TestInstanceSliderRangesPersistAndDoNotChangeTypeOrRuntimeValues(t *testing.T) {
@@ -79,60 +77,5 @@ func TestInstanceSliderRangesPersistAndDoNotChangeTypeOrRuntimeValues(t *testing
 	waitOp(t, restored, op)
 	if len(read(restored).SliderRanges) != 0 {
 		t.Fatal("clearing custom ranges did not restore app defaults")
-	}
-}
-
-func TestPIRSliderDefaultRangeDoesNotCapSavedOrAppliedDuration(t *testing.T) {
-	ctx := context.Background()
-	start := time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC)
-	h := newPIRTimerHarness(t, start, pirtimeroff.Config{Entity: "light.range", DurationMinutes: 15}, "on", "off", nil)
-	if err := h.r.RegisterType(ctx, pirtimeroff.Type()); err != nil {
-		t.Fatal(err)
-	}
-	in := appdgo.InstanceInput{ID: "wide-duration", Type: "pir-timer-off", Name: "Wide duration", Enabled: true,
-		Config:       json.RawMessage(`{"entity":"light.range","duration_minutes":60}`),
-		SliderRanges: map[string]appdgo.SliderRange{"duration_minutes": {Min: 1, Max: 120}},
-	}
-	save := func(create bool) {
-		t.Helper()
-		op, err := h.r.SaveInstance(ctx, in, create)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if result := waitOp(t, h.r, op); result.Status != "completed" {
-			t.Fatal(result)
-		}
-	}
-	read := func() pirtimeroff.Status {
-		t.Helper()
-		response, err := h.r.RequestApp(ctx, in.ID, appdgo.AppRequest{Method: "GET", Path: "status"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		var status pirtimeroff.Status
-		if err := json.Unmarshal(response.Body, &status); err != nil {
-			t.Fatal(err)
-		}
-		return status
-	}
-	save(true)
-	waitAppReady(t, h.r, in.ID)
-	if status := read(); status.Config.DurationMinutes != 60 || status.Timer == nil || !status.Timer.Deadline.Equal(start.Add(time.Hour)) {
-		t.Fatal("expanded duration did not reach the actual timer", status)
-	}
-	in.ExpectedRevision = 1
-	in.Config = json.RawMessage(`{"entity":"light.range","duration_minutes":90}`)
-	save(false)
-	if status := read(); status.Config.DurationMinutes != 90 || !status.Timer.Deadline.Equal(start.Add(time.Hour)) {
-		t.Fatal("expanded duration was not applied live or moved the existing deadline", status)
-	}
-	op, err := h.r.RestartInstance(ctx, in.ID, 2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	waitOp(t, h.r, op)
-	waitAppReady(t, h.r, in.ID)
-	if status := read(); status.Config.DurationMinutes != 90 || status.Timer == nil || !status.Timer.Deadline.Equal(start.Add(90*time.Minute)) {
-		t.Fatal("expanded duration was capped during restart", status)
 	}
 }

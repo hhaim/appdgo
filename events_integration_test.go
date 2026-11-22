@@ -11,26 +11,6 @@ import (
 	"appdgo"
 )
 
-func (h *fakeHA) emitEvent(eventType string, data map[string]any) {
-	type destination struct {
-		client *fakeClient
-		id     int
-	}
-	var destinations []destination
-	h.mu.Lock()
-	for c := range h.clients {
-		for id, subscribed := range c.events {
-			if subscribed == eventType {
-				destinations = append(destinations, destination{c, id})
-			}
-		}
-	}
-	h.mu.Unlock()
-	for _, d := range destinations {
-		d.client.send(map[string]any{"id": d.id, "type": "event", "event": map[string]any{"event_type": eventType, "data": data, "origin": "LOCAL", "time_fired": time.Now().UTC()}})
-	}
-}
-
 func TestMultipleAppsOwnStateListenersAndServiceCompletions(t *testing.T) {
 	h := newHA(t, map[string]string{"light.desk": "off"})
 	r, _ := startRuntime(t, filepath.Join(t.TempDir(), "multi.sqlite"))
@@ -114,25 +94,19 @@ func TestMultipleAppsOwnStateListenersAndServiceCompletions(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, func() bool { return readyApps(1) })
-	auths := h.authCount.Load()
+	auths := h.AuthCount.Load()
 	if err := registerFixtureApp(r, context.Background(), newApp("second", "on", "off")); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, func() bool { return readyApps(2) })
-	if h.authCount.Load() != auths {
+	if h.AuthCount.Load() != auths {
 		t.Fatal("adding an app with shared inputs replaced the HA session")
 	}
-	h.mu.Lock()
-	subscriptions := 0
-	for c := range h.clients {
-		subscriptions += len(c.events)
-	}
-	h.mu.Unlock()
-	if subscriptions != 1 {
+	if subscriptions := h.EventSubscriptionCount(); subscriptions != 1 {
 		t.Fatalf("shared event type used %d subscriptions", subscriptions)
 	}
-	h.setState("light.desk", "on")
-	h.setState("light.desk", "off")
+	h.SetState("light.desk", "on")
+	h.SetState("light.desk", "off")
 	for _, want := range []string{"first", "second"} {
 		select {
 		case got := <-changes:
@@ -144,7 +118,7 @@ func TestMultipleAppsOwnStateListenersAndServiceCompletions(t *testing.T) {
 		}
 	}
 	emit := func(action string) {
-		h.emitEvent("automation_test", map[string]any{"action": action, "nested": map[string]any{"value": "original"}})
+		h.EmitEvent("automation_test", map[string]any{"action": action, "nested": map[string]any{"value": "original"}})
 	}
 	checkReports := func(want map[string]int) {
 		t.Helper()
@@ -159,7 +133,7 @@ func TestMultipleAppsOwnStateListenersAndServiceCompletions(t *testing.T) {
 				t.Fatal("event/service completion missing")
 			}
 			select {
-			case call := <-h.serviceCalls:
+			case call := <-h.ServiceCalls:
 				if call.Data["value"].(float64) < 1 || call.Domain != "input_number" || call.Target["entity_id"] != "input_number.unwatched" || !call.ReturnResponse {
 					t.Fatalf("service command was not copied/routed: %+v", call)
 				}
@@ -171,16 +145,16 @@ func TestMultipleAppsOwnStateListenersAndServiceCompletions(t *testing.T) {
 	emit("ignore")
 	emit("go")
 	checkReports(map[string]int{"first": 1, "second": 1})
-	h.closeClients()
-	waitFor(t, func() bool { return h.authCount.Load() > auths && readyApps(2) })
+	h.CloseClients()
+	waitFor(t, func() bool { return h.AuthCount.Load() > auths && readyApps(2) })
 	emit("go")
 	checkReports(map[string]int{"first": 2, "second": 2})
-	auths = h.authCount.Load()
+	auths = h.AuthCount.Load()
 	if err := r.StopApp(context.Background(), "first"); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, func() bool { return readyApps(1) })
-	if h.authCount.Load() != auths {
+	if h.AuthCount.Load() != auths {
 		t.Fatal("stopping an app disrupted shared inputs")
 	}
 	emit("go")
@@ -189,12 +163,8 @@ func TestMultipleAppsOwnStateListenersAndServiceCompletions(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, func() bool { return readyApps(0) })
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	for client := range h.clients {
-		if len(client.events) != 0 {
-			t.Fatal("stopped apps retained event subscriptions")
-		}
+	if h.EventSubscriptionCount() != 0 {
+		t.Fatal("stopped apps retained event subscriptions")
 	}
 	select {
 	case err := <-problems:

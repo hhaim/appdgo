@@ -142,6 +142,18 @@ func (c *AppContext) Notify(summary string, done Completion) (OperationHandle, e
 	return c.NotifyPageFire(PageFireEvent{Event: "info", IncidentKey: "notifications", Summary: summary}, done)
 }
 
+// NotifyHigh sends a one-shot high-severity info event through PageFire.
+// Details and the completion callback are optional.
+func (c *AppContext) NotifyHigh(summary, details string, done Completion) (OperationHandle, error) {
+	return c.NotifyPageFire(PageFireEvent{
+		Event:       "info",
+		Severity:    "high",
+		IncidentKey: "notifications",
+		Summary:     summary,
+		Details:     details,
+	}, done)
+}
+
 // NotifyPageFire namespaces incident/event IDs by app instance. The copied job
 // runs on an HTTP worker; a later G1 completion reports the ingestion receipt.
 func (c *AppContext) NotifyPageFire(event PageFireEvent, done Completion) (OperationHandle, error) {

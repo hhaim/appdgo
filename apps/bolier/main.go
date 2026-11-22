@@ -22,9 +22,9 @@ const (
 )
 
 type app struct {
-	config Config
-	state  string
-	temp   float64
+	config         Config
+	requestedPower appdgo.Power
+	temp           float64
 
 	startTime          time.Time
 	lastTemp           float64
@@ -36,7 +36,7 @@ type app struct {
 
 func (a *app) initialize(c *appdgo.AppContext) error {
 	a.temp = a.readFloat(c, a.config.Temp, defaultTemp)
-	if _, err := c.ListenState(appdgo.StateSpec{Entity: a.config.Switch}, a.powerChanged); err != nil {
+	if _, err := c.ListenState(appdgo.StateSpec{Entity: a.config.Switch, UsableOnly: true}, a.powerChanged); err != nil {
 		return err
 	}
 	if _, err := c.ListenState(appdgo.StateSpec{Entity: a.config.InputAutomation}, a.automationChanged); err != nil {
@@ -142,13 +142,10 @@ func (a *app) watchdog(c *appdgo.AppContext, temperature float64) bool {
 }
 
 func (a *app) powerChanged(c *appdgo.AppContext, change appdgo.StateChange) {
-	if !change.Old.Usable || !change.New.Usable || change.Old.Value == change.New.Value {
-		return
-	}
 	if change.New.Value == "on" {
 		a.startTime = time.Now()
 		a.lastTemp = a.temp
-		if a.state == "on" {
+		if a.requestedPower == appdgo.PowerOn {
 			c.Log("Boiler is ON %.1f°C", a.temp)
 		} else {
 			c.Log("Boiler is ON by user %.1f°C", a.temp)
@@ -162,7 +159,7 @@ func (a *app) powerChanged(c *appdgo.AppContext, change appdgo.StateChange) {
 
 func (a *app) updateBoilerStop(c *appdgo.AppContext) {
 	device := "user"
-	if a.state == "off" {
+	if a.requestedPower == appdgo.PowerOff {
 		device = "auto"
 	}
 	seconds := 0.0
@@ -261,7 +258,7 @@ func (a *app) start(c *appdgo.AppContext) {
 	if a.isOn(c) {
 		return
 	}
-	a.state = "on"
+	a.requestedPower = appdgo.PowerOn
 	if _, err := c.TurnOn(a.config.Switch, nil); err != nil {
 		c.LogError("cannot request boiler ON", err)
 	}
@@ -271,6 +268,6 @@ func (a *app) stop(c *appdgo.AppContext) {
 	if !a.isOn(c) {
 		return
 	}
-	a.state = "off"
+	a.requestedPower = appdgo.PowerOff
 	a.forceOff(c)
 }

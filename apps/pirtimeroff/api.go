@@ -26,20 +26,17 @@ func (a *app) handleHTTP(c *appdgo.AppContext, request appdgo.AppRequest) (appdg
 	}
 	shabbat, calendarErr := c.IsSaturday()
 	status := Status{
-		Config: a.config, Phase: a.phase, Activity: a.activity,
+		Config: a.config, Phase: string(a.phase), Activity: a.activity,
 		Shabbat: shabbat, ShabbatKnown: calendarErr == nil, PIRPermitted: a.pirPermitted(c),
-		Retries: a.retries, Attempts: a.attempts, LastError: a.lastError,
+		Attempts: a.verification.Attempts(), LastError: a.lastError,
 		States: []appdgo.StateSnapshot{},
 	}
-	if a.timer != "" {
-		if timer, err := c.InfoTimer(a.timer); err == nil {
-			if a.phase == "verifying_off" {
-				status.VerificationTimer = &timer
-			} else {
-				status.Timer = &timer
-			}
-		}
+	if timer, err := a.verification.Info(c); err == nil {
+		status.VerificationTimer = &timer
+	} else if timer, err := a.timer.Info(c); err == nil {
+		status.Timer = &timer
 	}
+	status.Retries = max(0, status.Attempts-1)
 	for _, entity := range append([]string{a.config.Entity, appdgo.HebcalEntity}, a.config.PIREntities...) {
 		if state, err := c.GetState(entity); err == nil {
 			status.States = append(status.States, state)

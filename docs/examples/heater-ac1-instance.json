@@ -1,0 +1,30 @@
+{
+  "id": "heater_ac1",
+  "type": "heat-app",
+  "name": "HeatApp AC1",
+  "enabled": false,
+  "schema_version": 1,
+  "config": {
+    "switch": "switch.ac1",
+    "input": "input_boolean.ac1_input",
+    "enable": "input_boolean.heat_app_enable",
+    "sensor_inside": "variable.heat_index0",
+    "default": "a",
+    "mode": "cool",
+    "half_band": 0.5,
+    "cool_a": 27.0,
+    "cool_b": 25.0,
+    "cool_c": 25.1,
+    "heat_a": 23.0,
+    "heat_b": 23.0,
+    "heat_c": 23.0,
+    "schedule": {
+      "event_type": "hebcal.event",
+      "rules": [
+        { "mode": "a", "start": { "t": "08:00:00", "d": 0 }, "end": { "t": "10:00:00", "d": 0 } },
+        { "mode": "c", "start": { "t": "10:00:01", "d": 0 }, "end": { "t": "14:45:00", "d": 0 } },
+        { "mode": "b", "start": { "t": "15:15:20", "d": 0 }, "end": { "t": "23:30:40", "d": 0 } }
+      ]
+    }
+  }
+}

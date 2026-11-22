@@ -1,0 +1,130 @@
+id: water-monitor
+schema_version: 1
+label: Water monitor
+tags: [water, leak, monitoring]
+description: Measure water usage and report large or sustained flow to PageFire.
+config_description: Monitor a cumulative meter in whole liters. Configure Home Assistant variables for burst and leak pulses and use PageFire for incident delivery.
+fields:
+  sensor_water_total:
+    type: entity
+    required: true
+    label: Water meter
+    help: A cumulative, nonnegative whole-liter sensor that updates while idle. Attribute updates count.
+    apply: restart
+    ui: {widget: entity_picker, domains: [sensor], group: Connections}
+  sensor_water_leak_detector:
+    type: entity
+    required: true
+    label: Leak output
+    help: Home Assistant variable pulsed for one-liter bursts while away with the taps off.
+    apply: restart
+    ui: {widget: entity_picker, domains: [variable], group: Connections}
+  sensor_water_bursts:
+    type: entity
+    required: true
+    label: Burst output
+    help: Home Assistant variable pulsed with each completed burst volume in liters.
+    apply: restart
+    ui: {widget: entity_picker, domains: [variable], group: Connections}
+  presence_entity:
+    type: entity
+    required: true
+    label: Presence source
+    help: 'Only a usable not_home state qualifies for away detection.'
+    default: group.device_tracker
+    apply: restart
+    ui: {widget: entity_picker, domains: [group, person, device_tracker], group: Connections}
+  taps_switchs:
+    type: entity_list
+    label: Irrigation switches
+    help: Any confirmed ON switch selects the irrigation allowance.
+    default: []
+    apply: restart
+    ui: {widget: entity_multi_picker, domains: [switch], group: Connections}
+  max_day:
+    type: integer
+    required: true
+    label: Daily water limit
+    help: Log a warning at sunset when daily use exceeds this limit.
+    default: 2000
+    minimum: 1
+    maximum: 5000
+    unit: L
+    apply: live
+    ui: {widget: slider, step: 1, show_number_input: true, group: Limits}
+  max_burst_l0:
+    type: integer
+    required: true
+    label: Normal burst limit
+    help: Start a critical incident when liters outside expected irrigation exceed this limit.
+    default: 400
+    minimum: 1
+    maximum: 2000
+    unit: L
+    apply: live
+    ui: {widget: slider, step: 1, show_number_input: true, group: Limits}
+  max_burst_l1:
+    type: integer
+    required: true
+    label: Irrigation burst limit
+    help: Maximum total liters for a burst involving irrigation. Set at or above the normal burst limit.
+    default: 800
+    minimum: 1
+    maximum: 4000
+    unit: L
+    apply: live
+    ui: {widget: slider, step: 1, show_number_input: true, group: Limits}
+  max_away_burst_liters:
+    type: integer
+    required: true
+    label: Away burst limit
+    help: Start a critical incident above this many liters measured while away with the taps confirmed off.
+    default: 50
+    minimum: 1
+    maximum: 250
+    unit: L
+    apply: live
+    ui: {widget: slider, step: 1, show_number_input: true, group: Limits}
+  watchdog_duration_min:
+    type: integer
+    required: true
+    label: Maximum flow duration
+    help: Start a critical incident when a meter increase confirms flow for at least this long.
+    default: 50
+    minimum: 1
+    maximum: 180
+    unit: min
+    apply: live
+    ui: {widget: slider, step: 1, show_number_input: true, group: Flow detection}
+  watchdog_leakage_ticks:
+    type: integer
+    required: true
+    label: One-liter bursts before warning
+    help: Number of complete one-liter bursts tolerated during one away period before logging a warning.
+    default: 3
+    minimum: 0
+    maximum: 20
+    apply: live
+    ui: {widget: slider, step: 1, show_number_input: true, group: Flow detection}
+  flow_quiet_seconds:
+    type: integer
+    required: true
+    label: Quiet interval
+    help: Minimum time without an increase before a fresh unchanged reading can end the burst. Allow for the meter's normal reporting interval.
+    default: 180
+    minimum: 30
+    maximum: 900
+    unit: s
+    apply: live
+    ui: {widget: slider, step: 5, show_number_input: true, group: Flow detection}
+  tap_grace_seconds:
+    type: integer
+    required: true
+    label: Irrigation shutoff grace
+    help: Continue applying the irrigation allowance for this long after observing a tap turn off.
+    default: 120
+    minimum: 0
+    maximum: 600
+    unit: s
+    apply: live
+    ui: {widget: slider, step: 5, show_number_input: true, group: Flow detection}

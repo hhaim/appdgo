@@ -65,18 +65,6 @@ fields:
 	}
 	return typ
 }
-func tuningStatus(t *testing.T, r *appdgo.Runtime, id string) map[string]any {
-	t.Helper()
-	response, err := r.RequestApp(context.Background(), id, appdgo.AppRequest{Method: "GET", Path: "status"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var status map[string]any
-	if err = json.Unmarshal(response.Body, &status); err != nil {
-		t.Fatal(err)
-	}
-	return status
-}
 func TestLiveConfigPendingRestartAndServiceRestore(t *testing.T) {
 	ctx := context.Background()
 	h := newHA(t, map[string]string{"sensor.first": "0", "sensor.second": "0"})

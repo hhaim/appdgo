@@ -1,6 +1,7 @@
 "use strict";
 (() => {
   let types=[], instances=[], editing=null, saving=false, loading=false, pagefireRevision=0, pagefireDirty=false, pagefireSaving=false, selectedCounter="", selectedType="", fullSettings=false, instanceDirty=false, lastInstanceRows="", sliderRanges={}, generatedID="";
+  let initialTags=[];
   const fields=new Map();
   function currentType() { return types.find(type=>type.id===$("instance-type").value); }
   function fieldSection(field,type) {
@@ -297,16 +298,23 @@
     $("instance-editor").classList.toggle("is-creating",!instance);
     showView("apps");
     $("instance-type").value=typeID;$("instance-type").disabled=!!instance;
-    generatedID=!instance&&typeID?unusedID(typeID):"";$("instance-id").value=initial?.id||generatedID;$("instance-id").disabled=!!instance;
+    const autoID=!!draft&&!draft.id, idInput=$("instance-id");
+    generatedID=!instance&&!autoID&&typeID?unusedID(typeID):"";
+    idInput.value=initial?.id||generatedID;idInput.disabled=!!instance;idInput.required=!autoID;
+    idInput.placeholder=autoID?"Assigned from display name":"bedroom-timer";
     $("instance-name").value=initial?.name||types.find(type=>type.id===typeID)?.name||"";
-    $("instance-room").value=initial?.room_name||"";$("instance-tags").value=(initial?.tags||[]).join(", ");
+    initialTags=initial?.tags||[];
+    $("instance-room").value=initial?.room_name||"";$("instance-tags").value=initialTags.join(", ");
     $("instance-enabled").checked=initial?.enabled??true;$("instance-use-json").checked=false;
     $("instance-editor-title").textContent=instance?instance.name:"Create instance";
     $("instance-editor-description").textContent=instance?"Edit tunable values below. Use settings for identity, entities and the full configuration.":"Choose an app type, fill in its settings, and review the configuration JSON.";
     $("instance-json-panel").open=false;
     buildFields(initial?.config||{});setFullSettings(!instance||full);
-    if(draft){$("instance-json").value=JSON.stringify(draft.config,null,2);$("instance-use-json").checked=true;for(const control of fields.values())control.disable(true);$("instance-json-panel").open=true;updateSaveLabel();formFeedback("Imported JSON is selected for saving. Review it below, or clear Save this JSON to edit the generated fields.");}
+    if(draft){$("instance-json").value=JSON.stringify(draft.config,null,2);$("instance-use-json").checked=true;for(const control of fields.values())control.disable(true);$("instance-json-panel").open=true;updateSaveLabel();formFeedback(autoID?"Review the settings and enabled state before creating. Leave the ID blank to generate it from the display name.":"Imported JSON is selected for saving. Review it below, or clear Save this JSON to edit the generated fields.");}
     $("instance-settings").hidden=!instance;
+    const exportLink=$("export-instance");
+    exportLink.hidden=!instance;
+    if(instance)exportLink.href="/api/app-instances/"+encodeURIComponent(instance.id)+"/export";
     $("delete-selected-instance").hidden=$("selected-instance-counters").hidden=!instance;
     $("instance-selection-help").hidden=true;
     $("instance-editor").hidden=false;
@@ -374,13 +382,96 @@
   $("app-type-list").addEventListener("click",event=>{const row=event.target.closest("[data-select-type]");if(row){selectedType=row.dataset.selectType;renderCatalogue();}});
   $("app-type-list").addEventListener("keydown",event=>{if(event.target.matches("tr")&&["Enter"," "].includes(event.key)){event.preventDefault();selectedType=event.target.dataset.selectType;renderCatalogue();}});
   $("create-selected-type").addEventListener("click",()=>openEditor(selectedType));
-  $("import-instance").addEventListener("click",()=>{$("instance-import-panel").hidden=false;$("instance-import-error").hidden=true;$("instance-import-panel").scrollIntoView({block:"nearest"});$("instance-import-json").focus();});
+  $("import-instance").addEventListener("click",()=>{$("bulk-import-panel").hidden=true;$("instance-import-panel").hidden=false;$("instance-import-error").hidden=true;$("instance-import-panel").scrollIntoView({block:"nearest"});$("instance-import-json").focus();});
   $("close-instance-import").addEventListener("click",()=>{$("instance-import-panel").hidden=true;});
-  $("review-instance-import").addEventListener("click",()=>{try{const draft=InstanceJSON.parse($("instance-import-json").value,types);if(instances.some(instance=>instance.id===draft.id))throw new Error(`Instance ID "${draft.id}" already exists. Choose another id in the JSON.`);if(openEditor(draft.type,null,{draft})){ $("instance-import-panel").hidden=true; }}catch(error){$("instance-import-error").textContent=error.message;$("instance-import-error").hidden=false;}});
+  $("review-instance-import").addEventListener("click",async event=>{
+    const button=event.currentTarget, input=$("instance-import-json"), text=input.value, panel=$("instance-import-panel");
+    $("instance-import-error").hidden=true;
+    button.disabled=true;
+    try {
+      let value;
+      try {value=JSON.parse(text);} catch { /* YAML is parsed by the server. */ }
+      const legacyJSON=value&&typeof value==="object"&&Object.hasOwn(value,"id");
+      const draft=legacyJSON?InstanceJSON.validate(value,types):InstanceJSON.validate(await api("/api/app-instances/import-preview","POST",text,"application/yaml"),types,false);
+      if(panel.hidden||input.value!==text)return;
+      if(instances.some(instance=>instance.id===draft.id))throw new Error(`Instance ID "${draft.id}" already exists. Choose another id in the JSON.`);
+      if(openEditor(draft.type,null,{draft}))panel.hidden=true;
+    } catch(error) {
+      if(!panel.hidden&&input.value===text){$("instance-import-error").textContent=error.message;$("instance-import-error").hidden=false;}
+    } finally {button.disabled=false;}
+  });
+  const bulkPanel=$("bulk-import-panel"), bulkFile=$("bulk-import-file");
+  const bulkReview=$("preview-bulk-import"), bulkApply=$("apply-bulk-import");
+  const bulkPreview=$("bulk-import-preview"), bulkFeedback=$("bulk-import-feedback");
+  const bulkPath="/api/app-instances/import-bulk";
+  let reviewedFile;
+  function showBulkFeedback(message,error=false) {
+    bulkFeedback.textContent=message;
+    bulkFeedback.classList.toggle("error",error);
+    bulkFeedback.hidden=!message;
+  }
+  function setBulkBusy(busy) {
+    bulkFile.disabled=busy;
+    bulkReview.disabled=busy||!bulkFile.files[0];
+    bulkApply.disabled=busy||!reviewedFile;
+  }
+  $("bulk-import-instances").addEventListener("click",()=>{
+    $("instance-import-panel").hidden=true;
+    bulkPanel.hidden=false;
+    bulkPanel.scrollIntoView({block:"nearest"});
+    bulkFile.focus();
+  });
+  $("close-bulk-import").addEventListener("click",()=>{bulkPanel.hidden=true;});
+  bulkFile.addEventListener("change",()=>{
+    reviewedFile=undefined;
+    bulkPreview.hidden=true;
+    showBulkFeedback("");
+    setBulkBusy(false);
+  });
+  bulkReview.addEventListener("click",async()=>{
+    const file=bulkFile.files[0];
+    if(!file||bulkFile.disabled)return;
+    reviewedFile=undefined;
+    bulkPreview.hidden=true;
+    setBulkBusy(true);
+    showBulkFeedback("Validating the manifest…");
+    try {
+      const {entries}=await api(bulkPath+"/preview","POST",file,"application/yaml");
+      const count=entries.filter(entry=>entry.action==="create").length;
+      $("bulk-import-entries").innerHTML=entries.map(entry=>
+        `<tr><td>${esc(entry.name)}<br><small>${esc(entry.id)}</small></td><td>${esc(entry.type)}</td><td>${entry.enabled?"Yes":"No"}</td><td>${entry.action==="create"?"Append":"Skip existing ID"}</td></tr>`
+      ).join("");
+      bulkPreview.hidden=false;
+      if(count)reviewedFile=file;
+      showBulkFeedback(`${count} to append, ${entries.length-count} to skip.`);
+    } catch(error) {showBulkFeedback(error.message,true);}
+    finally {setBulkBusy(false);}
+  });
+  $("bulk-import-form").addEventListener("submit",async event=>{
+    event.preventDefault();
+    if(!reviewedFile||bulkFile.disabled)return;
+    const file=reviewedFile;
+    reviewedFile=undefined;
+    setBulkBusy(true);
+    bulkPreview.hidden=true;
+    showBulkFeedback("Saving instances…");
+    try {
+      const {operation_id}=await api(bulkPath,"POST",file,"application/yaml");
+      const operation=await waitOperation(operation_id);
+      if(operation.status==="pending")throw new Error("Import is still pending. Check recent activity before importing again.");
+      const {created_ids,skipped_ids,apply_failed_ids=[]}=operation.result;
+      const summary=`Appended ${created_ids.length}, skipped ${skipped_ids.length}.`;
+      const failed=apply_failed_ids.length>0;
+      showBulkFeedback(failed?`${summary} Saved but could not load: ${apply_failed_ids.join(", ")}.`:summary,failed);
+      await refresh();
+      await refreshPlatform();
+    } catch(error) {showBulkFeedback(error.message,true);}
+    finally {setBulkBusy(false);}
+  });
   $("reload-instance").addEventListener("click",async()=>{if(!editing||!canLeaveEditor())return;const id=editing.id;try{instances=await api("/api/app-instances");const latest=instances.find(instance=>instance.id===id);if(!latest)throw new Error("This instance no longer exists.");openEditor(latest.type,latest,{force:true,full:fullSettings});}catch(error){formFeedback(error.message,true);}});
   $("create-instance").addEventListener("click",()=>openEditor(""));
   $("instance-search").addEventListener("input",()=>{if(snapshot)window.renderAppInstances(snapshot.apps);});
-  $("instance-type").addEventListener("change",()=>{sliderRanges={};if(!$("instance-id").value||$("instance-id").value===generatedID){generatedID=unusedID($("instance-type").value);$("instance-id").value=generatedID;}if(!$("instance-name").value.trim())$("instance-name").value=currentType()?.name||"";buildFields();setFullSettings(true);});
+  $("instance-type").addEventListener("change",()=>{sliderRanges={};const id=$("instance-id");if(id.required&&(!id.value||id.value===generatedID)){generatedID=unusedID($("instance-type").value);id.value=generatedID;}if(!$("instance-name").value.trim())$("instance-name").value=currentType()?.name||"";buildFields();setFullSettings(true);});
   $("instance-settings").addEventListener("click",()=>setFullSettings(!fullSettings));
   $("close-instance-editor").addEventListener("click",()=>closeEditor());
   $("instance-form").addEventListener("input",()=>{instanceDirty=true;if(snapshot)window.renderAppInstances(snapshot.apps);});
@@ -394,12 +485,14 @@
     const showAll=fullSettings;
     try {
       const config=$("instance-use-json").checked?JSON.parse($("instance-json").value):fieldConfig();
-      const input={id:$("instance-id").value.trim(),name:$("instance-name").value.trim(),room_name:$("instance-room").value.trim(),tags:$("instance-tags").value.split(",").map(tag=>tag.trim()).filter(Boolean),type:$("instance-type").value,enabled:$("instance-enabled").checked,expected_revision:editing?.revision||0,schema_version:currentType().schema_version,slider_ranges:sliderRanges,config};
+      const tagText=$("instance-tags").value, tags=tagText===initialTags.join(", ")?initialTags:tagText.split(",").map(tag=>tag.trim()).filter(Boolean);
+      const input={id:$("instance-id").value.trim(),name:$("instance-name").value.trim(),room_name:$("instance-room").value.trim(),tags,type:$("instance-type").value,enabled:$("instance-enabled").checked,expected_revision:editing?.revision||0,schema_version:currentType().schema_version,slider_ranges:sliderRanges,config};
       const path="/api/app-instances"+(editing?"/"+encodeURIComponent(editing.id):"");
       const operation=await command(path,editing?"PUT":"POST",input);
       if(operation.status==="pending")throw new Error("Save is still pending. Check recent activity before editing again.");
       instances=await api("/api/app-instances");instanceDirty=false;await refresh();
-      openEditor(input.type,instances.find(instance=>instance.id===input.id),{force:true,full:editing?showAll:false,scroll:false});
+      const id=operation.result?.instance_id||input.id;
+      openEditor(input.type,instances.find(instance=>instance.id===id),{force:true,full:editing?showAll:false,scroll:false});
       const message=!input.enabled?"Configuration saved.":operation.result?.restart_required?"Configuration saved. Restart this app to apply it.":"Configuration saved and applied.";notice(message);formFeedback(message);
     } catch(error) {formFeedback(error.message,true);$("reload-instance").hidden=!(editing&&error.status===409);} finally {saving=false;for(const element of $("instance-form").elements)element.disabled=false;$("instance-id").disabled=$("instance-type").disabled=!!editing;for(const control of fields.values())control.disable($("instance-use-json").checked);updateSaveLabel();if(snapshot)window.renderAppInstances(snapshot.apps);}
   });

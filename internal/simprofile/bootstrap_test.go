@@ -5,54 +5,29 @@ import (
 	"appdgo/apps"
 	"appdgo/internal/hasssim"
 	"appdgo/internal/simprofile"
+	"appdgo/internal/testsupport"
 	"context"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 )
 
-func until(t *testing.T, condition func() bool) {
-	t.Helper()
-	deadline := time.Now().Add(8 * time.Second)
-	for time.Now().Before(deadline) {
-		if condition() {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	t.Fatal("condition timed out")
-}
-
-const testSimulatorToken = "test-hass-simulator-token"
-
 func TestSimulatorRoundTripAndSavedProfile(t *testing.T) {
-	sim, err := hasssim.New("", testSimulatorToken)
-	if err != nil {
-		t.Fatal(err)
-	}
-	server := httptest.NewServer(sim.Handler())
-	defer server.Close()
-	defer sim.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	sim := testsupport.NewSimulator(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
-	r, err := appdgo.New(filepath.Join(t.TempDir(), "sim.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	go r.Run(ctx)
-	defer func() { cancel(); <-r.Done() }()
+	r, _ := testsupport.StartRuntime(t, filepath.Join(t.TempDir(), "sim.sqlite"))
 	if err := apps.RegisterTypes(ctx, r); err != nil {
 		t.Fatal(err)
 	}
-	if err := simprofile.Bootstrap(ctx, r, server.URL, testSimulatorToken, "Asia/Jerusalem"); err != nil {
+	if err := simprofile.Bootstrap(ctx, r, sim.URL, sim.Token, "Asia/Jerusalem"); err != nil {
 		t.Fatal(err)
 	}
 	var snap appdgo.Snapshot
-	until(t, func() bool {
+	testsupport.WaitFor(t, func() bool {
+		var err error
 		snap, err = r.Snapshot(ctx)
 		return err == nil && snap.Status.Ready && len(snap.Apps) == 2 && snap.Apps[0].Ready && snap.Apps[1].Ready
 	})
@@ -68,28 +43,15 @@ func TestSimulatorRoundTripAndSavedProfile(t *testing.T) {
 		}
 		return ""
 	}
-	post := func(path, body string) {
-		t.Helper()
-		req, _ := http.NewRequest("POST", server.URL+path, strings.NewReader(body))
-		req.Header.Set("X-Hass-Sim", "1")
-		res, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		res.Body.Close()
-		if res.StatusCode != 200 {
-			t.Fatal("sim request failed", res.StatusCode)
-		}
-	}
-	post("/sim/states/sensor.temperature", `{"state":"27.5"}`)
-	until(t, func() bool { return state("sensor.temperature") == "27.5" })
-	post("/sim/events/appdgo_activate", `{"source":"ui"}`)
-	until(t, func() bool { return state("light.kitchen") == "on" })
+	sim.SetState(ctx, "sensor.temperature", "27.5")
+	testsupport.WaitFor(t, func() bool { return state("sensor.temperature") == "27.5" })
+	sim.Post(ctx, "/sim/events/appdgo_activate", map[string]string{"source": "ui"})
+	testsupport.WaitFor(t, func() bool { return state("light.kitchen") == "on" })
 	op, err := r.Control(ctx, "light.kitchen", "turn_off")
 	if err != nil {
 		t.Fatal(err)
 	}
-	until(t, func() bool {
+	testsupport.WaitFor(t, func() bool {
 		o, _ := r.Operation(ctx, op)
 		return o.Status == "acknowledged" && state("light.kitchen") == "off"
 	})
@@ -111,19 +73,11 @@ func TestSimulatorRoundTripAndSavedProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Runtime app readiness includes its event stream acknowledgement.
-	until(t, func() bool {
-		s, _ := r.Snapshot(ctx)
-		for _, a := range s.Apps {
-			if a.ID == "sim-sdk" {
-				return a.Ready
-			}
-		}
-		return false
-	})
-	post("/sim/events/sim.sdk", `{}`)
-	until(t, func() bool { return state("sensor.temperature") == "19" })
-	until(t, func() bool {
-		res, err := http.Get(server.URL + "/sim/snapshot")
+	testsupport.WaitAppReady(t, r, "sim-sdk")
+	sim.Post(ctx, "/sim/events/sim.sdk", map[string]any{})
+	testsupport.WaitFor(t, func() bool { return state("sensor.temperature") == "19" })
+	testsupport.WaitFor(t, func() bool {
+		res, err := http.Get(sim.URL + "/sim/snapshot")
 		if err != nil {
 			return false
 		}
@@ -145,15 +99,15 @@ func TestSimulatorRoundTripAndSavedProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	snap, _ = r.Snapshot(ctx)
-	if snap.Settings.URL != server.URL || snap.Settings.Revision != 1 || snap.Settings.Timezone != "Asia/Jerusalem" {
+	if snap.Settings.URL != sim.URL || snap.Settings.Revision != 1 || snap.Settings.Timezone != "Asia/Jerusalem" {
 		t.Fatal(snap.Settings)
 	}
 	// Dropping the connection must restore selected states and event listeners.
-	sim.Close()
-	until(t, func() bool {
+	sim.DisconnectClients()
+	testsupport.WaitFor(t, func() bool {
 		s, _ := r.Snapshot(ctx)
 		return s.Status.Ready && s.Entities[0].State.Session > snap.Entities[0].State.Session
 	})
-	post("/sim/events/appdgo_activate", `{}`)
-	until(t, func() bool { return state("light.kitchen") == "on" })
+	sim.Post(ctx, "/sim/events/appdgo_activate", map[string]any{})
+	testsupport.WaitFor(t, func() bool { return state("light.kitchen") == "on" })
 }

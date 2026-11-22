@@ -4,6 +4,8 @@ Run from the project directory:
 
 ```sh
 go test -run '^TestSystem' -count=1 -v .
+go test -v ./apps/pirtimeroff/tests
+go test ./apps/...
 go test -race ./...
 go test -race -shuffle=on -run '^TestSystem' -count=20 .
 ```
@@ -36,9 +38,9 @@ not asserted against a fragile machine-speed threshold.
 
 ## Time model and boundaries
 
-`export_test.go` supplies `NewSystemTestRuntime` and `SystemTestClock` only to
-test builds. Production still uses `time.Now` and its normal 100 ms ticker;
-there is no public runtime setting to accelerate a deployed home.
+App and system tests share the manual clock through `internal/testsupport`.
+The clock constructor requires an in-repository `internal/simclock` option.
+Normal runtime startup uses `time.Now` and its 100 ms ticker.
 
 All engine timestamps and scheduling use the runtime's internal clock seam.
 Clock changes and wheel advancement run in G1 through the normal request
@@ -66,26 +68,38 @@ not year-long network or device endurance tests.
 
 ## Adding an automation scenario
 
-Add an `AppSpec` fixture in `system_harness_test.go` and pass it to
-`newSystemHarness`. Keep app state inside the app/callbacks and use public SDK
-APIs. Record times with `c.Now()`, never `time.Now()` inside a simulated app.
-Read assertions after `advance` or another runtime request has synchronized G1.
+Put the scenario in `apps/<app-name>/tests/` and import the app and
+`appdgo/internal/testsupport`. Pass the app's `AppSpec` and initial entity
+states to `testsupport.NewSystemHarness`. Record times with `c.Now()` inside app
+callbacks. Inspect results after `Advance` or another runtime request has
+synchronized G1.
 
 ```go
-var trace []firing
-spec := dailyApp(t, &trace, "bedroom", "21:30", []time.Weekday{
-    time.Sunday, time.Monday, time.Tuesday, time.Wednesday, time.Thursday,
-})
-h := newSystemHarness(t, start, "Asia/Jerusalem", spec)
-h.suspendKeepalive() // Long healthy-calendar scenario only.
-h.advance(end.Sub(start), true)
-// Compare trace against independently constructed expected instants/counts.
+h := testsupport.NewSystemHarness(t, start, "Asia/Jerusalem", initialStates, spec)
+h.SuspendKeepalive() // Long healthy-calendar scenario only.
+h.SetObservedState(inputEntity, "on")
+h.Advance(end.Sub(start), true)
 ```
 
-Use `h.advance(duration, false)` when intentionally withholding a response.
+Seed `inputEntity` in `initialStates`. `SetObservedState` sends the fake HA
+update and waits for the runtime to observe the entity's new revision and
+requested value. `Advance` then runs the scheduler through the simulated time.
+Use `ReadAppStatus[T]` to decode an app's status response into its status type.
+For tests that exercise the standalone simulator's HTTP API, use
+`testsupport.NewSimulator(t)` and its `SetState` and `Post` methods.
+
+Use `h.Advance(duration, false)` when intentionally withholding a response.
 Wait for the fake peer to receive a command before advancing its timeout; real
 socket delivery must not be inferred from virtual time. The fake HA's fault
 switches are atomic so tests can change them while the connection is running.
+See [the PIR timer scenarios](../apps/pirtimeroff/tests/scenario_test.go) for
+auto-off, motion extension and a restart with Home Assistant still online.
+
+Use `testsupport.RunHebcalScenarios` to run a configured app twice, with
+retained Hebcal OFF and ON. Each subtest starts at noon UTC on a fixed Sunday.
+It loads the app through the catalogue configuration path and waits for the
+simulated HA state before running the scenario. For an example with a Shabbat
+guard and a timed output, see the [humidity switch tests](../apps/humidityswitch/tests/scenario_test.go).
 
 This first harness covers scripted examples. Random action-sequence generation,
 record/replay, process-kill recovery, real-HA compatibility, and broad fault

@@ -1,0 +1,155 @@
+id: inverter-ac-app
+schema_version: 1
+label: Inverter AC
+tags: [heating, cooling, thermostat]
+description: Run one climate entity in timed heating or cooling cycles based on indoor and outdoor heat indexes.
+config_description: Choose the climate entity and request inputs. Set the heating and cooling bands for each manual or scheduled profile.
+types:
+  ComfortBand:
+    fields:
+      midpoint:
+        type: number
+        required: true
+        label: Midpoint
+        help: Center of this mode's heat-index band in degrees Celsius.
+        default: 23
+        minimum: 10
+        maximum: 35
+        unit: °C
+        ui: {widget: slider, step: 0.1, show_number_input: true}
+      half_band:
+        type: number
+        required: true
+        label: Deadband (±)
+        help: Offset from the midpoint in degrees Celsius. Cooling starts above the upper edge and heating starts below the lower edge.
+        default: 0.5
+        minimum: 0.1
+        maximum: 5
+        unit: °C
+        ui: {widget: slider, step: 0.1, show_number_input: true}
+      setpoint:
+        type: number
+        required: true
+        label: AC setpoint
+        help: Target temperature sent to the climate entity at the start of this mode's cycle.
+        default: 23
+        minimum: 16
+        maximum: 30
+        unit: °C
+        ui: {widget: slider, step: 0.5, show_number_input: true}
+fields:
+  climate_entity:
+    type: entity
+    required: true
+    label: Climate entity
+    help: Inverter AC that accepts heat and cool modes and a temperature setpoint.
+    ui: {widget: entity_picker, domains: [climate]}
+  input:
+    type: entity
+    required: true
+    label: Manual request
+    help: ON requests automatic heat or cool using the manual profile outside a schedule. OFF stops the current cycle.
+    ui: {widget: entity_picker, domains: [input_boolean]}
+  enable:
+    type: entity
+    required: true
+    label: Master enable
+    help: ON allows new automatic starts. Switching OFF stops an active cycle.
+    ui: {widget: entity_picker, domains: [input_boolean]}
+  sensor_inside:
+    type: entity
+    required: true
+    label: Indoor heat index
+    help: Heat index inside the room in degrees Celsius.
+    ui: {widget: entity_picker, domains: [sensor, variable]}
+  sensor_outside:
+    type: entity
+    required: true
+    label: Outdoor heat index
+    help: Heat index outside the room in degrees Celsius.
+    ui: {widget: entity_picker, domains: [sensor, variable]}
+  sensor_inside_sources:
+    type: entity_list
+    max_items: 4
+    label: Indoor heat-index sources
+    help: Optional underlying sensors. Reject the derived reading while any source is invalid, and wait for a new derived reading after recovery.
+    ui: {widget: entity_multi_picker, domains: [sensor]}
+  sensor_outside_sources:
+    type: entity_list
+    max_items: 4
+    label: Outdoor heat-index sources
+    help: Optional underlying sensors. Reject the derived reading while any source is invalid, and wait for a new derived reading after recovery.
+    ui: {widget: entity_multi_picker, domains: [sensor]}
+  default:
+    type: string
+    required: true
+    label: Manual profile
+    help: Name of the profile used when the manual request is on outside a schedule.
+    default: a
+  schedule:
+    type: Schedule@1
+    label: Operating schedule
+    help: Optional weekly or Hebcal windows. Each window's mode names a configured profile.
+    apply: restart
+  recheck_minutes:
+    type: integer
+    required: true
+    label: Run time before recheck
+    help: Time from confirmed ON until the app requests OFF. Changing it applies to the next cycle.
+    default: 60
+    minimum: 5
+    maximum: 180
+    unit: min
+    apply: live
+    ui: {widget: slider, step: 5, show_number_input: true}
+  off_pause_minutes:
+    type: integer
+    required: true
+    label: Minimum OFF pause
+    help: Time from confirmed OFF until automatic demand can start another cycle.
+    default: 5
+    minimum: 1
+    maximum: 30
+    unit: min
+    apply: live
+    ui: {widget: slider, step: 1, show_number_input: true}
+  sensor_max_age_minutes:
+    type: integer
+    required: true
+    label: Maximum heat-index age
+    help: Maximum age of an explicitly timestamped sample or a live heat-index update.
+    default: 10
+    minimum: 1
+    maximum: 240
+    unit: min
+    apply: live
+    ui: {widget: slider, step: 1, show_number_input: true}
+  profiles:
+    type: array
+    required: true
+    min_items: 1
+    max_items: 16
+    label: Comfort profiles
+    help: Each profile defines its own midpoint, deadband and climate setpoint for heating and cooling.
+    default: [{name: a, cool: {}, heat: {}}]
+    apply: live
+    items:
+      type: object
+      fields:
+        name:
+          type: string
+          required: true
+          label: Profile name
+          help: Refer to this name from the manual profile or a schedule window.
+        cool:
+          type: ComfortBand
+          required: true
+          default: {}
+          label: Cooling
+          help: Both heat indexes must exceed the upper edge before cooling starts.
+        heat:
+          type: ComfortBand
+          required: true
+          default: {}
+          label: Heating
+          help: Both heat indexes must be below the lower edge before heating starts.

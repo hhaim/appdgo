@@ -1,0 +1,21 @@
+id: simple-timer-off-v2
+schema_version: 1
+label: Simple timer off v2
+tags: [timer, switches, automation]
+description: Turn off a switch after it has been on for the configured duration.
+config_description: Choose one switch and a Home Assistant number helper for the duration in minutes. The same helper can be shared by several instances.
+fields:
+  switch:
+    type: entity
+    required: true
+    label: Switch
+    help: ON starts a countdown and OFF cancels it. If already ON at startup, a fresh countdown starts after the inputs are ready.
+    apply: restart
+    ui: {widget: entity_picker, section: fixed, domains: [switch]}
+  input_time:
+    type: entity
+    required: true
+    label: Duration helper
+    help: Home Assistant input number in minutes. Changes affect the next countdown.
+    apply: restart
+    ui: {widget: entity_picker, section: fixed, domains: [input_number]}

@@ -1,0 +1,50 @@
+{
+  "id": "wb-irrigation",
+  "type": "cwb-irrigation",
+  "name": "Weather-based irrigation",
+  "enabled": false,
+  "schema_version": 1,
+  "config": {
+    "enabled": "input_boolean.wbi_enabled",
+    "water_meter": "sensor.water_total_external_norm",
+    "m_temp_celsius": 31,
+    "m_temp_hours": 13,
+    "minimum_run_minutes": 0.2,
+    "notify_on_open": true,
+    "taps": [
+      {
+        "name": "p1",
+        "switch": "switch.wbi_p1",
+        "start_time": "05:45:00",
+        "days": [2, 5],
+        "queue_sensor": "sensor.wb_irrigation_p1",
+        "manual_duration_helper": "input_number.wbi_p1_duration",
+        "weekly_duration_helper": "input_number.wbi_week_p1_duration",
+        "water_total": "variable.wbi_water_p1",
+        "time_total": "variable.wbi_last_duration_p1"
+      },
+      {
+        "name": "p2",
+        "switch": "switch.wbi_p2",
+        "start_time": "05:00:00",
+        "days": [1, 3, 5],
+        "queue_sensor": "sensor.wb_irrigation_p2",
+        "manual_duration_helper": "input_number.wbi_p2_duration",
+        "weekly_duration_helper": "input_number.wbi_week_p2_duration",
+        "water_total": "variable.wbi_water_p2",
+        "time_total": "variable.wbi_last_duration_p2"
+      },
+      {
+        "name": "p3",
+        "switch": "switch.wbi_p3",
+        "start_time": "04:00:00",
+        "days": [1, 2, 3, 4, 5, 6],
+        "queue_sensor": "sensor.wb_irrigation_p3",
+        "manual_duration_helper": "input_number.wbi_p3_duration",
+        "weekly_duration_helper": "input_number.wbi_week_p3_duration",
+        "water_total": "variable.wbi_water_p3",
+        "time_total": "variable.wbi_last_duration_p3"
+      }
+    ]
+  }
+}

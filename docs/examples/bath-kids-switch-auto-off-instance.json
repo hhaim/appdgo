@@ -1,0 +1,11 @@
+{
+  "id": "bath_kids_switch_auto_off",
+  "type": "simple-timer-off-v2",
+  "name": "Kids’ bathroom auto-off",
+  "enabled": false,
+  "schema_version": 1,
+  "config": {
+    "switch": "switch.bath_kid_switch",
+    "input_time": "input_number.heat_timer_time"
+  }
+}
