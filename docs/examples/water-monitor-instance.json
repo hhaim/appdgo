@@ -8,7 +8,7 @@
     "sensor_water_total": "sensor.water_total",
     "sensor_water_leak_detector": "variable.water_leak_detector",
     "sensor_water_bursts": "variable.water_bursts",
-    "presence_entity": "group.device_tracker",
+    "presence_entity": "group.example_presence",
     "taps_switchs": ["switch.wbi_p1", "switch.wbi_p2", "switch.wbi_p3"],
     "max_day": 2000,
     "max_burst_l0": 400,

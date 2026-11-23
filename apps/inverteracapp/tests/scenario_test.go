@@ -1,8 +1,10 @@
 package inverteracapp_test
 
 import (
+	"appdgo"
 	"appdgo/apps/inverteracapp"
 	"appdgo/internal/testsupport"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -40,6 +42,14 @@ func TestCoolingRequiresFreshInputsAndStopsAfterConfirmedRun(t *testing.T) {
 			t.Fatalf("unexpected cooling request: %+v", call)
 		}
 		h.SetObservedState("climate.ac", "cool")
+		response, err := h.Runtime.RequestApp(t.Context(), "inverter-ac-app", appdgo.AppRequest{Method: "GET", Path: "tuning-context"})
+		if err != nil || response.Status != 200 {
+			t.Fatalf("read tuning context: %+v, %v", response, err)
+		}
+		var tuning struct{ Mode, Profile string }
+		if err := json.Unmarshal(response.Body, &tuning); err != nil || tuning.Mode != "cool" || tuning.Profile != "comfort" {
+			t.Fatalf("unexpected tuning context: %+v, %v", tuning, err)
+		}
 		h.Advance(time.Minute-100*time.Millisecond, true)
 		h.WaitForState("climate.ac", "cool")
 		if n := h.HA.ServiceCount.Load(); n != 1 {

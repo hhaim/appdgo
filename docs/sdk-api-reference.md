@@ -138,6 +138,8 @@ For dated event-template windows, set both rule days to `0`. `EventType` default
 
 Apps that must finish deadlines or observe OFF while another input is unavailable can opt into `AppSpec.ObserveUnavailable`. Startup still waits for all read dependencies to be usable. After initialization, callbacks and app HTTP remain admitted while HA is connected, and the app must inspect each state's `Usable` flag. The default remains to suspend dispatch while any dependency is unusable. A disconnected HA session still suspends/recreates the execution as before.
 
+`AppSpec.AllowUnavailableInputs` lets an app initialize and process callbacks after HA synchronizes even when a tracked input is missing or unavailable. The app remains responsible for validating each input before acting. Use this when an input can legitimately be unavailable at startup, such as a TV that needs Wake-on-LAN.
+
 ## 7. Event callbacks and firing events
 
 ```go

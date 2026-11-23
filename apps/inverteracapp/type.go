@@ -143,7 +143,7 @@ func newSpec(id string, cfg config) appdgo.AppSpec {
 	}
 	return appdgo.AppSpec{
 		ID: id, Title: "Inverter AC", ReadDependencies: dependencies, ObserveUnavailable: true,
-		Initialize: a.initialize, PrepareConfig: a.prepareConfig,
+		Initialize: a.initialize, PrepareConfig: a.prepareConfig, HTTP: a.tuningContext,
 		Recreate: func() (appdgo.AppSpec, error) { return newSpec(id, cfg), nil },
 	}
 }

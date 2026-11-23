@@ -1,0 +1,17 @@
+# App-instance YAML backup plan
+
+Implementation is pending.
+
+## User experience
+
+- Add **Back up YAML** and **Back up weekly** beside **Export YAML** in the saved instance editor. The backup uses the instance’s saved configuration, including saved changes pending restart.
+- Default weekly backups to off. Enabling the checkbox saves the preference and triggers the first check. Show the next scheduled check and a result of **Backup saved**, **No changes**, or **Backup failed**. Show a **Download YAML** link for a saved or matching backup.
+- Use Sunday at 04:00 in the configured AppDGo timezone as the proposed weekly slot. Run one check for enabled instances after AppDGo starts and loads their saved configurations. The schedule runs independently of the browser and Home Assistant connection.
+- Use the current **Import YAML** flow to recover a file as a new instance with a new ID. [Instance YAML format and import behavior](app-platform.md#http-interface)
+
+## Implementation order
+
+- [ ] **Manual backup and download.** Extract the saved-instance YAML serializer from `internal/web/instance_yaml.go` and share it with `POST /api/app-instances/{id}/backup`. Hash the exact export bytes with MD5. Look up `/data/backup/<md5>.yaml` directly. A byte-for-byte match returns `200` and reuses the file. A missing file is staged in the same directory and published atomically without overwrite, then returns `201`. If publication races another request, verify the winner’s bytes and reuse it when they match. A hash match with different bytes is an error. Resolve the directory beside the configured database so the Docker default is `/data/backup`. Serve the download through `GET /api/app-instance-backups/{md5}` under the existing authentication boundary. Use the stored file’s modification time to name the download, for example `backup_2026-11-22T091500Z.yaml`. [Current export](../internal/web/instance_yaml.go#L116) · [Atomic publishing pattern](../internal/storage/backup.go#L194)
+- [ ] **Weekly check.** Persist the per-instance preference in SQLite outside the exported configuration. Update it independently of the app configuration revision. Use one service-level schedule to process enabled instances and re-evaluate the next check time on timezone changes. Use the same backup function for manual, initial, startup, and weekly checks. Run filesystem work outside G1. Disabling the checkbox stops future scheduled checks for that instance. [Calendar rules](schedule-sdk.md#weekly-and-dated-timers) · [Service-owned timers](../execution.go#L239)
+- [ ] **PageFire failure event.** Send one service-owned `info` event per failed backup attempt when PageFire is enabled. Include the instance name and ID, trigger, timestamp, and a sanitized failure reason. Successful checks that reuse a file remain quiet. Keep the backup error visible in the editor and logs if notification submission or delivery to PageFire fails. [Service notification path](../pagefire.go#L190)
+- [ ] **Verify the full flow.** Confirm exact byte parity with **Export YAML**, one final file under concurrent requests, stable filename and timestamp for duplicates, a new file for changed YAML, and reuse after a revert. Check the preference across restarts, initial and weekly checks, timezone changes, disabling the schedule, authenticated downloads, and import round trips. Force a filesystem failure and verify one `info` event using a fake PageFire receiver while Home Assistant is disconnected.

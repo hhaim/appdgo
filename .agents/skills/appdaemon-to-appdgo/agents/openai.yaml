@@ -1,0 +1,4 @@
+interface:
+  display_name: "Convert AppDaemon to AppDGo"
+  short_description: "Port AppDaemon automations to AppDGo"
+  default_prompt: "Use $appdaemon-to-appdgo to port this AppDaemon automation and define its tunables, counters, and crash recovery."

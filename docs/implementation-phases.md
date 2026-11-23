@@ -1,6 +1,6 @@
 # Backend and entity-control implementation phases
 
-Started: 2026-11-03. Working directory: `$HOME/scratch/appdgo`.
+Started: 2026-11-03.
 
 ## Scope
 

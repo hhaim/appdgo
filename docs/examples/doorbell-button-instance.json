@@ -3,9 +3,10 @@
     {
       "id": "doorbell_button",
       "type": "event-action",
+      "enabled": false,
       "config": {
         "event_type": "xiaomi_aqara.click",
-        "entity_id": "binary_sensor.switch_158d0001e7a286",
+        "entity_id": "binary_sensor.example_doorbell_button",
         "rules": [
           {
             "value": "*",
@@ -18,19 +19,19 @@
               {
                 "domain": "xiaomi_aqara",
                 "service": "play_ringtone",
-                "data": {"gw_mac": "7C:49:EB:19:3B:55", "ringtone_id": 10}
+                "data": {"gw_mac": "02:00:00:00:00:01", "ringtone_id": 10}
               },
               {
                 "domain": "homeassistant",
                 "service": "toggle",
-                "target_entity": "light.gateway_light_7c49eb193b55",
+                "target_entity": "light.example_gateway",
                 "repeat": 11,
                 "interval_seconds": 1
               },
               {
                 "domain": "light",
                 "service": "turn_off",
-                "target_entity": "light.gateway_light_7c49eb193b55",
+                "target_entity": "light.example_gateway",
                 "delay_seconds": 1
               }
             ]

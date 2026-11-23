@@ -1,0 +1,24 @@
+{
+  "instances": [
+    {
+      "id": "light_automation",
+      "type": "light-app",
+      "name": "Scheduled room light control",
+      "enabled": false,
+      "schema_version": 1,
+      "config": {
+        "lux_sensor": "sensor.example_room_illuminance",
+        "output": "group.example_room_lights",
+        "schedule": {
+          "disable_startup": true,
+          "event_type": "hebcal.event",
+          "rules": [
+            {"start": {"t": "07:00:00", "d": 0}, "end": {"t": "15:00:00", "d": 0}, "mode": "a"}
+          ]
+        },
+        "turn_on_below_lux": 700,
+        "turn_off_above_lux": 950
+      }
+    }
+  ]
+}

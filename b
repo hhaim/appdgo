@@ -4,15 +4,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 
-if [[ -f "$ROOT/.env" ]]; then
-  set -a
-  source "$ROOT/.env"
-  set +a
-fi
-
 usage() {
   cat <<'EOF'
-Usage: ./b build|run|stop|kill|logs|status|build_sim|run_sim|kill_sim|logs_sim|status_sim
+Usage: ./b build|run|stop|kill|logs|status|test_all|build_sim|run_sim|kill_sim|logs_sim|status_sim
 
   build    Build the local AppDGo Docker image.
   run      Build and run in Docker Compose; wait for the HTTP service.
@@ -20,6 +14,7 @@ Usage: ./b build|run|stop|kill|logs|status|build_sim|run_sim|kill_sim|logs_sim|s
   kill     Alias for stop; shut down the running local service.
   logs     Follow the local service logs.
   status   Show the local service status.
+  test_all Run all app test suites with verbose output.
   build_sim  Build AppDGo and the HASS simulator images.
   run_sim    Build/start the simulated home and AppDGo's sim profile.
   kill_sim   Stop only simulation containers; preserve both data volumes.
@@ -38,10 +33,20 @@ EOF
 
 case "${1:---help}" in
   --help|-h|help) usage; exit 0 ;;
-  build|run|stop|kill|down|logs|status|build_sim|run_sim|kill_sim|logs_sim|status_sim) action="$1" ;;
+  build|run|stop|kill|down|logs|status|test_all|build_sim|run_sim|kill_sim|logs_sim|status_sim) action="$1" ;;
   *) usage >&2; exit 2 ;;
 esac
 if (( $# != 1 )); then usage >&2; exit 2; fi
+if [[ "$action" == test_all ]]; then
+  exec go test -v ./apps/...
+fi
+
+if [[ -f "$ROOT/.env" ]]; then
+  set -a
+  source "$ROOT/.env"
+  set +a
+fi
+
 command -v docker >/dev/null 2>&1 || { echo "Docker is required." >&2; exit 1; }
 docker compose version >/dev/null
 compose=(docker compose -p appdgo -f "$ROOT/compose.yml" --profile real)

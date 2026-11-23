@@ -12,9 +12,9 @@ The reviewed Python configuration contains **38 uncommented heat_app entry block
 
 ## Import the converted instances
 
-Keep the private `appdgo-instances.yaml` beside the checkout and add the instance settings there as each port lands. The file has one `instances` list with a stable, unique `id` per AppDaemon instance. Use the registered Go `type` and that type's `config` fields. Preserve the target Home Assistant entity IDs, schedule rules, and values documented for the port.
+Keep the private `appdgo-instances.yaml` beside the checkout and add the instance settings there as each port lands. The file has one `instances` list with a stable, unique `id` per AppDaemon instance. Use the registered Go `type` and that type's `config` fields. Use your target Home Assistant entity IDs, schedules, and values. Public examples use placeholders.
 
-The initial manifest contains 13 instances covering these app types. Add `event-action` instances from [Event action](event-action.md) when migrating the button handlers, and add `shabbat-notices` when replacing the legacy `sabbath_manager` instance.
+The manifest stages the converted instances below disabled.
 
 `boiler_timer_off` and `cam6_timer_off` are not needed; do not import these legacy `simple-timer-off` instances.
 
@@ -23,9 +23,13 @@ The initial manifest contains 13 instances covering these app types. Add `event-
 | `heat-app` | `heater_ac1` |
 | `inverter-ac-app` | `inverter_ac_base_room` |
 | `simple-timer-off-v2` | `bath_room1_parent_auto_off`, `bath_kids_switch_auto_off` |
+| [`shutter-auto-off`](examples/shutter-auto-off-instance.json) | `shutter_auto_off` |
 | `boiler-automation` | `boiler_automation` |
 | `shabbat-notices` | `sabbath_manager` |
-| `event-action` | `doorbell_button`, `room0_button` |
+| [`event-action`](event-action.md) | Doorbell and room buttons using event or state triggers |
+| `base-button-listener` | `base_button_listener` |
+| [`light-app`](light-app.md) | `light_automation`, available as a [disabled import manifest](examples/light-automation-instance.json) |
+| [`humidity-switch`](humidity-switch.md) | `bathroom_dehumidifier`, imported as `bathroom-dehumidifier` |
 | `outdoor-lamp-with-pir` | `enter_lamp`, `garden_lamp`, `room0`, `acroom0off`, `acroom0off1`, `bath_lamp` |
 | `water-monitor` | `water_monitor`, imported as `water-monitor` |
 | `cwb-irrigation` | `wb_irrigation`, imported as `wb-irrigation` |
@@ -36,43 +40,45 @@ The initial manifest contains 13 instances covering these app types. Add `event-
 
 Use the same ID when adding further conversions to the file. AppDGo skips IDs already saved on the target. Make changes to an existing instance through the instance editor or the revision-checked update API.
 
+The basement app acts on single and double clicks or on/off transitions of the basement helper. Startup waits for a fresh input change. When turning on, an off or unavailable TV gets a Wake-on-LAN request followed by HDMI selection after 10 seconds. A usable TV state other than off gets immediate HDMI selection. Turning off cancels pending HDMI selection and requests OFF for the lights, AC helper, and TV.
+
 ## Class conversion feasibility
 
 | App / class | Answer | Why / issue |
 |---|---|---|
-| [SimpleSwitch]($HOME/scratch/hass/cfg/hass/apps/heat_app.py:14) | pass – can be converted | RegisterSchedule plus enable/switch cached reads, a state listener and services cover ada.temp_sensor.SimpleSwitch. The helper still needs ordinary Go code. |
-| [ShuttersApp]($HOME/scratch/hass/cfg/hass/apps/heat_app.py:24) | pass – can be converted | Shared schedule support is available. During a port, fix its enabled check if the configured value is an entity ID. |
-| [HeatApp]($HOME/scratch/hass/cfg/hass/apps/heat_app.py:63) | pass – can be converted | ScheduleEvent.Mode/Rule selects thresholds; cache, dynamic ListenState/CancelListener and services cover HeaterSensor. Declare all sensor dependencies up front and port its state machine/correct its sanity counter. |
-| [InverterAcApp]($HOME/scratch/hass/cfg/hass/apps/heat_app.py:75) | ported as `inverter-ac-app` | Timed heat and cool cycles with live profile bands, confirmed OFF and a pause before rechecking. See [Inverter AC](inverter-ac-app.md). |
-| [CalcHeatIndexApp]($HOME/scratch/hass/cfg/hass/apps/heat_app.py:74) | pass – can be converted | Cached temperature/humidity, two state listeners, normal Go arithmetic for ada.temp's formula and asynchronous SetState cover the app. The formula is app/helper work, not already a Go SDK function. |
-| [CTestDays]($HOME/scratch/hass/cfg/hass/apps/heat_app.py:103) | pass – can be converted | RunDaily provides weekday constraints; Now and ada.DayOfWeek support timezone-aware guards. |
-| [SimpleTimerOff]($HOME/scratch/hass/cfg/hass/apps/heat_app.py:126) | pass – can be converted | Already ported as apps/simpletimeroff using cached reads, state callbacks and owned timers. |
-| [TrackerNotification]($HOME/scratch/hass/cfg/hass/apps/heat_app.py:161) | fail – cannot be converted yet | Uses a domain-wide device_tracker listener. Current subscriptions require explicit entity IDs; discovery/domain-wide registration is missing. |
-| [CPolicer]($HOME/scratch/hass/cfg/hass/apps/heat_app.py:175) | pass – can be converted | Pure rate-limiter helper; ordinary Go fields and monotonic elapsed time. Not a standalone app. |
-| [HassBase]($HOME/scratch/hass/cfg/hass/apps/heat_app.py:203) | pass – can be converted | Helper services, notifications, variable writes and toggles can use CallService. Fix the existing undefined s in call_alarm error logging. Not a standalone app. |
-| [AlarmNotification]($HOME/scratch/hass/cfg/hass/apps/heat_app.py:310) | pass – can be converted | FireHAEvent publishes at_home; event listeners and notification services are already supported. |
-| [PowerDownNotification]($HOME/scratch/hass/cfg/hass/apps/heat_app.py:398) | pass – can be converted | HA event listener plus notification service; PageFire can be selected as the notification destination. |
-| [SabbathEvent]($HOME/scratch/hass/cfg/hass/apps/heat_app.py:411) | replace with `shabbat-notices` | Read `hebcal.hebcal` for Shabbat state and notify on its on/off transitions. Do not recreate a second sunset-based calendar or publish the obsolete `sabbath_day` event. |
-| [SabbathEventTest]($HOME/scratch/hass/cfg/hass/apps/heat_app.py:475) | omit – diagnostic only | Its only consumer is the test listener below; it only logs `sabbath_day`. If diagnostics are needed, inspect `hebcal.hebcal` directly. |
-| [OutdoorLampWithPir]($HOME/scratch/hass/cfg/hass/apps/heat_app.py:484) | pass – can be converted | SunDown, RegisterSchedule, Hebcal/PIR listeners, owned delay timers and services cover the behavior. Keep PIR override flags and handles in the instance; initialize/recover Hebcal state explicitly. |
-| [SabbathHandler]($HOME/scratch/hass/cfg/hass/apps/heat_app.py:566) | pass – can be converted | Event-driven HA service/on/off calls; assumes the hebcal event producer and Xiaomi ringtone service exist. |
-| [GatewayRingtone]($HOME/scratch/hass/cfg/hass/apps/heat_app.py:584) | pass – can be converted | Cached numeric input, state transition and generic Xiaomi service call. |
-| [GatewayWakeup]($HOME/scratch/hass/cfg/hass/apps/heat_app.py:602) | pass – can be converted | RunDaily supports Sunday–Thursday constraints in the configured timezone. |
-| [AutoTurnAVR130]($HOME/scratch/hass/cfg/hass/apps/heat_app.py:615) | pass – can be converted | State listeners, relative retry timers and media_player service calls are supported. |
-| [HomeButtonClick]($HOME/scratch/hass/cfg/hass/apps/heat_app.py:709) | ported as `event-action` | The configured entity filter, notification, Xiaomi ringtone, repeated gateway-light toggle and final OFF action are in [the doorbell instance](examples/doorbell-button-instance.json). |
-| [Room0ButtonClick]($HOME/scratch/hass/cfg/hass/apps/heat_app.py:723) | ported as `event-action` | Configured click-type rules map single/double/long press to group actions in [the Room 0 instance](examples/room0-button-instance.json). |
-| [AlarmNotificationHighPriorty]($HOME/scratch/hass/cfg/hass/apps/heat_app.py:685) | pass – can be converted | Intended alarm behavior uses supported listeners, cached friendly_name attributes, notifications and a Go rate limiter. Source initialize immediately returns, so the current Python app is disabled; decide whether to preserve that or enable the port. Name matches source spelling. |
-| [CBoilerAutomation]($HOME/scratch/hass/cfg/hass/apps/heat_app.py:722) | ported as `apps/bolier` | Preserves HA inputs and hysteresis; the 3000 W solar threshold is a live 1000–4000 W slider. Startup OFF and same-tick over-temperature/watchdog shutdowns are explicit. See [Boiler automation](boiler-automation.md). |
-| [CWaterMonitor]($HOME/scratch/hass/cfg/hass/apps/heat_app.py:949) | pass – can be converted | RunIn, cached totals/taps, state/home-event listeners, sunset timers and SetState cover monitoring. Send burst and long-running flow alerts directly to PageFire. Preserve the intended pulse/event semantics for sensors that write a value then zero. Declare sun.sun. |
-| [CFollowState]($HOME/scratch/hass/cfg/hass/apps/heat_app.py:1152) | pass – can be converted | Cached startup read plus on/off state mirroring through callbacks and HA services. |
-| [CCube]($HOME/scratch/hass/cfg/hass/apps/heat_app.py:1174) | pass – can be converted | Event dispatch, media-player services and toggle services are supported. |
-| [CMiiButton]($HOME/scratch/hass/cfg/hass/apps/heat_app.py:1215) | pass – can be converted | Only subscribes to and logs Xiaomi button events. |
-| [CWBIrrigation]($HOME/scratch/hass/cfg/hass/apps/heat_app.py:1226) | pass – can be converted | RunDaily, per-tap closures/fields, state listeners, RunIn/CancelTimer and cached reads cover scheduling/manual overrides/verification. Custom variable and wb_irrigation services must exist in HA; sequence counter increments instead of assuming synchronous cache writes. |
-| [CTrackerNeta]($HOME/scratch/hass/cfg/hass/apps/heat_app.py:1377) | pass – can be converted | State listener, eight-hour timer and variable/set_variable service. Omit AppDaemon's global set_production_mode management call in a compiled Go host, and fix timer cancellation before clearing/replacing the handle. |
-| [EventManager]($HOME/scratch/hass/cfg/hass/apps/heat_app.py:1417) | omit from the Go port | Use [direct PageFire alerts](#direct-pagefire-alerts) from the producers. PageFire owns reminders and acknowledgement. |
-| [AlarmNotificationHigh]($HOME/scratch/hass/cfg/hass/apps/heat_app.py:1516) | pass – can be converted | Listen to the smoke and leak sensors and submit high-severity PageFire incident starts and matching stops directly. |
-| [LightApp]($HOME/scratch/hass/cfg/hass/apps/heat_app.py:1574) | pass – can be converted | Shared RegisterSchedule supports its weekly/event-based rules; cached lux, hysteresis and delay timers remain ordinary app logic. |
-| [RhasspyEvents]($HOME/scratch/hass/cfg/hass/apps/heat_app.py:1656) | pass – can be converted | Named event payload dispatch and HA on/off service commands are supported. |
+| `SimpleSwitch` (line 14) | pass – can be converted | RegisterSchedule plus enable/switch cached reads, a state listener and services cover ada.temp_sensor.SimpleSwitch. The helper still needs ordinary Go code. |
+| `ShuttersApp` (line 24) | pass – can be converted | Shared schedule support is available. During a port, fix its enabled check if the configured value is an entity ID. |
+| `HeatApp` (line 63) | pass – can be converted | ScheduleEvent.Mode/Rule selects thresholds; cache, dynamic ListenState/CancelListener and services cover HeaterSensor. Declare all sensor dependencies up front and port its state machine/correct its sanity counter. |
+| `InverterAcApp` (line 75) | ported as `inverter-ac-app` | Timed heat and cool cycles with live profile bands, confirmed OFF and a pause before rechecking. See [Inverter AC](inverter-ac-app.md). |
+| `CalcHeatIndexApp` (line 74) | pass – can be converted | Cached temperature/humidity, two state listeners, normal Go arithmetic for ada.temp's formula and asynchronous SetState cover the app. The formula is app/helper work, not already a Go SDK function. |
+| `CTestDays` (line 103) | pass – can be converted | RunDaily provides weekday constraints; Now and ada.DayOfWeek support timezone-aware guards. |
+| `SimpleTimerOff` (line 126) | pass – can be converted | Already ported as apps/simpletimeroff using cached reads, state callbacks and owned timers. |
+| `TrackerNotification` (line 161) | fail – cannot be converted yet | Uses a domain-wide device_tracker listener. Current subscriptions require explicit entity IDs; discovery/domain-wide registration is missing. |
+| `CPolicer` (line 175) | pass – can be converted | Pure rate-limiter helper; ordinary Go fields and monotonic elapsed time. Not a standalone app. |
+| `HassBase` (line 203) | pass – can be converted | Helper services, notifications, variable writes and toggles can use CallService. Fix the existing undefined s in call_alarm error logging. Not a standalone app. |
+| `AlarmNotification` (line 310) | pass – can be converted | FireHAEvent publishes at_home; event listeners and notification services are already supported. |
+| `PowerDownNotification` (line 398) | pass – can be converted | HA event listener plus notification service; PageFire can be selected as the notification destination. |
+| `SabbathEvent` (line 411) | replace with `shabbat-notices` | Read `hebcal.hebcal` for Shabbat state and notify on its on/off transitions. Do not recreate a second sunset-based calendar or publish the obsolete `sabbath_day` event. |
+| `SabbathEventTest` (line 475) | omit – diagnostic only | Its only consumer is the test listener below; it only logs `sabbath_day`. If diagnostics are needed, inspect `hebcal.hebcal` directly. |
+| `OutdoorLampWithPir` (line 484) | pass – can be converted | SunDown, RegisterSchedule, Hebcal/PIR listeners, owned delay timers and services cover the behavior. Keep PIR override flags and handles in the instance; initialize/recover Hebcal state explicitly. |
+| `SabbathHandler` (line 566) | pass – can be converted | Event-driven HA service/on/off calls; assumes the hebcal event producer and Xiaomi ringtone service exist. |
+| `GatewayRingtone` (line 584) | pass – can be converted | Cached numeric input, state transition and generic Xiaomi service call. |
+| `GatewayWakeup` (line 602) | pass – can be converted | RunDaily supports Sunday–Thursday constraints in the configured timezone. |
+| `AutoTurnAVR130` (line 615) | pass – can be converted | State listeners, relative retry timers and media_player service calls are supported. |
+| `HomeButtonClick` (line 709) | ported as `event-action` | The configured entity filter, notification, Xiaomi ringtone, repeated gateway-light toggle and final OFF action are in [the doorbell instance](examples/doorbell-button-instance.json). |
+| `Room0ButtonClick` (line 723) | ported as `event-action` | Configured click-type rules map single/double/long press to group actions in [the Room 0 instance](examples/room0-button-instance.json). |
+| `AlarmNotificationHighPriorty` (line 685) | pass – can be converted | Intended alarm behavior uses supported listeners, cached friendly_name attributes, notifications and a Go rate limiter. Source initialize immediately returns, so the current Python app is disabled; decide whether to preserve that or enable the port. Name matches source spelling. |
+| `CBoilerAutomation` (line 722) | ported as `apps/bolier` | Preserves HA inputs and hysteresis; the 3000 W solar threshold is a live 1000–4000 W slider. Startup OFF and same-tick over-temperature/watchdog shutdowns are explicit. See [Boiler automation](boiler-automation.md). |
+| `CWaterMonitor` (line 949) | pass – can be converted | RunIn, cached totals/taps, state/home-event listeners, sunset timers and SetState cover monitoring. Send burst and long-running flow alerts directly to PageFire. Preserve the intended pulse/event semantics for sensors that write a value then zero. Declare sun.sun. |
+| `CFollowState` (line 1152) | pass – can be converted | Cached startup read plus on/off state mirroring through callbacks and HA services. |
+| `CCube` (line 1174) | pass – can be converted | Event dispatch, media-player services and toggle services are supported. |
+| `CMiiButton` (line 1215) | pass – can be converted | Only subscribes to and logs Xiaomi button events. |
+| `CWBIrrigation` (line 1226) | pass – can be converted | RunDaily, per-tap closures/fields, state listeners, RunIn/CancelTimer and cached reads cover scheduling/manual overrides/verification. Custom variable and wb_irrigation services must exist in HA; sequence counter increments instead of assuming synchronous cache writes. |
+| Single device tracker (line 1377) | pass – can be converted | State listener, eight-hour timer and variable/set_variable service. Omit AppDaemon's global set_production_mode management call in a compiled Go host, and fix timer cancellation before clearing/replacing the handle. |
+| `EventManager` (line 1417) | omit from the Go port | Use [direct PageFire alerts](#direct-pagefire-alerts) from the producers. PageFire owns reminders and acknowledgement. |
+| `AlarmNotificationHigh` (line 1516) | pass – can be converted | Listen to the smoke and leak sensors and submit high-severity PageFire incident starts and matching stops directly. |
+| `LightApp` (line 1574) | ported as `light-app` | Uses the shared schedule, cached lux and one polling timer. The two hysteresis thresholds are live tunables. Invalid lux and unknown output states skip the check. [Scheduled light control](light-app.md) |
+| `RhasspyEvents` (line 1656) | pass – can be converted | Named event payload dispatch and HA on/off service commands are supported. |
 
 ## Direct PageFire alerts
 
@@ -110,7 +116,7 @@ Keep `hebcal.event` only for information the retained state does not provide: `p
 ## Source issues to preserve or correct during an eventual port
 
 - HassBase.call_alarm logs an undefined s in its exception handler (line 211).
-- CTrackerNeta.do_turn_off clears self.handle before do_button_change attempts cancellation; repeated on events can also replace a handle without cancelling the old timer.
+- The single device tracker’s `do_turn_off` clears self.handle before do_button_change attempts cancellation; repeated on events can also replace a handle without cancelling the old timer.
 - ShuttersApp checks self.enabled directly; if it is configured as an entity ID, it is always truthy.
 - ada.schedule intentionally uses Sunday=1 through Saturday=7. The Go adapter preserves that format, wraps Sunday into 1, uses correct hour arithmetic and weekly comparisons, anchors Hebcal templates to supplied dates, and preserves timestamp offsets.
 - ada.temp_sensor.HeaterSensor.sanity_check resets its mismatch count in the below-threshold branch for WAIT_FOR_COOL, preventing consecutive mismatch accumulation.
@@ -134,7 +140,7 @@ The pass rows are feasibility findings, not completed ports or real-HA compatibi
 | fire_event, listen_event | FireHAEvent/FireEvent and ListenEvent on HA's event bus, copied data and asynchronous completions. |
 | set_state | Ordered asynchronous REST SetState. Only HA subscription observations update GetState; accepted writes do not act as physical commands. |
 | Per-app private fields, backend/API/UX and configuration | Separate constructor/object per instance, AppType metadata/fields, persisted JSON instance configuration, G1 app HTTP handler and embedded UX assets. Each new type still needs its Go implementation/schema and optional dedicated screen. |
-| set_production_mode | AppDaemon process-management behavior is not implemented. It is not needed for CTrackerNeta's device automation in a statically compiled Go host; preserve deployment controls in the host instead. |
+| set_production_mode | AppDaemon process-management behavior is not implemented. It is not needed for the single device tracker in a statically compiled Go host; preserve deployment controls in the host instead. |
 
 No other unimplemented SDK family is required for normal operation of the 27 supported app classes under the current runtime contract. This statement excludes exact legacy startup/failure parity and does not provide the external integrations or event producers.
 
@@ -156,7 +162,7 @@ Additional source findings confirmed on re-review:
 
 - AlarmNotificationHighPriorty.initialize returns at heat_app.py:688 before any listener or policer is installed. It is configured in apps.yaml but currently does no alarm work.
 - ShuttersApp's enabled value is an entity ID in apps.yaml:7; checking its truthiness always enables the schedule handler. Read its state if that is the intended switch.
-- CTrackerNeta's timer is cleared before cancellation, and repeated on transitions can replace an uncancelled handle. Fix the handle order in the Go app.
+- The single device tracker’s timer is cleared before cancellation, and repeated on transitions can replace an uncancelled handle. Fix the handle order in the Go app.
 - HassBase.call_alarm's exception path logs undefined s. Go service failures must use admission errors/completion outcomes rather than the Python exception pattern.
 - HeaterSensor's WAIT_FOR_COOL sanity branch resets its mismatch counter before it can accumulate; preserve intended hysteresis and correct this in the helper port.
 - CPolicer uses datetime.timedelta.seconds, losing subsecond resolution and wrapping whole days. Ordinary Go elapsed-time arithmetic can implement the intended token refill without that source behavior.

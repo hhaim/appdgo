@@ -9,6 +9,7 @@ import (
 )
 
 type Config struct {
+	Trigger    string `json:"trigger,omitempty"`
 	EventType  string `json:"event_type"`
 	EntityID   string `json:"entity_id"`
 	MatchField string `json:"match_field,omitempty"`
@@ -40,6 +41,9 @@ type app struct {
 }
 
 func New(id string, config Config) (appdgo.AppSpec, error) {
+	if config.Trigger == "" {
+		config.Trigger = "event"
+	}
 	if err := validate(config); err != nil {
 		return appdgo.AppSpec{}, err
 	}
@@ -48,18 +52,32 @@ func New(id string, config Config) (appdgo.AppSpec, error) {
 		config.Rules[i].Actions = append([]Action(nil), config.Rules[i].Actions...)
 	}
 	a := &app{config: config}
-	return appdgo.AppSpec{
+	spec := appdgo.AppSpec{
 		ID: id, Title: "Event action",
 		Initialize: a.initialize,
 		Recreate: func() (appdgo.AppSpec, error) {
 			return New(id, config)
 		},
-	}, nil
+	}
+	if config.Trigger == "state" {
+		spec.ReadDependencies = []string{config.EntityID}
+		spec.AllowUnavailableInputs = true
+	}
+	return spec, nil
 }
 
 func validate(config Config) error {
-	if config.EventType == "" || config.EntityID == "" {
-		return fmt.Errorf("event_type and entity_id are required")
+	switch config.Trigger {
+	case "event":
+		if strings.TrimSpace(config.EventType) == "" {
+			return fmt.Errorf("event_type is required for an event trigger")
+		}
+	case "state":
+		if config.EventType != "" || config.MatchField != "" {
+			return fmt.Errorf("state triggers match the new state directly; omit event_type and match_field")
+		}
+	default:
+		return fmt.Errorf("trigger must be event or state")
 	}
 	if _, name, ok := strings.Cut(config.EntityID, "."); !ok || name == "" {
 		return fmt.Errorf("entity_id must be a Home Assistant entity ID")
@@ -67,11 +85,8 @@ func validate(config Config) error {
 	if len(config.Rules) == 0 || len(config.Rules) > 32 {
 		return fmt.Errorf("rules must contain 1–32 entries")
 	}
-	if config.MatchField == "" && len(config.Rules) != 1 {
-		return fmt.Errorf("match_field is required when configuring multiple rules")
-	}
-	if config.MatchField == "" && config.Rules[0].Value != "*" {
-		return fmt.Errorf("the only rule without match_field must use wildcard value *")
+	if config.Trigger == "event" && config.MatchField == "" && (len(config.Rules) != 1 || config.Rules[0].Value != "*") {
+		return fmt.Errorf("an event trigger without match_field requires a single wildcard rule")
 	}
 	seen := map[string]bool{}
 	for _, rule := range config.Rules {
@@ -101,7 +116,7 @@ func validate(config Config) error {
 
 func (a *app) initialize(c *appdgo.AppContext) error {
 	for name, help := range map[string]string{
-		"events_matched_total":    "Configured events that matched this app instance.",
+		"events_matched_total":    "Configured triggers that matched this app instance.",
 		"actions_requested_total": "Home Assistant service actions admitted for matching events.",
 		"actions_failed_total":    "Home Assistant service actions that did not complete successfully.",
 	} {
@@ -109,11 +124,23 @@ func (a *app) initialize(c *appdgo.AppContext) error {
 			return err
 		}
 	}
-	if _, err := c.ListenEvent(appdgo.EventSpec{Type: a.config.EventType}, a.onEvent); err != nil {
-		return err
+	if a.config.Trigger == "state" {
+		if _, err := c.ListenState(appdgo.StateSpec{Entity: a.config.EntityID}, a.onState); err != nil {
+			return err
+		}
+	} else {
+		if _, err := c.ListenEvent(appdgo.EventSpec{Type: a.config.EventType}, a.onEvent); err != nil {
+			return err
+		}
 	}
-	c.Log("Event action initialized event=%s entity_id=%s match_field=%s", a.config.EventType, a.config.EntityID, a.config.MatchField)
+	c.Log("Event action initialized trigger=%s entity_id=%s event=%s match_field=%s", a.config.Trigger, a.config.EntityID, a.config.EventType, a.config.MatchField)
 	return nil
+}
+
+func (a *app) onState(c *appdgo.AppContext, change appdgo.StateChange) {
+	if change.New.Usable && change.New.Value != "" {
+		a.runRule(c, change.New.Value)
+	}
 }
 
 func (a *app) onEvent(c *appdgo.AppContext, event appdgo.Event) {
@@ -125,6 +152,10 @@ func (a *app) onEvent(c *appdgo.AppContext, event appdgo.Event) {
 	if a.config.MatchField != "" {
 		matchValue, _ = event.Data[a.config.MatchField].(string)
 	}
+	a.runRule(c, matchValue)
+}
+
+func (a *app) runRule(c *appdgo.AppContext, matchValue string) {
 	var selected *Rule
 	for i := range a.config.Rules {
 		rule := &a.config.Rules[i]
@@ -142,7 +173,7 @@ func (a *app) onEvent(c *appdgo.AppContext, event appdgo.Event) {
 		}
 	}
 	if selected == nil {
-		c.Log("Event action ignored event=%s entity_id=%s %s=%q; no rule matched", a.config.EventType, entityID, a.config.MatchField, matchValue)
+		c.Log("Event action ignored trigger=%s entity_id=%s value=%q; no rule matched", a.config.Trigger, a.config.EntityID, matchValue)
 		return
 	}
 	if err := c.Inc("events_matched_total", 1); err != nil {
@@ -156,7 +187,7 @@ func (a *app) onEvent(c *appdgo.AppContext, event appdgo.Event) {
 	}
 	a.activeActions = selected.Actions
 	a.actionIndex, a.repeated, a.delayApplied = 0, 0, false
-	c.Log("Event action matched event=%s entity_id=%s rule=%s actions=%d", a.config.EventType, entityID, selected.Value, len(selected.Actions))
+	c.Log("Event action matched trigger=%s entity_id=%s rule=%s actions=%d", a.config.Trigger, a.config.EntityID, selected.Value, len(selected.Actions))
 	a.runAction(c)
 }
 

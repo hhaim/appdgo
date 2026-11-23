@@ -128,4 +128,48 @@ Requests are not automatically retried or durably queued. Transport interruption
 
 The interface was checked against local `pagefire-home/docs/openapi.yaml` and `internal/homealerts/service.go`. The legacy app feasibility table is in [heat-app-conversion-review.md](heat-app-conversion-review.md).
 
+### Settings screens
+
+Use **Settings → Home Assistant** to enter the server URL, access token, and timezone, and to test the connection before saving.
+
+![Home Assistant settings in the simulation profile showing the server URL, saved-token placeholder, and timezone](screenshots/settings.png)
+
+Use **Settings → PageFire notifications** to enable delivery, set the PageFire base URL and ingestion key, and send a test notification using the saved settings.
+
+![PageFire settings with notifications enabled, an example base URL, and a saved-key placeholder](screenshots/pagefire.png)
+
 See [configuration metadata and live tuning](configuration-metadata.md) for embedded YAML, reusable Schedule blocks, save/apply semantics and the restart endpoint.
+
+## Tuning apps through MCP
+
+Build the local stdio bridge from the checkout.
+
+```sh
+go build -o /tmp/appdgo-mcp ./cmd/appdgo-mcp
+```
+
+Configure your MCP client to launch that executable. Pass `-url` with your running AppDGo loopback URL and `-allow-tune` with the comma-separated instance IDs you want the client to edit. Set `APPDGO_ADMIN_PASSWORD` in the bridge's environment if the AppDGo instance uses administrator authentication. Use your MCP client's credential configuration for the password.
+
+```json
+{
+  "mcpServers": {
+    "appdgo": {
+      "command": "/tmp/appdgo-mcp",
+      "args": ["-url", "http://127.0.0.1:8080", "-allow-tune", "hallway-lights,hall-ac"]
+    }
+  }
+}
+```
+
+With no `-allow-tune` argument, MCP offers discovery and previews. To test against your simulator, use its loopback URL.
+
+| Tool | Arguments and behavior |
+|---|---|
+| `list_apps` | Optional `query` across name, ID, room, type and tags. Optional `tag` filters by an exact case-insensitive instance or app-type tag. |
+| `list_tunables` | `app` selects an instance by ID, name, room or tag. Optional `query` filters its tunables by path, label, help or unit. The result includes saved values, bounds, choices and apply policy from app metadata. |
+| `preview_tunable` | `app`, `field`, and an exact JSON `value`. Use a field label or the path returned by `list_tunables`. The result shows the old and proposed values and the revision. |
+| `apply_tunable` | `app_id`, `path`, `value`, and `expected_revision` from the preview. Saves through the normal AppDGo configuration API and reports whether the setting applied or needs a restart. |
+
+Ask “Find the hallway app tagged lighting and set its turn-on threshold to 600 lux.” The assistant can search the catalogue, locate the threshold in the Tunables section, and preview the change. Ambiguous app and field matches return choices. Nested values use JSON Pointer paths such as `/profiles/0/cool/setpoint`. A direct slider edit uses the instance's configured range. AppDGo validates the complete configuration on save, and a concurrent edit requires a fresh preview. An open slider refreshes on the next Apps poll when the form has no unsaved changes.
+
+The AC shortcuts `list_ac_apps`, `preview_tune`, and `apply_tune` also support “Make the Hall AC a bit hotter.” They resolve the applicable mode and profile and propose +1°C for warmer or −1°C for cooler. HeatApp uses its new threshold on its next evaluation for the selected mode and profile. Inverter AC sends its new setpoint when it next starts a cycle using that mode and profile.

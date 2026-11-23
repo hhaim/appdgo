@@ -1,6 +1,6 @@
 # HeatApp
 
-Import the [disabled `heater_ac1` instance](examples/heater-ac1-instance.json) in App instances. Stop the legacy `heater_ac1` automation before enabling the Go instance. HeatApp uses `switch.ac1`, `input_boolean.ac1_input`, `input_boolean.heat_app_enable`, and `variable.heat_index0`. The indoor heat-index producer still needs to run in Home Assistant or AppDaemon.
+Import the [disabled `heater_ac1` instance](examples/heater-ac1-instance.json) in App instances. Stop the legacy `heater_ac1` automation before enabling the Go instance. Replace the sample entities and schedule before enabling the instance. The example uses `switch.example_room_ac`, `input_boolean.example_room_ac_request`, `input_boolean.heat_app_enable`, and `variable.example_room_heat_index`. The indoor heat-index producer still needs to run in Home Assistant or AppDaemon.
 
 ## Tunables
 

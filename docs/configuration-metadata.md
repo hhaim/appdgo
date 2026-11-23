@@ -95,6 +95,8 @@ Lifecycle integration tests cover live state preservation, complete pending cand
 
 The **App types** page shows a searchable table of type name, short description and immutable type tags. Selecting a row opens a read-only definition underneath, split into tunable and fixed fields. It documents each field (including nested fields), its meaning, control/type, required/optional values, defaults, limits, options, units and live/restart behavior. No description, tag or schema editor is exposed; the catalogue API is GET-only.
 
+![App types catalogue with a search field and example rows for button, boiler, and irrigation automations](screenshots/app-types.png)
+
 The **App instances** page shows a searchable table of app name, type, room, tags, restart action and a green/red enabled switch. Selecting a row keeps the table visible and shows its tunables underneath. The settings gear reveals name/room/tags, fixed fields (including entities), and Configuration JSON. The detail pane offers Save, Remove instance, Counters and an app-specific Runtime controls link when available. New instance retains its type dropdown and expands setup fields. Status polling updates table/runtime status without rebuilding the selected form or replacing its draft. Scalar controls show help, units, limits and defaults, with Reset to default when a default is defined. Values are saved explicitly; control movement does not write to SQLite.
 
 Top-level fields use an optional `ui.section: tunable` or `ui.section: fixed` hint to place their entire control subtree. Without a hint, entity/entity_list fields are fixed, other fields marked `apply: live` are tunable, and remaining fields are fixed. A named type's UI section can provide the default for a field using that type. Presentation does not change apply behavior: a fixed entity may apply live, and an explicitly tunable setting may require restart. Collapsing fixed settings only hides controls visually; the complete configuration remains in JSON and every field remains editable.
@@ -103,8 +105,15 @@ Instance manifests (`InstanceInput`, `AppConfig` and `/api/app-instances`) inclu
 
 Search is case-insensitive across display name, instance ID, app type, room and all general tags. Multiple space-separated terms may match different fields; all terms must match. Metadata is saved in the same revision-checked SQLite transaction as configuration and survives edits, enable/disable and service restarts.
 
+The example query `hallway schedule` finds the Hallway lights instance using its room and `schedule` tag.
+
+![Instance search for hallway schedule showing one matching automation out of three](screenshots/instance-search.png)
 
 ## Tunable control definitions
+
+The Hallway lights instance has two sliders and numeric inputs. One sets the illuminance below which the lights can turn on. The other sets the illuminance above which they can turn off.
+
+![Hallway lights tunables showing a turn-on threshold of 700 lux and a turn-off threshold of 950 lux](screenshots/tunables.png)
 
 App metadata declares the value contract and its control; instance JSON contains values only. For sliders, numeric bounds define the initial range and each instance can replace them; they are not app-enforced value caps. Other numeric controls retain their declared bounds. Value types and enum choices are enforced by the backend, while `ui.step` is a presentation hint. Registration owns a deep copy of the complete definition, so modifying a caller's original slices/maps after registration cannot change the catalogue. Changing app metadata requires rebuilding the host.
 

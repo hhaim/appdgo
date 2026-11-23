@@ -151,6 +151,22 @@ func (a *app) requestedProfile(c *appdgo.AppContext, now time.Time) string {
 	return ""
 }
 
+func (a *app) tuningContext(c *appdgo.AppContext, request appdgo.AppRequest) (appdgo.AppResponse, error) {
+	if request.Path != "tuning-context" || request.Method != "GET" {
+		return appdgo.AppResponse{}, appdgo.ErrNotFound
+	}
+	now, err := c.Now()
+	if err != nil {
+		return appdgo.AppResponse{}, err
+	}
+	state, _ := c.GetState(a.config.ClimateEntity)
+	mode := ""
+	if state.Usable && (state.Value == "cool" || state.Value == "heat") {
+		mode = state.Value
+	}
+	return appdgo.JSONResponse(200, map[string]string{"mode": mode, "profile": a.requestedProfile(c, now)})
+}
+
 func (a *app) evaluate(c *appdgo.AppContext) {
 	if a.phase != idle {
 		return

@@ -1,11 +1,11 @@
 # Water monitor
 
-Use the [disabled instance manifest](examples/water-monitor-instance.json) to import the `CWaterMonitor` instance into AppDGo. It uses the entity IDs and limits from the legacy `water_monitor` configuration. Enable PageFire in AppDGo settings before enabling the instance.
+Use the [disabled instance manifest](examples/water-monitor-instance.json) to import the `CWaterMonitor` instance into AppDGo. Replace the sample entity IDs and review the limits before enabling it. Enable PageFire in AppDGo settings before enabling the instance.
 
 | Input | How the app uses it |
 | --- | --- |
 | `sensor.water_total` | Nonnegative whole-liter cumulative meter. It must also report while idle, for example through attribute updates. |
-| `group.device_tracker` | The source that fed the legacy `at_home` event. Only `not_home` with usable data enables away checks. |
+| `group.example_presence` | The source that fed the legacy `at_home` event. Only `not_home` with usable data enables away checks. |
 | `switch.wbi_p1`, `switch.wbi_p2`, `switch.wbi_p3` | A confirmed ON or a recent confirmed shutoff qualifies for the irrigation allowance. Away checks require all configured taps to be known off and past grace. |
 | `sun.sun` | Home Assistant’s prediction for the sunset report. |
 | `variable.water_bursts`, `variable.water_leak_detector` | Outputs. The app calls `variable.set_variable` and schedules a return to zero one second after the request completes. It leaves restored values as found at startup. |

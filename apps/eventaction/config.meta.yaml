@@ -2,34 +2,41 @@ id: event-action
 schema_version: 1
 label: Event action
 tags: [events, buttons, automation]
-description: Run a configured sequence of Home Assistant service actions for matching event data.
-config_description: Choose the event, entity filter, optional payload match field, and fixed action rules. All settings require an app restart and are not tunables.
+description: Run an ordered set of Home Assistant service actions when event data or an entity state matches.
+config_description: Choose a trigger and configure its entity and action rules. Changes require an app restart.
 fields:
+  trigger:
+    type: select
+    label: Trigger
+    help: Match a Home Assistant event or the new value of the trigger entity.
+    default: event
+    options: [event, state]
+    apply: restart
+    ui: {section: fixed}
   event_type:
     type: string
-    required: true
     label: Event type
-    help: Exact Home Assistant event name.
+    help: Required for event triggers. Leave empty for state triggers.
     apply: restart
     ui: {section: fixed}
   entity_id:
     type: entity
     required: true
-    label: Event entity
-    help: Event data must contain this exact value in entity_id.
+    label: Trigger entity
+    help: Entity to watch for state triggers or to match in event data.
     apply: restart
     ui: {section: fixed}
   match_field:
     type: string
     label: Payload match field
-    help: Optional event data field such as click_type. Leave empty for a single wildcard rule.
+    help: Event data field such as click_type. Leave empty for a wildcard event rule or a state trigger.
     apply: restart
     ui: {section: fixed}
   rules:
     type: array
     required: true
     label: Event rules
-    help: Match a payload value and run its ordered actions. Values and actions are fixed until restart.
+    help: Match a payload or state value and run its ordered actions.
     min_items: 1
     max_items: 32
     items: {type: EventRule@1}
@@ -42,7 +49,7 @@ types:
         type: string
         required: true
         label: Match value
-        help: Exact payload value, or * to match any value.
+        help: Exact payload or state value, or * to match any value.
       actions:
         type: array
         required: true

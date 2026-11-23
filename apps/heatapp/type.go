@@ -128,6 +128,7 @@ func New(id string, config Config) (appdgo.AppSpec, error) {
 		ObserveUnavailable: true,
 		Initialize:         a.initialize,
 		PrepareConfig:      a.prepareConfig,
+		HTTP:               a.tuningContext,
 		Recreate:           func() (appdgo.AppSpec, error) { return New(id, config) },
 	}, nil
 }

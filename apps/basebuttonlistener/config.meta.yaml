@@ -1,0 +1,56 @@
+id: base-button-listener
+schema_version: 1
+label: Basement button
+tags: [buttons, lighting, media]
+description: Control the basement lights, AC helper, and TV from a button sensor or an on/off helper.
+config_description: Choose the trigger and output entities, then enter the TV's Wake-on-LAN address and HDMI source.
+fields:
+  button_entity:
+    type: entity
+    required: true
+    label: Button action sensor
+    help: A single click turns the basement on and a double click turns it off.
+    ui: {widget: entity_picker, section: fixed, domains: [sensor]}
+  control_entity:
+    type: entity
+    required: true
+    label: Basement on/off helper
+    help: A usable on or off transition controls the same devices as the button.
+    ui: {widget: entity_picker, section: fixed, domains: [input_boolean]}
+  lights_entity:
+    type: entity
+    required: true
+    label: Basement lights
+    help: Light, switch, or group to turn on and off.
+    ui: {widget: entity_picker, section: fixed, domains: [group, light, switch]}
+  ac_entity:
+    type: entity
+    required: true
+    label: AC request helper
+    help: Input boolean that requests basement AC operation.
+    ui: {widget: entity_picker, section: fixed, domains: [input_boolean]}
+  tv_entity:
+    type: entity
+    required: true
+    label: TV
+    help: Media player used for state monitoring, HDMI selection, and power off.
+    ui: {widget: entity_picker, section: fixed, domains: [media_player]}
+  tv_mac:
+    type: string
+    required: true
+    label: TV MAC address
+    help: Six-byte hardware address used by Wake-on-LAN.
+    ui: {section: fixed}
+  tv_broadcast_address:
+    type: string
+    required: true
+    label: Wake-on-LAN address
+    help: IPv4 destination for the wake packet.
+    ui: {section: fixed}
+  hdmi_source:
+    type: string
+    required: true
+    label: HDMI source
+    help: Exact source name reported by the TV.
+    default: HDMI 1
+    ui: {section: fixed}

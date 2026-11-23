@@ -22,7 +22,7 @@ async function settle(){for(let i=0;i<10;i++)await new Promise(setImmediate);}
 
 async function setup(t,{trackedEntities=[],entityDomains,backupRequest,bulkRequest}={}){
   const appType=copy(type);if(entityDomains)appType.fields.find(field=>field.name==='entity').ui.domains=entityDomains;
-  const errors=[],polls=[],writes=[],instances=[{id:'saved',name:'Saved demo',type:'playground',enabled:true,room_name:'neta',tags:['global','timer'],revision:1,schema_version:1,config:copy(config),slider_ranges:{brightness:{min:10,max:90}}}];
+  const errors=[],polls=[],writes=[],instances=[{id:'saved',name:'Saved demo',type:'playground',enabled:true,room_name:'bedroom',tags:['global','timer'],revision:1,schema_version:1,config:copy(config),slider_ranges:{brightness:{min:10,max:90}}}];
   const console=new VirtualConsole();console.on('jsdomError',error=>errors.push(error));
   const dom=new JSDOM(fs.readFileSync(path.join(assets,'index.html'),'utf8'),{url:'http://localhost:8080/?view=apps',runScripts:'outside-only',virtualConsole:console});
   const w=dom.window,d=w.document;
@@ -222,7 +222,7 @@ test('tunable changes update JSON and survive status polling without rebuilding 
 
 test('type descriptions remain read-only and instance search matches room plus tags',async t=>{
   const ui=await setup(t);
-  ui.input('instance-search','neta timer');assert.equal(ui.d.querySelectorAll('#app-list tr[data-select-instance]').length,1);
+  ui.input('instance-search','bedroom timer');assert.equal(ui.d.querySelectorAll('#app-list tr[data-select-instance]').length,1);
   ui.input('instance-search','missing');assert.match(ui.get('app-list').textContent,/No instances match/);
   ui.d.querySelector('.sidebar [data-view="app-types"]').click();ui.input('app-type-search','testing');
   ui.d.querySelector('#app-type-list [data-select-type="playground"]').click();
@@ -316,6 +316,22 @@ test('new IDs are suggested and stale edits offer an explicit reload',async t=>{
   ui.get('save-instance').click();await settle();
   assert.match(ui.get('instance-form-feedback').textContent,/changed since/);assert.equal(ui.get('reload-instance').hidden,false);
   ui.get('reload-instance').click();await settle();assert.equal(ui.get('config-field-message').value,'External edit');
+});
+
+test('external tuning refreshes an open slider and preserves unsaved edits',async t=>{
+  const ui=await setup(t);
+  ui.d.querySelector('[data-select-instance="saved"]').click();
+  const poll=async()=>{for(const refresh of ui.polls)await refresh();await settle();};
+  ui.instances[0].revision=2;ui.instances[0].config.brightness=61;
+  await poll();
+  assert.equal(ui.get('config-field-brightness').value,'61');
+  assert.equal(ui.get('config-field-brightness-slider').value,'61');
+
+  ui.input('config-field-brightness','65');
+  ui.instances[0].revision=3;ui.instances[0].config.brightness=62;
+  await poll();
+  assert.equal(ui.get('config-field-brightness').value,'65');
+  assert.equal(ui.get('config-field-brightness-slider').value,'65');
 });
 
 test('complete instance JSON loads a review draft and creates through the normal save action',async t=>{

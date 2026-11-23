@@ -171,6 +171,17 @@ func (a *app) requestedProfile(c *appdgo.AppContext) profile {
 	return ""
 }
 
+func (a *app) tuningContext(c *appdgo.AppContext, request appdgo.AppRequest) (appdgo.AppResponse, error) {
+	if request.Path != "tuning-context" || request.Method != "GET" {
+		return appdgo.AppResponse{}, appdgo.ErrNotFound
+	}
+	selected := profile("")
+	if !a.awaitingSchedule {
+		selected = a.requestedProfile(c)
+	}
+	return appdgo.JSONResponse(200, map[string]string{"mode": string(a.config.Mode), "profile": string(selected)})
+}
+
 func (a *app) demand(c *appdgo.AppContext, p profile, output appdgo.Power) phase {
 	if p == "" {
 		if a.phase == idle {

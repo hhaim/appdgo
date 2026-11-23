@@ -2,6 +2,8 @@
 .agents
 .env
 .env.*
+appdgo-instances.yaml
+appdgo-instances.yml
 data
 bin
 appdgo

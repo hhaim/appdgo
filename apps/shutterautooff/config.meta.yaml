@@ -1,0 +1,58 @@
+id: shutter-auto-off
+schema_version: 1
+label: Shutter auto off
+tags: [shutters, schedule, automation]
+description: Open a shutter group for configured schedule windows and close it only if this app opened it.
+config_description: The app preserves the current shutter state at startup and waits for the next schedule transition. The enable helper gates actions at schedule boundaries.
+types:
+  ShutterSchedule@1:
+    fields:
+      rules:
+        type: array
+        required: true
+        label: Event windows
+        help: Event-template windows expanded from Hebcal events.
+        min_items: 1
+        max_items: 64
+        items:
+          type: object
+          fields:
+            start:
+              type: object
+              required: true
+              label: Start
+              help: Start time for the event day.
+              fields:
+                t: {type: time, required: true, label: Time, help: Local event-window start time., ui: {widget: time_picker}}
+                d: {type: integer, required: true, minimum: 0, maximum: 0, default: 0, label: Day, help: Day zero selects the Hebcal event template.}
+            end:
+              type: object
+              required: true
+              label: End
+              help: End time for the event day.
+              fields:
+                t: {type: time, required: true, label: Time, help: Local event-window end time., ui: {widget: time_picker}}
+                d: {type: integer, required: true, minimum: 0, maximum: 0, default: 0, label: Day, help: Day zero selects the Hebcal event template.}
+            mode: {type: string, label: Mode, help: Schedule mode., default: default}
+fields:
+  output:
+    type: entity
+    required: true
+    label: Shutter group
+    help: The Home Assistant group controlled by this app.
+    apply: restart
+    ui: {widget: entity_picker, section: fixed, domains: [group]}
+  enable_entity:
+    type: entity
+    required: true
+    label: Enable helper
+    help: Scheduled actions run only when this input_boolean is on at the schedule boundary.
+    apply: restart
+    ui: {widget: entity_picker, section: fixed, domains: [input_boolean]}
+  schedule:
+    type: ShutterSchedule@1
+    required: true
+    label: Shutter schedule
+    help: Editable event-window times for day 0 (Shabbat/Hebcal event template); this is not a daily schedule. Startup reconciliation is fixed off to preserve the current state until the next schedule transition.
+    apply: restart
+    ui: {widget: schedule_editor, section: tunable}

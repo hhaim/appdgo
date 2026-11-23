@@ -1,0 +1,50 @@
+id: light-app
+schema_version: 1
+label: Scheduled light control
+tags: [lighting, illuminance, schedule]
+description: Control a light, switch or group from measured illuminance during scheduled windows.
+config_description: Choose the lux sensor, the controlled entity and the operating schedule. Set separate ON and OFF thresholds to leave a range where the current state is held.
+fields:
+  lux_sensor:
+    type: entity
+    required: true
+    label: Illuminance sensor
+    help: A Home Assistant sensor whose state is a numeric reading in lux.
+    apply: restart
+    ui: {widget: entity_picker, section: fixed, domains: [sensor]}
+  output:
+    type: entity
+    required: true
+    label: Controlled output
+    help: A light, switch or group with an observable ON or OFF state.
+    apply: restart
+    ui: {widget: entity_picker, section: fixed, domains: [light, switch, group]}
+  schedule:
+    type: Schedule@1
+    required: true
+    label: Operating schedule
+    help: Check at the start of a window and every 30 minutes while it is open. Day 0 rules use Hebcal events. Closing a window stops checks.
+    apply: restart
+    ui: {widget: schedule_editor, section: fixed}
+  turn_on_below_lux:
+    type: integer
+    required: true
+    label: Turn on below
+    help: Request ON when the observed output is OFF and illuminance is strictly below this value. Must be lower than the OFF threshold. Applies at the next check.
+    default: 700
+    minimum: 0
+    maximum: 2000
+    unit: lx
+    apply: live
+    ui: {widget: slider, step: 1, show_number_input: true, section: tunable}
+  turn_off_above_lux:
+    type: integer
+    required: true
+    label: Turn off above
+    help: Request OFF when the observed output is ON and illuminance is strictly above this value. Must be higher than the ON threshold. Applies at the next check.
+    default: 950
+    minimum: 0
+    maximum: 2000
+    unit: lx
+    apply: live
+    ui: {widget: slider, step: 1, show_number_input: true, section: tunable}

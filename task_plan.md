@@ -56,7 +56,7 @@ Goal: share one G1 runtime across independent Go app objects; preserve immediate
 
 Decisions: private app fields are sufficient; no durable per-app state requested. RunAt runs once at the next local clock occurrence. RunIt repeats daily at that clock time. GetState never performs I/O. State old/new transition filters already exist. Existing tick policy remains one wheel advancement per received tick.
 
-Working copies: /private/tmp/appdgo-api-work (implementation) and /private/tmp/appdgo-api-base (unchanged baseline). Copy reviewed changed files back to $HOME/scratch/appdgo after checks.
+Working copies: /private/tmp/appdgo-api-work (implementation) and /private/tmp/appdgo-api-base (unchanged baseline). Copy reviewed changes back to the checkout after checks.
 
 Additional decisions: user requests one folder per app with main.go plus optional helpers. Move SimpleTimerOff to apps/simpletimeroff/main.go; add apps/eventservice/main.go and a shared-runtime examples/multiapp host. A preliminary full test run compiled but loopback socket creation was denied by the sandbox; rerun integration checks with sandbox approval for local fake-HA sockets.
 
@@ -74,7 +74,7 @@ Final app checks (2026-11-05): `go test -race ./...`, `go vet ./...`, both host 
 
 Additional request: estimate Docker resources for one simple app and five entities. Docker daemon is stopped; measure an isolated native equivalent and stripped Linux binary, report Docker figures as estimates.
 
-Resource check complete: native one-app/five-entity/active-timer samples at idle, 1 update/s + UI polling and 10 updates/s + polling; Docker is stopped. Results and explicit Docker estimates recorded in docs/resource-estimate.md. Implementation installed into $HOME/scratch/appdgo and changed source/assets byte-checked against the reviewed working copy.
+Resource check complete: native one-app/five-entity/active-timer samples at idle, 1 update/s + UI polling and 10 updates/s + polling; Docker is stopped. Results and explicit Docker estimates recorded in docs/resource-estimate.md. Implementation installed into the checkout and changed source/assets byte-checked against the reviewed working copy.
 
 ## Counters, notifications, configured app types and conversion review — 2026-11-05
 
@@ -94,7 +94,7 @@ Verification in progress: the full Go race suite passed for the new platform. Br
 
 Final checks passed: full race suite, vet, both host builds and desktop/mobile browser flow. Source conflict check found none. The pending install copies only reviewed changed files; the existing Docker deployment and live HA/PageFire services are untouched.
 
-Status: implementation and heat_app.py conversion review complete; installed into $HOME/scratch/appdgo.
+Status: implementation and heat_app.py conversion review complete; installed into the checkout.
 
 ## Remaining SDK support except domain-wide subscriptions — 2026-11-05
 
@@ -117,7 +117,7 @@ User clarification: Sunday-first numbering (Sunday=1 … Saturday=7) is intentio
 
 Updated conversion matrix: 31 pass, one failure as written (TrackerNotification's excluded domain-wide watcher). These are feasibility results, not completed Python ports. Browser captures: /private/tmp/appdgo-support-ui. No live HA/PageFire requests or deployment changes.
 
-Installation: source comparison found no concurrent conflicts. Copy only reviewed changed source/tests/docs from the staging worktree into $HOME/scratch/appdgo, then byte-verify.
+Installation: source comparison found no concurrent conflicts. Copy only reviewed changed source/tests/docs from the staging worktree into the checkout, then byte-verify.
 
 
 ## Post-infrastructure heat_app.py re-review — 2026-11-05
@@ -129,7 +129,7 @@ Goal: independently inspect every legacy app/helper against installed SDK behavi
 - [x] Update per-class feasibility, hard blockers versus ordinary porting work, source defects and validation limits.
 - [x] Verify table coverage and relevant existing checks; install reviewed documentation with a concurrent-edit check.
 
-Working directory: /private/tmp/appdgo-rereview-20261105; actual repository is $HOME/scratch/appdgo. The supplied Documents cwd is absent. No errors encountered.
+Re-review completed in a temporary checkout.
 
 Findings: all 32 class definitions and ada.schedule/temp_sensor/temp/util were inspected. 29/30 app classes plus both helpers remain feasible under the installed SDK contract. The excluded domain tracker needs an explicit configured list. apps.yaml has 38 uncommented heat_app blocks using 27 classes, but repeats track_alarm at lines 172/398; 37 distinct names, all using supported classes. One runtime admits only 32 app instances. Additional documented porting conditions: strict readiness of declared dependencies, transient Hebcal events, command/read separation, pulse writes, source early-return/timer/enable/sanity issues and required external HA services.
 

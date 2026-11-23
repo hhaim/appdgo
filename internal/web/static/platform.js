@@ -369,6 +369,10 @@
         for(const type of types) { const option=document.createElement("option");option.value=type.id;option.textContent=type.name;$("instance-type").append(option); }
         $("instance-type").value=selection;
       }
+      if(editing&&!instanceDirty&&!saving&&!$("apps-view").hidden) {
+        const latest=instances.find(instance=>instance.id===editing.id);
+        if(latest&&latest.revision!==editing.revision)openEditor(latest.type,latest,{force:true,full:fullSettings,scroll:false});
+      }
       $("create-instance").disabled=!types.length;
       if(!pagefireDirty&&!pagefireSaving) {pagefireRevision=pf.revision;$("pagefire-url").value=pf.url;$("pagefire-enabled").checked=pf.enabled;}
       $("pagefire-key").placeholder=pf.key_configured?"Saved key · enter only to replace":"Enter ingestion key";

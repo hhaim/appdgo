@@ -6,7 +6,7 @@
   "schema_version": 1,
   "config": {
     "enabled": "input_boolean.wbi_enabled",
-    "water_meter": "sensor.water_total_external_norm",
+    "water_meter": "sensor.example_irrigation_meter",
     "m_temp_celsius": 31,
     "m_temp_hours": 13,
     "minimum_run_minutes": 0.2,
@@ -15,7 +15,7 @@
       {
         "name": "p1",
         "switch": "switch.wbi_p1",
-        "start_time": "05:45:00",
+        "start_time": "06:00:00",
         "days": [2, 5],
         "queue_sensor": "sensor.wb_irrigation_p1",
         "manual_duration_helper": "input_number.wbi_p1_duration",

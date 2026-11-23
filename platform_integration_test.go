@@ -25,7 +25,7 @@ func TestInstanceRoomAndTagsSurviveEditsAndRestore(t *testing.T) {
 	if err := apps.RegisterTypes(ctx, r); err != nil {
 		t.Fatal(err)
 	}
-	in := appdgo.InstanceInput{ID: "neta-timer", Type: "event-service", Name: "Neta timer", RoomName: " neta ", Tags: []string{" global ", "timer", "GLOBAL", ""}, Config: json.RawMessage(`{"event_type":"test","entity_id":"light.test","domain":"light","service":"turn_on"}`)}
+	in := appdgo.InstanceInput{ID: "bedroom-timer", Type: "event-service", Name: "Bedroom timer", RoomName: " bedroom ", Tags: []string{" global ", "timer", "GLOBAL", ""}, Config: json.RawMessage(`{"event_type":"test","entity_id":"light.test","domain":"light","service":"turn_on"}`)}
 	save := func(create bool) {
 		t.Helper()
 		op, err := r.SaveInstance(ctx, in, create)
@@ -51,7 +51,7 @@ func TestInstanceRoomAndTagsSurviveEditsAndRestore(t *testing.T) {
 			t.Fatal("incorrect instance metadata", string(raw))
 		}
 	}
-	check(r, "neta", []string{"global", "timer"}, 1)
+	check(r, "bedroom", []string{"global", "timer"}, 1)
 	in.ExpectedRevision, in.RoomName, in.Tags = 1, "main", []string{"evening"}
 	save(false)
 	check(r, "main", []string{"evening"}, 2)

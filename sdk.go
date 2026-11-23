@@ -43,9 +43,13 @@ type AppSpec struct {
 	ReadDependencies []string
 	// ObserveUnavailable keeps callbacks/HTTP active after initialization when
 	// a dependency becomes unusable. The app must check StateSnapshot.Usable.
-	// Initial startup still waits for every declared dependency to be usable.
+	// Initial startup still waits unless AllowUnavailableInputs is also set.
 	ObserveUnavailable bool
-	Initialize         func(*AppContext) error
+	// AllowUnavailableInputs starts and dispatches after HA synchronization
+	// even when a tracked dependency is missing or unavailable. The app must
+	// check input validity before acting on it.
+	AllowUnavailableInputs bool
+	Initialize             func(*AppContext) error
 	// PrepareConfig runs in G1 without mutation or I/O. Its returned function
 	// installs an independent typed config after commit, without failure or I/O.
 	PrepareConfig func(json.RawMessage) (func(), error)
@@ -387,6 +391,9 @@ func (r *Runtime) initializeApps() {
 func (r *Runtime) appReady(a *appInstance) bool {
 	if !r.status.Ready {
 		return false
+	}
+	if a.spec.AllowUnavailableInputs {
+		return true
 	}
 	for _, id := range a.spec.ReadDependencies {
 		if state, ok := r.cache[id]; !ok || !state.Usable {

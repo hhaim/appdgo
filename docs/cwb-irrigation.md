@@ -1,6 +1,6 @@
 # Weather-based irrigation
 
-The `cwb-irrigation` app type ports `CWBIrrigation` from AppDaemon. The [disabled instance manifest](examples/cwb-irrigation-instance.json) maps the three configured taps. Disable the AppDaemon instance before enabling the AppDGo instance so each switch has one controller. Keep the Home Assistant `wb_irrigation` and `variable` integrations for the weather queues and usage totals.
+The `cwb-irrigation` app type ports `CWBIrrigation` from AppDaemon. The [disabled instance manifest](examples/cwb-irrigation-instance.json) shows a three-tap configuration. Replace the sample entities, times, and weekdays with your own settings. Disable the AppDaemon instance before enabling the AppDGo instance so each switch has one controller. Keep the Home Assistant `wb_irrigation` and `variable` integrations for the weather queues and usage totals.
 
 ## Inputs and tunables
 
@@ -38,4 +38,4 @@ A scheduled start skips a tap that already has a run or shutdown in progress. An
 
 ## Accounting
 
-`variable.wbi_last_duration_pN` remains a cumulative total. It now adds elapsed minutes between observed ON and OFF, including early manual stops. `sensor.water_total_external_norm` provides a shared meter reading. Each `variable.wbi_water_pN` gets the meter delta only when no other configured tap overlaps the run or loses observation during it. The shared meter also measures any other draw on that line. Unusable readings and negative deltas are skipped. App logs and counters expose observed runs, confirmed closures, OFF retries and failures.
+`variable.wbi_last_duration_pN` remains a cumulative total. It now adds elapsed minutes between observed ON and OFF, including early manual stops. `sensor.example_irrigation_meter` provides a shared meter reading. Each `variable.wbi_water_pN` gets the meter delta only when no other configured tap overlaps the run or loses observation during it. The shared meter also measures any other draw on that line. Unusable readings and negative deltas are skipped. App logs and counters expose observed runs, confirmed closures, OFF retries and failures.

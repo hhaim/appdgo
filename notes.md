@@ -203,7 +203,7 @@ Docker was stopped. Equivalent native one-app/five-entity measurements on M4 Pro
 - Per-app values and metadata use existing G1 JSON snapshots and Prometheus exports with app/app_type labels. HA reconnects, target reinitialization and live edits retain values; app replacement/process restart resets them. EventService demonstrates invocations_total.
 - Apps → Your apps → Counters opens the auto-refreshing debug panel with runtime/static/dynamic values and descriptions. Switching apps ignores stale responses. Desktop/mobile browser checks verify values, HELP metadata, metrics and automatic refresh after an invocation.
 - Full go test -race ./..., go vet ./..., both host builds and JS syntax passed against fake HA/PageFire services. A final targeted browser race check passed after layout adjustments. Screenshots: /private/tmp/sdk-counts-ui/dynamic-counters-{desktop,mobile}.png. See docs/app-platform.md for the API and Grafana queries.
-- The chat's configured workspace path is missing; actual checkout is $HOME/scratch/appdgo. Work was staged and source fingerprints checked before installation. No deployment or live HA actions were performed.
+- Work was staged and source fingerprints checked before installation. No deployment or live HA actions were performed.
 
 
 ## Simulator implementation notes (2026-11-05)

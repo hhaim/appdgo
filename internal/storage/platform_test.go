@@ -95,7 +95,7 @@ PRAGMA user_version=3;`)
 	if a.RoomName != "" || a.Tags == nil || len(a.Tags) != 0 || a.Revision != 7 || string(a.Config) != `{"limit":2000}` {
 		t.Fatal("migration changed existing data or metadata defaults", a)
 	}
-	a.RoomName, a.Tags = "neta", []string{"global", "timer"}
+	a.RoomName, a.Tags = "bedroom", []string{"global", "timer"}
 	if _, err = SaveApp(store.DB, a, 7, false); err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +106,7 @@ PRAGMA user_version=3;`)
 	}
 	defer store.Close()
 	apps, _, err = store.LoadPlatform()
-	if err != nil || len(apps) != 1 || apps[0].RoomName != "neta" || !reflect.DeepEqual(apps[0].Tags, a.Tags) || apps[0].Revision != 8 || string(apps[0].Config) != string(a.Config) {
+	if err != nil || len(apps) != 1 || apps[0].RoomName != "bedroom" || !reflect.DeepEqual(apps[0].Tags, a.Tags) || apps[0].Revision != 8 || string(apps[0].Config) != string(a.Config) {
 		t.Fatal("instance metadata did not survive reopen", apps, err)
 	}
 }
@@ -141,7 +141,7 @@ func TestVersionFourSliderRangeMigrationAndReopen(t *testing.T) {
 	}
 	_, err = db.Exec(`CREATE TABLE app_instances(id TEXT PRIMARY KEY,type_id TEXT NOT NULL,name TEXT NOT NULL,enabled INTEGER NOT NULL,revision INTEGER NOT NULL,config_json TEXT NOT NULL,schema_version INTEGER NOT NULL,room_name TEXT NOT NULL,tags_json TEXT NOT NULL);
 CREATE TABLE pagefire_settings(id INTEGER PRIMARY KEY,revision INTEGER,url TEXT,ingestion_key TEXT,enabled INTEGER);
-INSERT INTO app_instances VALUES('legacy','test','Legacy',1,9,'{"level":60}',1,'neta','["timer"]');
+INSERT INTO app_instances VALUES('legacy','test','Legacy',1,9,'{"level":60}',1,'bedroom','["timer"]');
 PRAGMA user_version=4;`)
 	if err != nil {
 		t.Fatal(err)
@@ -152,7 +152,7 @@ PRAGMA user_version=4;`)
 		t.Fatal(err)
 	}
 	apps, _, err := store.LoadPlatform()
-	if err != nil || len(apps) != 1 || apps[0].Revision != 9 || apps[0].RoomName != "neta" || len(apps[0].SliderRanges) != 0 || string(apps[0].Config) != `{"level":60}` {
+	if err != nil || len(apps) != 1 || apps[0].Revision != 9 || apps[0].RoomName != "bedroom" || len(apps[0].SliderRanges) != 0 || string(apps[0].Config) != `{"level":60}` {
 		t.Fatal("migration lost existing instance data", apps, err)
 	}
 	apps[0].SliderRanges = map[string]model.SliderRange{"level": {Min: 10, Max: 90}}

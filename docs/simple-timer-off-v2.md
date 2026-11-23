@@ -4,10 +4,10 @@ Create one `simple-timer-off-v2` instance for each switch. The switch starts its
 
 | Legacy instance | Switch | Import manifest |
 | --- | --- | --- |
-| `bath_room1_parent_auto_off` | `switch.bath_switch` | [Parents’ bathroom](examples/bath-room1-parent-auto-off-instance.json) |
-| `bath_kids_switch_auto_off` | `switch.bath_kid_switch` | [Kids’ bathroom](examples/bath-kids-switch-auto-off-instance.json) |
+| `bath_room1_parent_auto_off` | `switch.example_bathroom_one` | [Parents’ bathroom](examples/bath-room1-parent-auto-off-instance.json) |
+| `bath_kids_switch_auto_off` | `switch.example_bathroom_two` | [Kids’ bathroom](examples/bath-kids-switch-auto-off-instance.json) |
 
-Both manifests are disabled and use `input_number.heat_timer_time`, configured in Home Assistant for 5–20 minutes. Import each manifest in App instances. Disable the corresponding Python automation before enabling its Go instance so each switch has one countdown owner.
+Both manifests are disabled and use `input_number.heat_timer_time`, configured in Home Assistant for 5–20 minutes. Import each manifest in App instances and replace the sample switch and timer helper with your own entities. Disable the corresponding Python automation before enabling its Go instance so each switch has one countdown owner.
 
 | State or event | Action |
 | --- | --- |

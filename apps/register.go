@@ -4,6 +4,7 @@ package apps
 
 import (
 	"appdgo"
+	"appdgo/apps/basebuttonlistener"
 	boilerautomation "appdgo/apps/bolier"
 	"appdgo/apps/cwbirrigation"
 	"appdgo/apps/eventaction"
@@ -11,9 +12,11 @@ import (
 	"appdgo/apps/heatapp"
 	"appdgo/apps/humidityswitch"
 	"appdgo/apps/inverteracapp"
+	"appdgo/apps/lightapp"
 	"appdgo/apps/outdoorlampwithpir"
 	"appdgo/apps/pirtimeroff"
 	"appdgo/apps/shabbatnotice"
+	"appdgo/apps/shutterautooff"
 	"appdgo/apps/simpletimeroff"
 	"appdgo/apps/simpletimeroffv2"
 	"appdgo/apps/tunableplayground"
@@ -22,7 +25,7 @@ import (
 )
 
 func RegisterTypes(ctx context.Context, runtime *appdgo.Runtime) error {
-	for _, definition := range []appdgo.AppType{simpletimeroff.Type(), simpletimeroffv2.Type(), eventservice.Type(), eventaction.Type(), tunableplayground.Type(), pirtimeroff.Type(), outdoorlampwithpir.Type(), boilerautomation.Type(), cwbirrigation.Type(), watermonitor.Type(), heatapp.Type(), humidityswitch.Type(), inverteracapp.Type(), shabbatnotice.Type()} {
+	for _, definition := range []appdgo.AppType{simpletimeroff.Type(), simpletimeroffv2.Type(), eventservice.Type(), eventaction.Type(), tunableplayground.Type(), pirtimeroff.Type(), outdoorlampwithpir.Type(), boilerautomation.Type(), cwbirrigation.Type(), watermonitor.Type(), heatapp.Type(), humidityswitch.Type(), inverteracapp.Type(), shabbatnotice.Type(), shutterautooff.Type(), basebuttonlistener.Type(), lightapp.Type()} {
 		if err := runtime.RegisterType(ctx, definition); err != nil {
 			return err
 		}

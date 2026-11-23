@@ -5,7 +5,7 @@
   "enabled": false,
   "schema_version": 1,
   "config": {
-    "switch": "switch.bath_switch",
+    "switch": "switch.example_bathroom_one",
     "input_time": "input_number.heat_timer_time"
   }
 }

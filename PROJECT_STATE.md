@@ -1,6 +1,6 @@
 # AppDGo project handoff
 
-Updated 2026-11-20. The canonical checkout is `/Users/hhaim/scratch/appdgo`. Start new Codex tasks from the local project attached to that folder. Check `pwd` on the first task. The old Documents project contains task snapshots. The attempt to change its folder failed, so this handoff does not assume its desktop settings were saved.
+Updated 2026-11-20. This handoff covers the PIR timer, Boiler automation, and SQLite recovery.
 
 ## Where to start
 
@@ -32,7 +32,7 @@ Updated 2026-11-20. The canonical checkout is `/Users/hhaim/scratch/appdgo`. Sta
 
 - The Boiler tab and simulated entities from the old work snapshot are integrated in [internal/hasssim](internal/hasssim). The tab controls temperature, solar production, HA temperature limits, automatic enable, the simulated switch, and Hebcal. It displays the observed switch state and efficiency. Simulated notifications appear in the event feed.
 - New homes seed the demo inputs. Older homes receive missing Boiler and Hebcal inputs without replacing saved entity values or attributes. The Home tab retains the PIR-compatible Hebcal controls and event behavior. The Boiler tab can send `pre` separately from changing retained Shabbat state.
-- Start the local simulator with `./b run_sim` when ready. Create a **Boiler automation** instance in AppDGo's simulation profile using the [simulated entity IDs](docs/boiler-automation.md#existing-instance-values). The automatically seeded **Sim boiler timer** is a separate demo. Leave its start trigger off while exercising the Boiler app. Use the [simulation guide](docs/simulator.md#simulate-boiler-automation) for the input and expected output sequence.
+- Start the local simulator with `./b run_sim` when ready. Create a **Boiler automation** instance in AppDGo's simulation profile using the [simulated entity IDs](docs/boiler-automation.md#example-instance-values). The automatically seeded **Sim boiler timer** is a separate demo. Leave its start trigger off while exercising the Boiler app. Use the [simulation guide](docs/simulator.md#simulate-boiler-automation) for the input and expected output sequence.
 - The merged Boiler flow has not been exercised end to end in a running simulator. Before enabling a real instance, verify startup OFF, threshold transitions, overtemperature, the watchdog, and Shabbat handling with simulated entities. Startup OFF also needs review when required inputs are unavailable, because runtime hydration can delay initialization.
 
 ## Guidance for future apps
@@ -47,4 +47,4 @@ The [SQLite disaster recovery workflow](docs/sqlite-disaster-recovery.md) suppor
 
 ## Build and verification
 
-The AppDGo and HASS simulator command packages build with `/opt/homebrew/bin/go` (Go 1.26.2). The `go` first on PATH during the handoff was Go 1.18.3, which cannot read the project's Go 1.25 module declaration. The simulator JavaScript syntax and Git diff whitespace checks passed.
+The AppDGo and HASS simulator command packages built with Go 1.26.2. The module requires Go 1.25 or newer. The simulator JavaScript syntax and Git diff whitespace checks passed.

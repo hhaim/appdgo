@@ -1,0 +1,23 @@
+{
+  "instances": [
+    {
+      "id": "shutter_auto_off",
+      "type": "shutter-auto-off",
+      "name": "Shutter auto off",
+      "enabled": false,
+      "config": {
+        "output": "group.example_room_shutters",
+        "enable_entity": "input_boolean.example_shutter_schedule_enabled",
+        "schedule": {
+          "rules": [
+            {
+              "mode": "default",
+              "start": {"t": "00:00:00", "d": 0},
+              "end": {"t": "07:00:00", "d": 0}
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -27,14 +27,14 @@ The legacy `sensor_eff_solar` variable remains an optional compatibility field. 
 
 The runtime waits for every declared read dependency, including `hebcal.hebcal` and `sun.sun`, to have usable cached state before initialization. Once initialized, the app remains active through later unavailable input states and uses the legacy numeric fallbacks where applicable. A missing or unusable Hebcal state causes a safety OFF request and skips normal control.
 
-## Existing instance values
+## Example instance values
 
-The legacy entity IDs are entered unchanged in the app configuration:
+Replace these example entity IDs with your Home Assistant entities:
 
 ```json
 {
-  "switch": "switch.b0",
-  "temp": "sensor.btemp0",
+  "switch": "switch.example_boiler",
+  "temp": "sensor.example_boiler_temperature",
   "input_automation": "input_boolean.boiler_auto_enable",
   "input_temp_min": "input_number.boiler_temp_min",
   "input_temp_max": "input_number.boiler_temp_max",
