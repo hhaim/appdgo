@@ -10,15 +10,17 @@ That’s the workflow I missed when I used AppDaemon. I used to write automation
 
 The goal of AppDGo is to **simulate home automation scenarios and verify their behavior before deploying them**. I started by porting simple AppDaemon automations to see whether the workflow held up. From there, I could tackle more complex scenarios by describing the intended behavior, having AI help implement it, and testing what the automation does under simulated conditions. AppDGo runs the automation logic separately, so I can deploy changes without restarting Home Assistant.
 
-### Additional benefits
+### What you can do
 
-- Lower runtime overhead with Go, with potential energy savings.
-- Adjustable settings in the UI through controls like sliders and dropdowns.
-- Database-backed configuration.
-- Notifications sent directly from automations.
-- Per-automation metrics for Grafana dashboards.
-- A UI for adding new automation instances.
-- Future integrations include an MCP interface for AI tools to update automations and MQTT support for devices and services.
+- **Try automations in a simulated home.** Change sensor values, fire Home Assistant events, and watch the resulting service calls and state changes. Speed up relative app timers to try longer countdowns. [Simulator guide](docs/simulator.md)
+- **Test schedules and failures with a controlled clock.** Run scenarios covering weeks or years of automation, daylight saving transitions, and Home Assistant connection failures. [System tests](docs/system-testing.md)
+- **Configure and tune individual apps.** Create instances in the UI and adjust settings with sliders or dropdowns. Supported changes apply live. Changes that need a restart are saved as pending so you can restart the affected app when ready. [Configuration lifecycle](docs/configuration-metadata.md#save-and-live-apply)
+- **Tune apps through MCP.** Ask an AI tool to find an app and preview a change, such as setting the hallway lights’ turn-on threshold to 600 lux. The local MCP bridge can apply changes to explicitly allowed instances. [MCP setup](docs/app-platform.md#tuning-apps-through-mcp)
+- **Stage a migration with YAML.** Export individual instances or preview a bulk import of converted AppDaemon configurations. Stage the imported instances disabled and enable them one at a time. [Conversion workflow](docs/heat-app-conversion-review.md#import-the-converted-instances)
+- **Recover after a disconnect or restore from backup.** On reconnect, AppDGo resynchronizes with Home Assistant and starts fresh app instances using their startup policies. Back up and restore saved SQLite configuration from Settings or the CLI. [Runtime recovery](docs/runtime-reference.md#ha-recovery-and-command-admission) · [Backup and restore](docs/sqlite-disaster-recovery.md)
+- **Monitor automations.** Send notifications and incident updates directly to PageFire. Inspect per-app counters in the UI or scrape them with Prometheus for Grafana dashboards. [Notifications](docs/app-platform.md#pagefire-delivery) · [Counters](docs/app-platform.md#dynamic-sdk-counters)
+
+Lower runtime overhead and potential energy savings are goals for the Go implementation. MQTT integration is a future goal.
 
 ## UI snapshots
 
@@ -82,9 +84,35 @@ func newPIRTimerOff() (appdgo.AppSpec, error) {
 
 ## Run
 
+On a fresh checkout, copy `.env.example` to `.env` and set a local `HASS_SIM_TOKEN`. [Simulator setup](docs/simulator.md#profiles-and-persistence)
+
 With Docker and Docker Compose, start the simulated home with `./b run_sim`. Open [AppDGo](http://127.0.0.1:8081) and the [simulated home controls](http://127.0.0.1:8124).
 
 To connect to your own Home Assistant, run `./b run`, open [AppDGo](http://127.0.0.1:8080), and enter your server URL, access token, and timezone under **Settings**.
+
+## Built-in apps
+
+Choose a type under **App instances → New instance** to configure it for your home.
+
+| App | What it does |
+| --- | --- |
+| [Basement button](apps/basebuttonlistener) | Controls basement lights, an AC helper, and a TV from a button sensor or on/off helper. |
+| [Boiler automation](docs/boiler-automation.md) | Controls a boiler using temperature thresholds, solar production, and a runtime watchdog. |
+| [Event action](docs/event-action.md) | Runs an ordered list of Home Assistant service calls when an event or entity state matches. |
+| [Event service](apps/eventservice) | Calls a Home Assistant service on an event and optionally at a daily time. |
+| [HeatApp](docs/heat-app.md) | Controls an AC switch using indoor heat index and manual or scheduled profiles. |
+| [Humidity switch](docs/humidity-switch.md) | Controls a switch based on humidity, with separate on and off thresholds, quiet hours, and Shabbat protection. |
+| [Inverter AC](docs/inverter-ac-app.md) | Runs a climate entity in timed heating or cooling cycles based on indoor and outdoor heat indexes. |
+| [Outdoor lamp with PIR](docs/outdoor-lamp-with-pir.md) | Controls an output on a schedule and lets motion override it after dark. |
+| [PIR timer off](docs/pir-timer-off.md) | Turns off a light, switch, or climate entity after a countdown that motion can extend. |
+| [Scheduled light control](docs/light-app.md) | Turns a light, switch, or group on or off based on measured illuminance during scheduled windows. |
+| [Shabbat notices](apps/shabbatnotice) | Sends notifications when the retained Hebcal Shabbat or holiday state changes. |
+| [Shutter auto off](apps/shutterautooff/docs/shutter-auto-off.md) | Opens a shutter group during scheduled windows and closes it if the app opened it. |
+| [Simple timer off](apps/simpletimeroff) | Starts a countdown from a separate input, then turns off the selected switches. |
+| [Simple timer off v2](docs/simple-timer-off-v2.md) | Turns off a switch after it has been on for a configured duration. |
+| [Tunable playground](docs/configuration-metadata.md#inert-tunable-playground-app) | Demonstrates sliders, dropdowns, and other controls without operating devices. |
+| [Water monitor](docs/water-monitor.md) | Measures water usage and reports high or sustained flow to PageFire. |
+| [Weather-based irrigation](docs/cwb-irrigation.md) | Runs irrigation taps based on a weather-derived water deficit or a manual switch activation. |
 
 ## Documentation
 
