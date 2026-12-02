@@ -11,7 +11,7 @@ const path = require('node:path');
     const page = await context.newPage();
     const errors=[]; page.on('pageerror',error=>{errors.push(error.message);console.error('Page error:',error.message);});
     page.on('response',response=>{if(response.status()>=400)console.error('HTTP error:',response.status(),response.url());});
-    await page.goto(base);
+    await page.goto(new URL("/?view=settings", base).href);
     await page.locator('#settings-view').waitFor({state:'visible',timeout:5000}).catch(async error=>{
       const state=await page.evaluate(()=>({body:document.body.innerText.slice(0,1500),settingsHidden:document.querySelector('#settings-view')?.hidden,settingsDisplay:document.querySelector('#settings-view')&&getComputedStyle(document.querySelector('#settings-view')).display}));
       if(screenshotDir){await fs.mkdir(screenshotDir,{recursive:true});await page.screenshot({path:path.join(screenshotDir,'bootstrap-failure.png'),fullPage:true});}

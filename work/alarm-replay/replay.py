@@ -9,6 +9,8 @@ import json
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from mode_transitions import PresenceHistory
+
 
 OFF = {"off", "0", "0.0", "false"}
 ON = {"on", "1", "1.0", "true"}
@@ -236,10 +238,27 @@ def main():
     replay.advance(end)
     counts = {mode: dict(Counter(event["event"] for event in replay.events if event["mode"] == mode))
               for mode in (("night",) if args.night_only else ("day", "night"))}
+    presence = PresenceHistory(cfg, (row for row in rows if row[0] < end))
+    transitions = []
+    for event in replay.events:
+        if event["event"] not in {"arm", "disarm"}:
+            continue
+        mode = "Armed_" + event["mode"]
+        arming = event["event"] == "arm"
+        event["transition"] = presence.transition(
+            parse_timestamp(event["time"]),
+            "Disarmed" if arming else mode,
+            mode if arming else "Disarmed",
+            event["reason"],
+            arrival=event["reason"] == "confirmed household arrival",
+            precision=0.001,
+        )
+        transitions.append(event["transition"])
     args.events.write_text("".join(json.dumps(event, ensure_ascii=False) + "\n" for event in replay.events))
     print(json.dumps({
         "start": replay.local(start).isoformat(), "end": replay.local(end).isoformat(),
         "night_only": args.night_only, "counts": counts,
+        "transitions": transitions,
         "armed_seconds": {mode: round(seconds, 3) for mode, seconds in replay.armed_seconds.items()},
         "unavailable_debug_inputs": sorted(set(cfg.get("people", ())) - available),
     }, indent=2))

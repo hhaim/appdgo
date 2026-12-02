@@ -1,0 +1,344 @@
+package alarm
+
+import (
+	"appdgo"
+	"crypto/rand"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+)
+
+type alertPhase string
+
+const (
+	alertIdle     alertPhase = ""
+	alertDelay    alertPhase = "delay"
+	alertBell     alertPhase = "bell"
+	alertIncident alertPhase = "incident"
+)
+
+type zoneMotion struct {
+	Zone string `json:"zone"`
+	Time string `json:"time"`
+}
+
+type alarmDecision struct {
+	Level  int    `json:"level"`
+	Reason string `json:"reason"`
+	Time   string `json:"time"`
+}
+
+func (a *alarmApp) pirChanged(c *appdgo.AppContext, zone string, event appdgo.StateChange) {
+	now, _ := c.Now()
+	a.recordZone(c, zone, now)
+	a.evaluate(c)
+	if !a.isArmed() || !a.automaticAllowed(c) || a.alert != alertIdle ||
+		!event.Old.Usable || event.Old.Value != "off" || !event.New.Usable || event.New.Value != "on" {
+		return
+	}
+	if len(a.path) > 0 && a.path[len(a.path)-1].Zone == zone {
+		return
+	}
+	if len(a.path) == 65 {
+		a.path = a.path[1:]
+	}
+	a.path = append(a.path, zoneMotion{Zone: zone, Time: now.Format(time.TimeOnly)})
+	level, reason := a.pathLevel()
+	a.decision = &alarmDecision{Level: int(level[1] - '0'), Reason: reason, Time: now.Format(time.TimeOnly)}
+	_ = c.Inc("motion_steps_total", 1)
+	c.Log("alarm PIR motion mode=%s entity=%s zone=%s level=%s reason=%s", a.mode, event.EntityID, zone, level, reason)
+	switch level {
+	case "L1", "L2":
+		info := a.cfg.Levels[level].PageFire
+		a.pageFire(c, appdgo.PageFireEvent{
+			EventID: rand.Text(), IncidentKey: "alarm-zone", Event: "info", Severity: info.Severity,
+			Summary: fmt.Sprintf("Alarm %s %s", a.mode, level), Details: a.alertDetails(c, reason),
+		}, nil)
+	case "L3":
+		a.startWarning(c)
+	}
+}
+
+func (a *alarmApp) pathLevel() (string, string) {
+	policy := a.modePolicy()
+	var expected []string
+	for _, path := range policy.Paths {
+		if len(path) < len(a.path) {
+			continue
+		}
+		prefix := true
+		for i := range len(a.path) - 1 {
+			if !slices.Contains(path[i].Zones, a.path[i].Zone) {
+				prefix = false
+				break
+			}
+		}
+		if !prefix {
+			continue
+		}
+		step := path[len(a.path)-1]
+		zone := a.path[len(a.path)-1].Zone
+		if slices.Contains(step.Zones, zone) {
+			return step.Level, "Matched zone " + zone
+		}
+		for _, option := range step.Zones {
+			if !slices.Contains(expected, option) {
+				expected = append(expected, option)
+			}
+		}
+	}
+	zone := a.path[len(a.path)-1].Zone
+	if len(expected) != 0 {
+		return policy.Default, fmt.Sprintf("Expected %s, observed %s", strings.Join(expected, " or "), zone)
+	}
+	return policy.Default, "Unexpected zone " + zone
+}
+
+func (a *alarmApp) startWarning(c *appdgo.AppContext) {
+	if err := a.alertTimer.Start(c, a.cfg.delay, a.startBell); err != nil {
+		a.fail(c, "start alarm silent delay", err)
+		return
+	}
+	a.alert = alertDelay
+	c.Log("alarm L3 silent delay started duration=%s", a.cfg.delay)
+}
+
+func (a *alarmApp) startBell(c *appdgo.AppContext) {
+	if a.alert != alertDelay || !a.isArmed() || !a.automaticAllowed(c) {
+		a.cancelWarning(c, "Bell guard no longer satisfied")
+		return
+	}
+	if err := a.alertTimer.Start(c, a.cfg.bell, a.startSiren); err != nil {
+		a.fail(c, "start alarm bell timer", err)
+		a.cancelWarning(c, "Bell timer unavailable")
+		return
+	}
+	a.alert = alertBell
+	c.Log("alarm L3 bell phase duration=%s", a.cfg.bell)
+	a.requestOutput(c, a.cfg.Policy.Outputs.Bell, "turn_on")
+}
+
+func (a *alarmApp) startSiren(c *appdgo.AppContext) {
+	if a.alert != alertBell || !a.isArmed() || !a.automaticAllowed(c) {
+		a.cancelWarning(c, "Siren guard no longer satisfied")
+		return
+	}
+	p := a.cfg.Policy.Outputs
+	a.alert = alertIncident
+	a.verifyOff(c, a.bellOff, p.Bell, true)
+	_ = c.Inc("escalations_total", 1)
+	c.Log("alarm L3 siren phase limit=%s", a.cfg.siren)
+	if err := a.alertTimer.Start(c, a.cfg.siren, func(c *appdgo.AppContext) {
+		c.Log("alarm siren limit reached; incident remains open")
+		a.verifyOff(c, a.sirenOff, p.Siren, true)
+	}); err != nil {
+		a.fail(c, "start siren cutoff timer", err)
+	} else {
+		a.requestOutput(c, p.Siren, "turn_on")
+	}
+	a.openIncident(c)
+}
+
+func (a *alarmApp) cancelWarning(c *appdgo.AppContext, reason string) {
+	previous := a.alert
+	if previous != alertDelay && previous != alertBell {
+		return
+	}
+	a.alert = alertIdle
+	_, _ = a.alertTimer.Cancel(c)
+	_ = c.Inc("escalations_cancelled_total", 1)
+	c.Log("alarm L3 cancelled during %s reason=%s", previous, reason)
+	if previous == alertBell {
+		a.verifyOff(c, a.bellOff, a.cfg.Policy.Outputs.Bell, true)
+	}
+}
+
+func (a *alarmApp) clearAlert(c *appdgo.AppContext, reason string) {
+	a.cancelWarning(c, reason)
+	if a.alert != alertIncident {
+		return
+	}
+	a.alert = alertIdle
+	wasRunning, _ := a.alertTimer.Cancel(c)
+	a.incidentClearDetails = a.alertDetails(c, reason)
+	a.verifyOff(c, a.sirenOff, a.cfg.Policy.Outputs.Siren, wasRunning)
+}
+
+func (a *alarmApp) newOutputVerifier(entity string) (*appdgo.OffVerification, error) {
+	return appdgo.NewOffVerification(entity, appdgo.EnsureOffOptions{
+		RetryDelay: 2 * time.Second, MaxAttempts: 4, ConfirmOnRecovery: true,
+		Request: func(c *appdgo.AppContext, check appdgo.OffCheck) {
+			_ = c.Inc("output_off_requests_total", 1)
+			c.Log("alarm requesting OFF entity=%s attempt=%d/4", entity, check.Attempts)
+			a.requestOutput(c, entity, "turn_off")
+		},
+	}, func(c *appdgo.AppContext, result appdgo.EnsureOffResult) {
+		if result.Err != nil {
+			_ = c.Inc("output_off_failures_total", 1)
+			a.fail(c, "alarm output verification "+entity, result.Err)
+		}
+		if entity == a.cfg.Policy.Outputs.Siren && result.Confirmed {
+			a.maybeStopIncident(c)
+		}
+		if result.Confirmed {
+			a.evaluate(c)
+		}
+	})
+}
+
+func (a *alarmApp) verifyOff(c *appdgo.AppContext, verifier *appdgo.OffVerification, entity string, force bool) {
+	var err error
+	if force {
+		err = verifier.ForceTurnOff(c)
+	} else {
+		err = verifier.TurnOff(c)
+	}
+	if err != nil {
+		_ = c.Inc("output_off_failures_total", 1)
+		a.fail(c, "start alarm OFF verification "+entity, err)
+	}
+}
+
+func (a *alarmApp) outputChanged(c *appdgo.AppContext, event appdgo.StateChange) {
+	if event.New.Usable && event.New.Value == "on" {
+		p := a.cfg.Policy.Outputs
+		c.Log("alarm output ON observed entity=%s phase=%s", event.EntityID, a.alert)
+		if event.EntityID == p.Bell && a.alert != alertBell {
+			a.verifyOff(c, a.bellOff, p.Bell, false)
+		}
+		if event.EntityID == p.Siren && (a.alert != alertIncident || !a.alertTimer.Active()) {
+			a.verifyOff(c, a.sirenOff, p.Siren, false)
+		}
+	}
+	if event.EntityID == a.cfg.Policy.Outputs.Siren && event.New.Usable && event.New.Value == "off" {
+		a.maybeStopIncident(c)
+	}
+	a.evaluate(c)
+}
+
+func (a *alarmApp) requestOutput(c *appdgo.AppContext, entity, action string) {
+	_, err := c.CallEntityService(entity, action, func(c *appdgo.AppContext, result appdgo.OperationResult) {
+		if result.Status != "acknowledged" {
+			a.fail(c, "alarm "+action+" "+entity, operationError(result))
+		} else {
+			c.Log("alarm HA acknowledged %s entity=%s", action, entity)
+		}
+	})
+	if err != nil {
+		a.fail(c, "alarm "+action+" "+entity, err)
+	}
+}
+
+func operationError(result appdgo.OperationResult) error {
+	return fmt.Errorf("%s: %s", result.Status, result.Error)
+}
+
+func (a *alarmApp) alertDetails(c *appdgo.AppContext, reason string) string {
+	now, _ := c.Now()
+	path := make([]string, 0, len(a.path))
+	for _, step := range a.path {
+		path = append(path, fmt.Sprintf("%s %s", step.Time, step.Zone))
+	}
+	return fmt.Sprintf("%s. %s. Path: %s", now.Format(time.RFC3339), reason, strings.Join(path, " → "))
+}
+
+func (a *alarmApp) modeNotice(c *appdgo.AppContext, at time.Time, mode alarmMode, armed bool, reason, person string) {
+	if !a.cfg.Policy.PageFireOnStateChange {
+		return
+	}
+	action, reference := "disarmed", "First resident to return"
+	if armed {
+		action, reference = "armed", "Last resident to leave"
+	}
+	details := fmt.Sprintf("%s. %s.", at.Format(time.RFC3339), reason)
+	if person != "" {
+		details += " " + reference + ": " + person + "."
+	}
+	a.pageFire(c, appdgo.PageFireEvent{
+		EventID: rand.Text(), IncidentKey: "alarm-mode", Event: "info", Severity: "low",
+		Summary: fmt.Sprintf("Alarm %s (%s)", action, mode), Details: details,
+	}, nil)
+}
+
+func (a *alarmApp) openIncident(c *appdgo.AppContext) {
+	key := "alarm-" + rand.Text()
+	event := appdgo.PageFireEvent{
+		EventID: key + "-start", IncidentKey: key, Event: "start", Severity: "high",
+		Summary: fmt.Sprintf("Alarm triggered (%s)", a.mode), Details: a.alertDetails(c, a.decision.Reason),
+	}
+	a.incidentStartPending = a.pageFire(c, event, func(c *appdgo.AppContext, result appdgo.OperationResult) {
+		a.incidentStartPending = false
+		if result.Status == "failed" {
+			a.checkpoint.Incident = ""
+			a.syncCheckpoint(c)
+			a.evaluate(c)
+			return
+		}
+		a.maybeStopIncident(c)
+	})
+	if a.incidentStartPending {
+		a.checkpoint.Incident = key
+		a.incidentStopAttempts = 0
+		a.syncCheckpoint(c)
+	}
+}
+
+func (a *alarmApp) maybeStopIncident(c *appdgo.AppContext) {
+	key := a.checkpoint.Incident
+	if key == "" || a.isArmed() || a.incidentStartPending || a.incidentStopPending ||
+		a.incidentStopRetry.Active() || a.incidentStopAttempts >= 3 || a.sirenOff.Active() ||
+		value(c, a.cfg.Policy.Outputs.Siren) != "off" {
+		return
+	}
+	a.incidentStopAttempts++
+	event := appdgo.PageFireEvent{
+		EventID: key + "-stop", IncidentKey: key, Event: "stop",
+		Summary: "Alarm cleared", Details: a.incidentClearDetails,
+	}
+	a.incidentStopPending = a.pageFire(c, event, func(c *appdgo.AppContext, result appdgo.OperationResult) {
+		a.incidentStopPending = false
+		if result.Status == "acknowledged" {
+			a.checkpoint.Incident = ""
+			a.syncCheckpoint(c)
+			a.evaluate(c)
+			return
+		}
+		a.retryIncidentStop(c)
+	})
+	if !a.incidentStopPending {
+		a.retryIncidentStop(c)
+	}
+}
+
+func (a *alarmApp) retryIncidentStop(c *appdgo.AppContext) {
+	if a.incidentStopAttempts >= 3 {
+		return
+	}
+	if err := a.incidentStopRetry.Start(c, 5*time.Second, a.maybeStopIncident); err != nil {
+		a.fail(c, "schedule PageFire stop retry", err)
+	}
+}
+
+func (a *alarmApp) pageFire(c *appdgo.AppContext, event appdgo.PageFireEvent, done appdgo.Completion) bool {
+	label := "alarm PageFire " + event.Event + " " + event.IncidentKey
+	_, err := c.NotifyPageFire(event, func(c *appdgo.AppContext, result appdgo.OperationResult) {
+		if result.Status == "acknowledged" {
+			c.Log("%s acknowledged", label)
+			if event.Event == "info" {
+				_ = c.Inc("pagefire_info_total", 1)
+			}
+		} else {
+			_ = c.Inc("pagefire_failures_total", 1)
+			a.fail(c, label, operationError(result))
+		}
+		if done != nil {
+			done(c, result)
+		}
+	})
+	if err != nil {
+		_ = c.Inc("pagefire_failures_total", 1)
+		a.fail(c, label, err)
+	}
+	return err == nil
+}

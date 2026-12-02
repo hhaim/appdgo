@@ -1,0 +1,112 @@
+{
+  "id": "home-alarm",
+  "type": "alarm",
+  "name": "Home alarm",
+  "enabled": false,
+  "schema_version": 1,
+  "config": {
+    "zones": {
+      "z1": {
+        "name": "Exterior zone 1",
+        "location": "out",
+        "pirs": [
+          "binary_sensor.alarm_example_z1_1",
+          "binary_sensor.alarm_example_z1_2",
+          "binary_sensor.alarm_example_z1_3"
+        ]
+      },
+      "z2": {
+        "name": "Exterior zone 2",
+        "location": "out",
+        "pirs": ["binary_sensor.alarm_example_z2_1"]
+      },
+      "z3": {
+        "name": "Exterior zone 3",
+        "location": "out",
+        "pirs": ["binary_sensor.alarm_example_z3_1"]
+      },
+      "z4": {
+        "name": "Interior zone 4",
+        "location": "in",
+        "pirs": [
+          "binary_sensor.alarm_example_z4_1",
+          "binary_sensor.alarm_example_z4_2"
+        ]
+      },
+      "z5": {
+        "name": "Interior zone 5",
+        "location": "in",
+        "pirs": [
+          "binary_sensor.alarm_example_z5_1",
+          "binary_sensor.alarm_example_z5_2",
+          "binary_sensor.alarm_example_z5_3"
+        ]
+      }
+    },
+    "timers": {
+      "away_seconds": 1800,
+      "all_clear_seconds": 1800,
+      "delay_seconds": 30,
+      "bell_seconds": 60,
+      "siren_limit_seconds": 60,
+      "mask_1h_seconds": 3600,
+      "mask_7h_seconds": 25200
+    },
+    "levels": {
+      "L0": {},
+      "L1": { "pagefire": { "kind": "info", "severity": "low" } },
+      "L2": { "pagefire": { "kind": "info", "severity": "mid" } },
+      "L3": {
+        "delay_timer": "delay_seconds",
+        "bell_timer": "bell_seconds",
+        "on_bell_expiry": {
+          "pagefire": { "kind": "incident", "severity": "high" },
+          "siren_timer": "siren_limit_seconds"
+        }
+      }
+    },
+    "policy": {
+      "Sabath_aware": true,
+      "pagefire_on_state_change": true,
+      "household": "device_tracker.alarm_example_household",
+      "people": [
+        "device_tracker.alarm_example_resident_1",
+        "device_tracker.alarm_example_resident_2"
+      ],
+      "shabbat": "hebcal.hebcal",
+      "state_entity": "input_text.alarm_example_checkpoint",
+      "masks": [
+        { "entity": "input_button.alarm_example_mask_1h", "duration_timer": "mask_1h_seconds" },
+        { "entity": "input_button.alarm_example_mask_7h", "duration_timer": "mask_7h_seconds" }
+      ],
+      "outputs": { "bell": "switch.alarm_example_bell", "siren": "switch.alarm_example_siren" },
+      "Armed_day": {
+        "disarm_trees": [
+          { "reason": "Household arrived", "when": { "event": "household_arrived" } }
+        ],
+        "paths": [
+          [
+            { "zones": ["z1"], "level": "L1" },
+            { "zones": ["z2", "z3"], "level": "L2" }
+          ]
+        ],
+        "default_level": "L3"
+      },
+      "Armed_night": {
+        "start_time": "00:00",
+        "stop_time": "06:00",
+        "disarm_trees": [
+          { "reason": "Night window closed", "when": { "event": "night_window_closed" } }
+        ],
+        "paths": [
+          [
+            { "zones": ["z5"], "level": "L0" },
+            { "zones": ["z4"], "level": "L0" },
+            { "zones": ["z5"], "level": "L0" }
+          ]
+        ],
+        "default_level": "L3"
+      }
+    }
+  }
+}

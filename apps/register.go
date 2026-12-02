@@ -4,6 +4,7 @@ package apps
 
 import (
 	"appdgo"
+	"appdgo/apps/alarm"
 	"appdgo/apps/basebuttonlistener"
 	boilerautomation "appdgo/apps/bolier"
 	"appdgo/apps/cwbirrigation"
@@ -26,7 +27,7 @@ import (
 )
 
 func RegisterTypes(ctx context.Context, runtime *appdgo.Runtime) error {
-	for _, definition := range []appdgo.AppType{simpletimeroff.Type(), simpletimeroffv2.Type(), eventservice.Type(), eventaction.Type(), tunableplayground.Type(), pirtimeroff.Type(), outdoorlampwithpir.Type(), boilerautomation.Type(), cwbirrigation.Type(), watermonitor.Type(), heatapp.Type(), heatindex.Type(), humidityswitch.Type(), inverteracapp.Type(), shabbatnotice.Type(), shutterautooff.Type(), basebuttonlistener.Type(), lightapp.Type()} {
+	for _, definition := range []appdgo.AppType{simpletimeroff.Type(), simpletimeroffv2.Type(), eventservice.Type(), eventaction.Type(), tunableplayground.Type(), pirtimeroff.Type(), outdoorlampwithpir.Type(), boilerautomation.Type(), cwbirrigation.Type(), watermonitor.Type(), heatapp.Type(), heatindex.Type(), humidityswitch.Type(), inverteracapp.Type(), shabbatnotice.Type(), shutterautooff.Type(), basebuttonlistener.Type(), lightapp.Type(), alarm.Type()} {
 		if err := runtime.RegisterType(ctx, definition); err != nil {
 			return err
 		}

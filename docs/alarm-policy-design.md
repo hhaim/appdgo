@@ -1,27 +1,79 @@
 # Home alarm policy design
 
-The alarm uses fixed rules to arm and disarm, and a zone path for each armed mode to select the alert level. The readable path policy converts to JSON for AppDGo import. The four instance configuration sections are `zones`, `timers`, `levels`, and `policy`.
+The alarm uses presence, PIR activity, and the night window to arm. Each armed mode has disarm rule trees and zone paths that select alert levels. The AppDGo JSON configuration has four sections, `zones`, `timers`, `levels`, and `policy`.
 
 ## Home Assistant inputs
 
-| Zone | Location | Entities |
+| Zone | Area | PIR count |
 | --- | --- | --- |
-| `z1` | Outside, driveway, front door, and garage | `binary_sensor.driveway_person_occupancy`, `binary_sensor.front_door_person_occupancy`, `binary_sensor.garage_person_occupancy` |
-| `z2` | Outside, backyard | `binary_sensor.backyard_person_occupancy` |
-| `z3` | Outside, solar area | `binary_sensor.solar_person_occupancy` |
-| `z4` | Inside, downstairs door and base | `binary_sensor.motion_sensor_158d000ab710b1`, `binary_sensor.motion_sensor_158d000ab71195` |
-| `z5` | Inside, upstairs | `binary_sensor.motion_sensor_158d0002b7d400`, `binary_sensor.motion_sensor_158d0002b75423`, `binary_sensor.motion_sensor_158d0002c7165a` |
+| `z1` | Exterior zone 1 | 3 |
+| `z2` | Exterior zone 2 | 1 |
+| `z3` | Exterior zone 3 | 1 |
+| `z4` | Interior zone 4 | 2 |
+| `z5` | Interior zone 5 | 3 |
 
-- **Household presence** comes from `device_tracker.person_household`.
-- **Presence for diagnostics** comes from `device_tracker.person_hhaim`, `device_tracker.person_rivi`, `device_tracker.person_neta`, `device_tracker.person_daniel`, and `device_tracker.person_nitay`.
+- **Household presence** comes from a configured aggregate tracker and drives the Day presence rules.
+- **Individual presence** comes from configured resident trackers and provides attribution for departures and arrivals.
 - **Shabbat** uses `hebcal.hebcal`. With `Sabath_aware` enabled, pause automatic arming, disarming, and new alarms during Shabbat.
-- **Manual masks** are planned for 1 hour and 7 hours. The bell, siren, and mask entity IDs are still to be assigned.
+- **Manual masks** use configured Home Assistant buttons or binary controls. The example uses 1-hour and 7-hour masks.
+- **Checkpoint** uses a dedicated Home Assistant `input_text` helper per instance. Set its maximum length to 255 and let Home Assistant restore its value on restart. A new helper can start with an empty value or `{}`.
 
-## Arming and disarming
+## Alarm state machine
 
-- **Day.** Arm when the household has been confirmed `not_home` for 30 continuous minutes and all ten PIRs have been clear for 30 continuous minutes. The two periods can run in parallel. A confirmed `not_home → home` transition disarms. An armed Day alarm can carry across midnight.
-- **Night.** Arm after all ten PIRs have been clear for 30 continuous minutes and the daily night window is open. The default window is **00:00–06:00 Israel time**. The Night mode disarms at the end of its window.
-- **Startup and masks.** Either mask temporarily disarms. Restore any unexpired mask on restart. When the app starts unmasked or a mask expires, begin a fresh qualification using confirmed inputs and the current time window. An unavailable PIR breaks the all-clear period.
+```mermaid
+stateDiagram-v2
+    state Startup <<choice>>
+    state "Disarmed (masked)" as Masked
+    [*] --> Startup
+    Startup --> Disarmed: Begin fresh qualification
+    Startup --> Masked: Restore unexpired mask
+    Disarmed --> Armed_day: Outside night window, away and clear for 30 min
+    Disarmed --> Armed_night: Inside night window, clear for 30 min
+    Armed_day --> Disarmed: Automatic disarm tree matches (default is household arrival)
+    Armed_night --> Disarmed: Automatic disarm tree matches (default is night window close)
+    Disarmed --> Masked: Mask applied
+    Armed_day --> Masked: Mask applied
+    Armed_night --> Masked: Mask applied
+    Masked --> Disarmed: Mask expires, begin fresh qualification
+```
+
+- **Day.** The household must be confirmed `not_home` and all ten PIRs must be clear for 30 continuous minutes. The two periods can run in parallel. An armed Day alarm can carry across midnight until a Day disarm rule matches.
+- **Night.** All ten PIRs must be clear for 30 continuous minutes, and the daily night window must be open. The default window is **00:00–06:00 Israel time**. Night arming does not require a presence change.
+- **Qualification.** Start fresh after a disarm, on unmasked startup, and at mask expiry. An unavailable PIR breaks the all-clear period. When `Sabath_aware` pauses automation, the automatic arrows in the chart are disabled.
+
+### Disarm rule trees
+
+Configure an ordered list of `disarm_trees` under each armed mode. Each tree has a `reason` for the audit log and PageFire message and a `when` expression. An `event` leaf matches a confirmed event, such as `household_arrived` for `not_home → home` or `night_window_closed` at the end of the window. A `state` leaf checks a current condition such as `night_window_open`. An `all` group requires every child to match and an `any` group requires at least one child to match. Every branch that can match must include an event leaf. The first matching tree for the active mode disarms once and supplies the reason, even when multiple trees match.
+
+The defaults are household arrival in Day and window close in Night. Applying either manual mask takes priority over the automatic trees and keeps the alarm disarmed until the mask expires. The usual exit actions apply to either route, including cancelling a pending escalation and clearing an open incident.
+
+For example, a second Night tree could allow a confirmed arrival to disarm during the night window. Add this tree after the default window-close tree to enable that behavior.
+
+```json
+{
+  "reason": "Household arrived during the night window",
+  "when": {
+    "all": [
+      { "event": "household_arrived" },
+      { "state": "night_window_open" }
+    ]
+  }
+}
+```
+
+### PageFire mode changes
+
+`policy.pagefire_on_state_change` defaults to `true`. It sends one standalone low-severity PageFire `info` event when the alarm arms or exits an armed mode. Set it to `false` in the imported JSON to turn off mode messages. Zone and incident notifications are controlled by the alert levels. Include the transition time, the armed mode, and the reason. Masking an armed alarm is a disarm event. Restoring a mask or reevaluating an unchanged mode produces no transition event.
+
+| Transition | Default reason | Resident to report |
+| --- | --- | --- |
+| `Disarmed → Armed_day` | Household away and PIRs clear | Last resident to leave, if confirmed for the current away period |
+| `Disarmed → Armed_night` | Night window open and PIRs clear | Last resident to leave, if the household is currently away and the departure is confirmed |
+| `Armed_day → Disarmed` | Confirmed household arrival | First resident to return, if confirmed for that arrival |
+| `Armed_night → Disarmed` | Night window closed | None for scheduled disarming |
+| Either armed mode → masked | Manual mask applied | None for a mask |
+
+For either arming mode, correlate the individual `home → not_home` edge with the household departure that began the current away period. Retain that attribution through the arming delay and clear it when the household returns or its presence becomes unusable. For any disarm triggered by `household_arrived`, use the individual `not_home → home` edge associated with that household arrival. Use the resident's Home Assistant display name in the event. The household and resident edges must be observed within five seconds of each other. If the household reports arrival first and all resident trackers still report away, the alarm disarms immediately and allows up to five seconds for the matching resident edge before sending PageFire. If the trackers are unavailable, recover without a confirmed edge, or leave the order ambiguous, send the event without a resident. Notification admission or delivery does not affect the alarm transition.
 
 ## Day and night paths
 
@@ -46,49 +98,55 @@ A repeat in the current zone holds the current path step. Thirty minutes with al
 | **L2** | Standalone PageFire notification at mid severity. |
 | **L3** | Wait silently for the configured delay, then ring the bell for the configured duration. If still armed, open one high-severity PageFire incident and run the siren for at most 60 seconds. |
 
-Define L1–L3 in JSON. L3 has two independent tunables in seconds, `delay_seconds` and `bell_seconds`. Disarming or pressing a mask during the delay or bell cancels escalation. After escalation, clearing the alarm stops the siren and sends PageFire `stop` under the same incident key once the siren is confirmed OFF. The siren timeout leaves the incident open for clearing. PageFire messages include the timestamped zone path and the reason for the alert or clear.
+Define L1–L3 in JSON. L3 uses two independent durations in seconds, `delay_seconds` and `bell_seconds`. Disarming or pressing a mask during the delay or bell cancels escalation. After escalation, clearing the alarm stops the siren and sends PageFire `stop` under the same incident key once the siren is confirmed OFF. The siren timeout leaves the incident open for clearing. PageFire messages include the timestamped zone path and the reason for the alert or clear.
 
-## Example input JSON
+## Startup and debugging
 
-This is the proposed `config` body for an AppDGo alarm instance. The 30-second delay and 60-second bell are example settings. Replace `null` with the assigned Home Assistant entity IDs before enabling the alarm. The night window uses AppDGo's `Asia/Jerusalem` timezone.
+On startup or Home Assistant reconnect, the app restores any unexpired mask, requests OFF for a bell or siren that needs it, and starts a fresh qualification. The app holds arming until it has a usable checkpoint and both outputs are confirmed OFF. An incident recovered from the helper is cleared through PageFire after the siren is confirmed OFF. A failed clear keeps the checkpoint and is retried with the same event ID. The app requests siren OFF at the configured cutoff, with verification and bounded retries. If Home Assistant is disconnected, output control resumes when it reconnects.
+
+The checkpoint is confirmed from the observed Home Assistant helper value. A crash before Home Assistant saves the new value can lose that update. The live dashboard shows the mode, current path and decision, timer, recent zone changes, and last error. App logs record transitions, masks, path decisions, output requests and confirmations, and PageFire receipts. Per-instance counters are available in AppDGo and through `/metrics`.
+
+## JSON import
+
+Import the [disabled example instance](examples/alarm-instance.json) through **Apps → Import instance**. Replace its synthetic entity IDs with your PIRs, trackers, checkpoint helper, mask controls, and outputs. Enable the instance when those entities are ready. Apply later JSON edits by restarting the instance. The night window follows AppDGo's configured timezone (`Asia/Jerusalem` here). The `config` body is shown below.
 
 ```json
 {
   "zones": {
     "z1": {
-      "name": "Driveway, front door, and garage",
+      "name": "Exterior zone 1",
       "location": "out",
       "pirs": [
-        "binary_sensor.driveway_person_occupancy",
-        "binary_sensor.front_door_person_occupancy",
-        "binary_sensor.garage_person_occupancy"
+        "binary_sensor.alarm_example_z1_1",
+        "binary_sensor.alarm_example_z1_2",
+        "binary_sensor.alarm_example_z1_3"
       ]
     },
     "z2": {
-      "name": "Backyard",
+      "name": "Exterior zone 2",
       "location": "out",
-      "pirs": ["binary_sensor.backyard_person_occupancy"]
+      "pirs": ["binary_sensor.alarm_example_z2_1"]
     },
     "z3": {
-      "name": "Solar area",
+      "name": "Exterior zone 3",
       "location": "out",
-      "pirs": ["binary_sensor.solar_person_occupancy"]
+      "pirs": ["binary_sensor.alarm_example_z3_1"]
     },
     "z4": {
-      "name": "Downstairs door and base",
+      "name": "Interior zone 4",
       "location": "in",
       "pirs": [
-        "binary_sensor.motion_sensor_158d000ab710b1",
-        "binary_sensor.motion_sensor_158d000ab71195"
+        "binary_sensor.alarm_example_z4_1",
+        "binary_sensor.alarm_example_z4_2"
       ]
     },
     "z5": {
-      "name": "Upstairs",
+      "name": "Interior zone 5",
       "location": "in",
       "pirs": [
-        "binary_sensor.motion_sensor_158d0002b7d400",
-        "binary_sensor.motion_sensor_158d0002b75423",
-        "binary_sensor.motion_sensor_158d0002c7165a"
+        "binary_sensor.alarm_example_z5_1",
+        "binary_sensor.alarm_example_z5_2",
+        "binary_sensor.alarm_example_z5_3"
       ]
     }
   },
@@ -116,21 +174,23 @@ This is the proposed `config` body for an AppDGo alarm instance. The 30-second d
   },
   "policy": {
     "Sabath_aware": true,
-    "household": "device_tracker.person_household",
+    "pagefire_on_state_change": true,
+    "household": "device_tracker.alarm_example_household",
     "people": [
-      "device_tracker.person_hhaim",
-      "device_tracker.person_rivi",
-      "device_tracker.person_neta",
-      "device_tracker.person_daniel",
-      "device_tracker.person_nitay"
+      "device_tracker.alarm_example_resident_1",
+      "device_tracker.alarm_example_resident_2"
     ],
     "shabbat": "hebcal.hebcal",
+    "state_entity": "input_text.alarm_example_checkpoint",
     "masks": [
-      { "entity": null, "duration_timer": "mask_1h_seconds" },
-      { "entity": null, "duration_timer": "mask_7h_seconds" }
+      { "entity": "input_button.alarm_example_mask_1h", "duration_timer": "mask_1h_seconds" },
+      { "entity": "input_button.alarm_example_mask_7h", "duration_timer": "mask_7h_seconds" }
     ],
-    "outputs": { "bell": null, "siren": null },
+    "outputs": { "bell": "switch.alarm_example_bell", "siren": "switch.alarm_example_siren" },
     "Armed_day": {
+      "disarm_trees": [
+        { "reason": "Household arrived", "when": { "event": "household_arrived" } }
+      ],
       "paths": [
         [
           { "zones": ["z1"], "level": "L1" },
@@ -142,6 +202,9 @@ This is the proposed `config` body for an AppDGo alarm instance. The 30-second d
     "Armed_night": {
       "start_time": "00:00",
       "stop_time": "06:00",
+      "disarm_trees": [
+        { "reason": "Night window closed", "when": { "event": "night_window_closed" } }
+      ],
       "paths": [
         [
           { "zones": ["z5"], "level": "L0" },
@@ -157,4 +220,4 @@ This is the proposed `config` body for an AppDGo alarm instance. The 30-second d
 
 ## Replay
 
-Rerun the offline Python replay once Home Assistant Recorder has accumulated household and person history. Merge it with VictoriaMetrics PIR and Hebcal samples in ascending timestamp order. Count L1, L2, L3, and PageFire starts by armed mode, using the separate delay and bell durations.
+Replay timestamped PIR, Hebcal, household, and resident samples from VictoriaMetrics in ascending order. The offline replay reports each arm or disarm with the household tracker edge, resident tracker coverage, and the last observed departure or first observed return when available. [The Go replay report tool](../work/alarm-replay/mode_transitions.py) adds the same evidence alongside the name PageFire reported. It labels incomplete matches as observed candidates. Tracker states describe the devices' reports. Someone whose phone is disconnected or powered down may still be home, and PIR motion gives no resident identity.

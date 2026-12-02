@@ -13,20 +13,21 @@
     <script src="/static/slider-range.js" defer></script>
     <script src="/static/instance-json.js" defer></script>
     <script src="/static/platform.js" defer></script>
+    <script src="/static/dashboards.js" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
     <div class="shell">
       <aside class="sidebar">
         <div class="brand"><span class="brand-mark" aria-hidden="true">⌁</span><div><strong>AppDGo</strong><small>HOME AUTOMATION</small></div></div>
-        <nav class="sidebar-nav" aria-label="Main navigation"><div class="nav-label">Workspace</div><button class="tab nav-link active" data-view="entities">Entities</button><button class="tab nav-link" data-view="apps">App instances</button><button class="tab nav-link" data-view="app-types">App types</button><button class="tab nav-link" data-view="activity">Recent activity</button><button class="tab nav-link" data-view="settings">Settings</button></nav>
+        <nav class="sidebar-nav" aria-label="Main navigation"><div class="nav-label">Workspace</div><button class="tab nav-link active" data-view="dashboards" aria-current="page">Dashboards</button><button class="tab nav-link" data-view="entities">Entities</button><button class="tab nav-link" data-view="apps">App instances</button><button class="tab nav-link" data-view="app-types">App types</button><button class="tab nav-link" data-view="activity">Recent activity</button><button class="tab nav-link" data-view="settings">Settings</button></nav>
         <div class="sidebar-foot"><strong>One place for your automations.</strong><span>Connected to Home Assistant.</span></div>
       </aside>
       <div class="workspace">
-        <header class="topbar"><div class="breadcrumb">Home / <strong id="page-name">Entities</strong> · <strong id="profile-name">Real</strong> <a id="simulator-link" hidden target="_blank" rel="noopener">Open simulator ↗</a></div><span class="badge" id="header-status">Loading</span></header>
+        <header class="topbar"><div class="breadcrumb">Home / <strong id="page-name">Dashboards</strong> · <strong id="profile-name">Real</strong> <a id="simulator-link" hidden target="_blank" rel="noopener">Open simulator ↗</a></div><span class="badge" id="header-status">Loading</span></header>
         <main class="main" id="main">
-          <nav class="mobile-tabs" aria-label="Mobile navigation"><button data-view="entities">Entities</button><button data-view="apps">App instances</button><button data-view="app-types">App types</button><button data-view="activity">Recent activity</button><button data-view="settings">Settings</button></nav>
-          <div class="workspace-heading"><p class="eyebrow">YOUR HOME, CONNECTED</p><h1 id="page-title">Entities</h1><p id="page-description">Watch your devices, control their state, and schedule a turn-off.</p></div>
+          <nav class="mobile-tabs" aria-label="Mobile navigation"><button class="active" data-view="dashboards" aria-current="page">Dashboards</button><button data-view="entities">Entities</button><button data-view="apps">App instances</button><button data-view="app-types">App types</button><button data-view="activity">Recent activity</button><button data-view="settings">Settings</button></nav>
+          <div class="workspace-heading"><p class="eyebrow">YOUR HOME, CONNECTED</p><h1 id="page-title">Dashboards</h1><p id="page-description">View the live dashboards provided by your app instances.</p></div>
           <section class="live-strip" aria-label="Runtime status">
             <div class="live-connection"><strong><span class="status-dot" id="status-dot"></span><span id="connection-phase">Loading</span></strong><small id="connection-url">No server configured</small></div>
             <div class="live-item"><span>Tracked entities</span><strong id="entity-count">0</strong></div>
@@ -37,7 +38,7 @@
           </section>
           <p id="recovery-status" class="field-help" role="status" aria-live="polite"></p>
           <p id="notice" role="status" aria-live="polite" hidden></p>
-          <section id="entities-view">
+          <section id="entities-view" hidden>
             <section class="panel"><div class="panel-heading"><div><h2>Add an entity</h2><p>Track an existing Home Assistant entity by its ID.</p></div></div><form id="entity-form" class="entity-form"><label>Entity ID<input id="entity-id" placeholder="switch.desk_lamp" required maxlength="255" autocomplete="off"></label><label>Display name (optional)<input id="entity-name" placeholder="Desk lamp" maxlength="200"></label><button class="primary-button" type="submit" data-icon="plus" aria-label="Add entity" title="Add entity">Add entity</button></form></section>
             <section class="panel">
               <div class="panel-heading"><div><h2>Your entities</h2><p>Auto entries come from app instances. Manual entries are added here.</p></div></div>
@@ -45,6 +46,18 @@
               <div id="empty-entities" class="empty-state" hidden><strong>No entities yet</strong><p>Enable an app that tracks entities, or add an entity above.</p></div>
             </section>
             <section class="panel"><div class="panel-heading"><h2>Scheduled turn-offs</h2></div><div id="timer-list" class="list-content"></div></section>
+          </section>
+          <section id="dashboards-view">
+            <div class="panel dashboard-toolbar">
+              <label>Search dashboards<input id="dashboard-search" type="search" placeholder="Search name, type, room or tags…" autocomplete="off" aria-controls="dashboard-grid"></label>
+              <div class="app-actions">
+                <button id="edit-dashboard-layout" type="button" data-icon="settings" data-icon-label disabled>Edit layout</button>
+                <button id="discard-dashboard-layout" type="button" data-icon="close" data-icon-label hidden>Cancel</button>
+                <button id="save-dashboard-layout" class="primary-button" type="button" data-icon="save" data-icon-label hidden>Save layout</button>
+              </div>
+            </div>
+            <p id="dashboard-feedback" class="field-help" role="status" hidden></p>
+            <div id="dashboard-grid" class="dashboard-grid" aria-label="App dashboards"></div>
           </section>
           <section id="app-types-view" hidden>
             <section class="panel"><div class="panel-heading"><div><h2>App type inventory</h2><p>Select an app type to read its immutable field definitions below.</p></div></div><div class="instance-search"><label>Search app types<input id="app-type-search" type="search" placeholder="Search name, description or tags…" aria-controls="app-type-list"></label><p id="app-type-count" class="field-help" role="status" aria-live="polite"></p></div><div class="table-scroll master-table"><table class="data-table selection-table" aria-label="App types"><thead><tr><th>App type</th><th>Short description</th><th>Tags</th></tr></thead><tbody id="app-type-list"></tbody></table></div></section>

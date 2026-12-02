@@ -102,6 +102,8 @@ type Runtime struct {
 	now               func() time.Time
 	ticks             <-chan struct{}
 	store             *storage.Store
+	dashboardLayout   []model.DashboardPlacement
+	dashboardSaving   bool
 	requests          chan request
 	dbJobs            chan storage.Job
 	dbResults         chan storage.Result
@@ -188,6 +190,11 @@ func NewWithBackup(databasePath, backupDir, profile string) (*Runtime, error) {
 	}
 	for _, a := range instances {
 		r.instances[a.ID] = a
+	}
+	r.dashboardLayout, err = store.LoadDashboardLayout()
+	if err != nil {
+		store.Close()
+		return nil, err
 	}
 	r.pagefire = pagefire
 	r.serviceNotifyJobs = make(chan notificationJob, serviceCommandReserve)

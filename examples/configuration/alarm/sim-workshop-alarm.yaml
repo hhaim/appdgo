@@ -1,0 +1,7 @@
+name: Sim Workshop Alarm
+type: alarm
+enabled: true
+room_name: Workshop
+tags: [simulation, workshop]
+schema_version: 1
+config: {}

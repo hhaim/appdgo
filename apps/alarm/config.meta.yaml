@@ -1,0 +1,27 @@
+id: alarm
+label: Alarm
+description: Arm from household presence and PIR activity, evaluate zone paths, and report alarms through PageFire.
+tags: [alarm, dashboard]
+schema_version: 1
+config_description: Import the complete alarm policy as JSON. Changes take effect on instance restart.
+fields:
+  zones:
+    type: json
+    label: Zones
+    help: Zone IDs, display names and PIR entities.
+    apply: restart
+  timers:
+    type: json
+    label: Timers
+    help: Named durations in seconds.
+    apply: restart
+  levels:
+    type: json
+    label: Alert levels
+    help: L0 through L3, including PageFire and output timing.
+    apply: restart
+  policy:
+    type: json
+    label: Policy
+    help: Inputs, outputs, transition notifications and rules for each armed mode.
+    apply: restart

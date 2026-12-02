@@ -118,6 +118,7 @@ Choose a type under **App instances → New instance** to configure it for your 
 
 - [Running AppDGo](docs/running-appdgo.md) covers Docker, native Go, and SQLite backups.
 - [Simulator guide](docs/simulator.md) shows how to change entity states and fire events.
+- [App dashboard design](docs/app-dashboards.md) explains how dashboards expose dynamic state and how to try the mock alarm.
 - [Go SDK reference](docs/sdk-api-reference.md) covers callbacks, timers, and services.
 - [Runtime reference](docs/runtime-reference.md) covers multi-app hosting, the HTTP API, recovery, and test commands.
 

@@ -1,0 +1,7 @@
+name: Sim Entryway Alarm
+type: alarm
+enabled: true
+room_name: Entryway
+tags: [simulation, entryway]
+schema_version: 1
+config: {}

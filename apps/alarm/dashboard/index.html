@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Alarm dashboard</title>
+    <link rel="stylesheet" href="app.css">
+    <script src="/static/icons.js" defer></script>
+    <script src="app.js" defer></script>
+  </head>
+  <body id="alarm-dashboard">
+    <main class="alarm-view" aria-labelledby="alarm-title">
+      <header class="alarm-title">
+        <div><h1 id="alarm-title">Alarm status</h1><p class="alarm-subtle" id="snapshot-label">Loading alarm status…</p></div>
+        <a id="alarm-settings" class="alarm-settings" aria-label="Instance settings" title="Instance settings" target="_top" data-icon></a>
+      </header>
+      <div id="alarm-content" hidden>
+        <p class="alarm-subtle" id="alarm-status-detail" hidden></p>
+        <div class="alarm-state">
+          <div class="alarm-badges">
+            <span id="alarm-mode" class="alarm-mode"></span>
+            <span id="alarm-period" class="alarm-period"></span>
+          </div>
+          <span><code id="alarm-step" class="alarm-step"></code> <span id="alarm-step-name"></span></span>
+        </div>
+        <div class="alarm-current-level">
+          <h2 id="current-level-title">Current alarm level</h2>
+          <ol id="alarm-levels" class="alarm-levels" aria-labelledby="current-level-title" role="list"></ol>
+        </div>
+        <div id="alarm-deadline" class="alarm-deadline" hidden>
+          <span data-icon id="deadline-icon"></span><span id="deadline-label"></span><span id="deadline-remaining" class="alarm-remaining"></span>
+        </div>
+        <section class="alarm-section" aria-labelledby="zones-title">
+          <div class="alarm-section-title">
+            <h2 id="zones-title">Zone history</h2>
+            <select id="alarm-range" class="alarm-range" aria-label="Zone history range">
+              <option value="1">Last 1 hour</option>
+              <option value="2" selected>Last 2 hours</option>
+              <option value="6">Last 6 hours</option>
+              <option value="24">Last 24 hours</option>
+            </select>
+          </div>
+          <div class="alarm-zones">
+            <div id="alarm-axis" class="alarm-axis" aria-hidden="true"></div>
+            <div id="alarm-zones"></div>
+          </div>
+          <div class="alarm-legend alarm-subtle"><span><i class="alarm-on" aria-hidden="true"></i>On</span><span><i class="alarm-off" aria-hidden="true"></i>Off</span><span><i class="alarm-unavailable" aria-hidden="true"></i>Unavailable or no data</span></div>
+        </section>
+        <section class="alarm-section alarm-incident" aria-label="Current alarm trigger and decision">
+          <div><h2>Current trigger path</h2><div id="current-trigger"></div></div>
+          <div><h2>Current decision</h2><div id="current-decision" class="alarm-decision"></div></div>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

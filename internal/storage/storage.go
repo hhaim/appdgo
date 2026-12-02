@@ -16,7 +16,7 @@ import (
 
 var ErrConflict = errors.New("settings changed; reload the current revision before saving")
 
-const latestSchemaVersion = 5
+const latestSchemaVersion = 6
 
 type Store struct {
 	DB     *sql.DB
@@ -54,6 +54,7 @@ func Open(path string) (*Store, error) {
 	q.Add("_pragma", "busy_timeout(5000)")
 	q.Add("_pragma", "journal_mode(WAL)")
 	q.Add("_pragma", "synchronous(FULL)")
+	q.Add("_pragma", "foreign_keys(ON)")
 	u.RawQuery = q.Encode()
 	db, err := sql.Open("sqlite", u.String())
 	if err != nil {
@@ -150,6 +151,26 @@ PRAGMA user_version=4;`)
 			return nil, beginErr
 		}
 		_, err = tx.Exec(`ALTER TABLE app_instances ADD COLUMN slider_ranges_json TEXT NOT NULL DEFAULT '{}'; PRAGMA user_version=5;`)
+		if err == nil {
+			err = tx.Commit()
+		} else {
+			tx.Rollback()
+		}
+		if err != nil {
+			db.Close()
+			return nil, err
+		}
+	}
+	if version < 6 {
+		tx, err := db.Begin()
+		if err != nil {
+			db.Close()
+			return nil, err
+		}
+		_, err = tx.Exec(`CREATE TABLE dashboard_layout(
+instance_id TEXT PRIMARY KEY NOT NULL REFERENCES app_instances(id) ON DELETE CASCADE,
+position INTEGER NOT NULL CHECK(position>=0), hidden INTEGER NOT NULL CHECK(hidden IN (0,1)));
+PRAGMA user_version=6;`)
 		if err == nil {
 			err = tx.Commit()
 		} else {

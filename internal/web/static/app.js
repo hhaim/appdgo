@@ -1,9 +1,14 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+function matchesSearch(query,values) {
+  const text=values.filter(Boolean).join(" ").toLowerCase();
+  return query.trim().toLowerCase().split(/\s+/).filter(Boolean).every(term=>text.includes(term));
+}
 const phases = {unconfigured:"Not configured",connecting:"Connecting",authenticating:"Authenticating",synchronizing:"Connected · synchronizing",ready:"Ready",reconnecting:"Reconnecting",auth_error:"Token rejected"};
 const activityLimit=20;
 const views={
+  dashboards:["Dashboards","View the live dashboards provided by your app instances."],
   entities:["Entities","Watch your devices, control their state, and schedule a turn-off."],
   apps:["App instances","Find, configure and tune your automations."],
   "app-types":["App types","An inventory of available automations and their configuration options."],
@@ -30,6 +35,7 @@ function showView(view) {
   const [title,description]=views[view];
   $("page-name").textContent=$("page-title").textContent=title;
   $("page-description").textContent=description;
+  if(view==="dashboards") window.loadDashboards?.();
 }
 async function api(path,method="GET",body,contentType="application/json") {
   const response=await fetch(path,{method,headers:{"Content-Type":contentType,"X-AppdGo":"1"},body:contentType==="application/json"?JSON.stringify(body):body});
@@ -107,7 +113,7 @@ function render() {
   $("operations").innerHTML=operations.length?operations.slice(0,activityLimit).map(op=>`<div class="list-row"><div><strong>${esc(op.kind.replaceAll("_"," "))}</strong><small>${esc(time(op.created_at))}${op.error?" · "+esc(op.error):""}</small></div><span class="state-badge">${esc(op.status)}</span></div>`).join(""):'<p class="field-help">Activity appears here when you save settings, control an entity, or schedule a timer.</p>';
   const details=[["Status",phase],["Server",status.hass_url||"Not configured"],["HA version",status.ha_version||"—"],["Authenticated",status.authenticated?"Yes":"No"],["State stream",status.ready?"Subscriptions active · cache synchronized":"Waiting for synchronization"],["Connected since",time(status.connected_at)],["Last heartbeat",time(status.last_heartbeat_at)],["Settings",`Saved revision ${status.saved_revision} / Applied revision ${status.applied_revision}`],["Reconnect attempts",status.reconnect_attempt],["Automation restarts",status.automation_restarts_total||0],["Execution epoch",status.execution_epoch],["Last automation restart",time(status.last_restart_at)],["Recovery",status.recovery_phase||"—"],["Commands outstanding",status.commands_outstanding||0],["Command payload bytes",status.command_payload_bytes||0],["Commands rejected",status.commands_rejected_total||0],["Last error",status.last_error||"None"],["Storage",status.storage_error||"Healthy"]];
   $("connection-details").innerHTML=details.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
-  if(!initialized) { initialized=true; const requested=new URLSearchParams(location.search).get("view"); showView(Object.hasOwn(views,requested)?requested:settings.revision?"entities":"settings"); }
+  if(!initialized) { initialized=true; const requested=new URLSearchParams(location.search).get("view"); showView(Object.hasOwn(views,requested)?requested:"dashboards"); }
 }
 async function refresh() {
   if(polling) return; polling=true;

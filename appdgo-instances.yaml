@@ -1,0 +1,57 @@
+instances:
+  - id: pir-timer-off-1
+    name: PIR timer off
+    type: pir-timer-off
+    enabled: true
+    schema_version: 1
+    config:
+        duration_minutes: 15
+        entity: climate.151732606823085_climate
+        pir_entities:
+            - binary_sensor.neta_motion_occupancy
+        pir_schedule:
+            disable_startup: false
+            event_type: hebcal.event
+            rules:
+                - end:
+                    d: 1
+                    t: "22:00"
+                  mode: default
+                  start:
+                    d: 1
+                    t: "08:00"
+                - end:
+                    d: 2
+                    t: "22:00"
+                  mode: default
+                  start:
+                    d: 2
+                    t: "08:00"
+                - end:
+                    d: 3
+                    t: "22:00"
+                  mode: default
+                  start:
+                    d: 3
+                    t: "08:00"
+                - end:
+                    d: 4
+                    t: "22:00"
+                  mode: default
+                  start:
+                    d: 4
+                    t: "08:00"
+                - end:
+                    d: 5
+                    t: "22:00"
+                  mode: default
+                  start:
+                    d: 5
+                    t: "08:00"
+                - end:
+                    d: 6
+                    t: "22:00"
+                  mode: default
+                  start:
+                    d: 6
+                    t: "08:00"

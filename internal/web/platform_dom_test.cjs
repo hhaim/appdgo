@@ -24,7 +24,7 @@ async function setup(t,{trackedEntities=[],appEntities,entityDomains,backupReque
   const appType=copy(type);if(entityDomains)appType.fields.find(field=>field.name==='entity').ui.domains=entityDomains;
   const errors=[],polls=[],writes=[],instances=[{id:'saved',name:'Saved demo',type:'playground',enabled:true,room_name:'bedroom',tags:['global','timer'],revision:1,schema_version:1,config:copy(config),slider_ranges:{brightness:{min:10,max:90}}}];
   const console=new VirtualConsole();console.on('jsdomError',error=>errors.push(error));
-  const dom=new JSDOM(fs.readFileSync(path.join(assets,'index.html'),'utf8'),{url:`http://localhost:8080/?view=${view}`,runScripts:'outside-only',virtualConsole:console});
+  const dom=new JSDOM(fs.readFileSync(path.join(assets,'index.html'),'utf8'),{url:`http://localhost:8080/${view?`?view=${view}`:''}`,runScripts:'outside-only',virtualConsole:console});
   const w=dom.window,d=w.document;
   w.structuredClone=copy;w.HTMLElement.prototype.scrollIntoView=()=>{};w.confirm=()=>true;
   w.setInterval=fn=>{polls.push(fn);return polls.length;};
@@ -47,6 +47,7 @@ async function setup(t,{trackedEntities=[],appEntities,entityDomains,backupReque
       else if(url==='/api/snapshot')result=snapshot();
       else if(url==='/api/app-types')result=[appType];
       else if(url==='/api/app-instances')result=instances;
+      else if(url==='/api/dashboards')result={revision:'',entries:[]};
       else if(url==='/api/settings/pagefire')result={revision:0,url:'',enabled:false,key_configured:false};
       else throw new Error(`Unexpected GET ${url}`);
     }else{
@@ -81,6 +82,18 @@ test('dashboard shows the runtime timer count without manual turn-offs',async t=
   const {get}=await setup(t,{activeTimers:1,view:'entities'});
   assert.equal(get('timer-count').textContent,'1');
   assert.match(get('timer-list').textContent,/No scheduled turn-offs/);
+});
+
+test('Dashboards is first in both menus and opens at the root URL',async t=>{
+  const {d,get}=await setup(t,{view:null});
+  assert.equal(get('page-title').textContent,'Dashboards');
+  assert.equal(get('dashboards-view').hidden,false);
+  assert.equal(get('entities-view').hidden,true);
+  for(const menu of ['.sidebar-nav','.mobile-tabs']){
+    const first=d.querySelector(`${menu} [data-view]`);
+    assert.equal(first.dataset.view,'dashboards');
+    assert.equal(first.getAttribute('aria-current'),'page');
+  }
 });
 
 test('dashboard refreshes inbound HA updates and outbound service calls',async t=>{

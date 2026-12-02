@@ -2,6 +2,8 @@
 (() => {
   let types=[], instances=[], editing=null, saving=false, loading=false, pagefireRevision=0, pagefireDirty=false, pagefireSaving=false, selectedCounter="", selectedType="", fullSettings=false, instanceDirty=false, lastInstanceRows="", sliderRanges={}, generatedID="";
   let initialTags=[];
+  const initialQuery=new URLSearchParams(location.search);
+  let requestedInstance=initialQuery.get("view")==="apps"?initialQuery.get("instance"):null;
   const fields=new Map();
   function currentType() { return types.find(type=>type.id===$("instance-type").value); }
   function fieldSection(field,type) {
@@ -16,10 +18,6 @@
       const row=`<tr><td><strong>${esc(field.label)}</strong><code class="argument-name">${esc(name)}</code><small>${esc(field.type)} · ${esc(field.ui?.widget||(field.type==="boolean"?"toggle":field.type==="select"?"dropdown":["integer","number"].includes(field.type)?"number input":field.type==="string"?"text input":"field"))}</small></td><td>${esc(field.help)}<small>${esc(constraints)}</small></td><td><span class="state-badge">${area==="tunable"?"Tunable":"Fixed"}</span><small>${policy==="live"?"Applies live":"Requires restart"}</small></td></tr>`;
       return row+argumentRows(children,type,name,area,policy,depth+1)+(field.items?argumentRows([{...field.items,name:"[]",label:"Item",help:field.items.help||"Array item"}],type,name,area,policy,depth+1):"");
     }).join("");
-  }
-  function matchesSearch(query,values) {
-    const text=values.filter(Boolean).join(" ").toLowerCase();
-    return query.trim().toLowerCase().split(/\s+/).filter(Boolean).every(term=>text.includes(term));
   }
   function tagsHTML(tags=[]) { return tags.map(tag=>`<span class="instance-tag">${esc(tag)}</span>`).join(" ")||'<span class="muted">—</span>'; }
   function renderTypeDetail() {
@@ -368,6 +366,11 @@
         $("instance-type").replaceChildren();const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="Choose an app type…";placeholder.disabled=true;$("instance-type").append(placeholder);
         for(const type of types) { const option=document.createElement("option");option.value=type.id;option.textContent=type.name;$("instance-type").append(option); }
         $("instance-type").value=selection;
+      }
+      if(requestedInstance) {
+        const instance=instances.find(instance=>instance.id===requestedInstance);
+        requestedInstance=null;
+        if(instance) openEditor(instance.type,instance);
       }
       if(editing&&!instanceDirty&&!saving&&!$("apps-view").hidden) {
         const latest=instances.find(instance=>instance.id===editing.id);

@@ -3,6 +3,7 @@ package storage
 import (
 	"errors"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"testing"
 
@@ -58,7 +59,7 @@ func TestNewerSchemaIsNotDowngraded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.DB.Exec(`PRAGMA user_version=6`); err != nil {
+	if _, err = s.DB.Exec(`PRAGMA user_version=` + strconv.Itoa(latestSchemaVersion+1)); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()

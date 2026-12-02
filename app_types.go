@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"maps"
 	"regexp"
 	"slices"
@@ -30,6 +31,7 @@ type AppType struct {
 	Types             map[string]ConfigType                          `json:"types,omitempty" yaml:"types"`
 	Fields            ConfigFields                                   `json:"fields" yaml:"fields"`
 	New               func(string, json.RawMessage) (AppSpec, error) `json:"-" yaml:"-"`
+	Dashboard         fs.FS                                          `json:"-" yaml:"-"` // Optional immutable assets rooted at index.html.
 }
 
 type AppConfig = model.AppConfig
@@ -118,6 +120,7 @@ func (r *Runtime) RegisterType(ctx context.Context, t AppType) error {
 	}
 	// Copy metadata and defaults: no caller-owned slices/maps escape into G1.
 	factory := t.New
+	dashboard := t.Dashboard
 	normalizers := map[string]func(json.RawMessage) (json.RawMessage, error){}
 	for id, typ := range t.Types {
 		normalizers[id] = typ.Normalize
@@ -136,6 +139,7 @@ func (r *Runtime) RegisterType(ctx context.Context, t AppType) error {
 		return err
 	}
 	t.New = factory
+	t.Dashboard = dashboard
 	for id, fn := range normalizers {
 		typ := t.Types[id]
 		typ.Normalize = fn
@@ -510,6 +514,7 @@ func (r *Runtime) DeleteInstance(ctx context.Context, id string, expected int64)
 			r.removeOwned(id)
 			delete(r.apps, id)
 			delete(r.instances, id)
+			r.dashboardLayout = slices.DeleteFunc(r.dashboardLayout, func(entry model.DashboardPlacement) bool { return entry.ID == id })
 			delete(r.registrations, id)
 			delete(r.instanceErrors, id)
 			r.refreshTrackedEntities()

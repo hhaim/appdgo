@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -145,6 +146,17 @@ func (s *Server) Handler() http.Handler {
 		snap, err := snapshot(r)
 		return snap.Apps, err
 	}))
+	mux.HandleFunc("GET /api/dashboards", wrap(200, func(w http.ResponseWriter, r *http.Request) (any, error) {
+		return s.Runtime.Dashboards(r.Context())
+	}))
+	mux.HandleFunc("PUT /api/dashboards", wrap(202, func(w http.ResponseWriter, r *http.Request) (any, error) {
+		var input appdgo.DashboardLayoutInput
+		if err := decode(w, r, &input); err != nil {
+			return nil, err
+		}
+		id, err := s.Runtime.SaveDashboardLayout(r.Context(), input)
+		return operation(id), err
+	}))
 	mux.HandleFunc("GET /api/app-types", wrap(200, func(w http.ResponseWriter, r *http.Request) (any, error) { return s.Runtime.AppTypes(r.Context()) }))
 	mux.HandleFunc("GET /api/app-instances", wrap(200, func(w http.ResponseWriter, r *http.Request) (any, error) { return s.Runtime.AppInstances(r.Context()) }))
 	mux.HandleFunc("GET /api/app-instances/export-bulk", s.exportAllInstancesYAML)
@@ -264,6 +276,19 @@ func (s *Server) Handler() http.Handler {
 		}
 		prefix := "/apps/" + r.PathValue("app") + "/"
 		http.StripPrefix(prefix, http.FileServer(http.FS(assets))).ServeHTTP(w, r)
+	})
+	mux.HandleFunc("GET /dashboards/{app}/{path...}", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		defer cancel()
+		id := r.PathValue("app")
+		assets, err := s.Runtime.DashboardAssets(ctx, id)
+		if err != nil {
+			s.writeError(w, err)
+			return
+		}
+		p := w.Header().Get("Content-Security-Policy")
+		w.Header().Set("Content-Security-Policy", strings.Replace(p, "frame-ancestors 'none'", "frame-ancestors 'self'", 1))
+		http.StripPrefix("/dashboards/"+id+"/", http.FileServer(http.FS(assets))).ServeHTTP(w, r)
 	})
 	static, _ := fs.Sub(assets, "static")
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.FS(static))))

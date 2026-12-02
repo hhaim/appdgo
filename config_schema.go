@@ -51,6 +51,7 @@ func (fields *ConfigFields) UnmarshalYAML(node *yaml.Node) error {
 	if node.Kind != yaml.MappingNode {
 		return errors.New("fields must be a mapping")
 	}
+	*fields = make(ConfigFields, 0, len(node.Content)/2)
 	seen := map[string]bool{}
 	for i := 0; i < len(node.Content); i += 2 {
 		name := node.Content[i].Value
