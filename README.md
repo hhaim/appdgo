@@ -82,6 +82,16 @@ func newPIRTimerOff() (appdgo.AppSpec, error) {
 
 `ListenState` watches for motion, `OneShotTimer.Start` replaces the previous deadline, and `TurnOff` queues the Home Assistant command. Register the factory with `runtime.RegisterAppFactory(ctx, newPIRTimerOff)`. See the [full PIR timer off app](docs/pir-timer-off.md) for configurable intervals, schedules, and shutdown verification.
 
+## Alarm in Go
+
+The Alarm app shows how AppDGo handles a more complex automation. It uses household presence, motion zones, and a night schedule to arm and disarm. While armed, it follows different zone paths for Day and Night, handles manual masks, and can escalate from a bell to a siren and a PageFire incident. [Alarm policy and state machine](docs/alarm-policy-design.md)
+
+Each dashboard-enabled app instance can expose its own JSON snapshot. The Alarm serves its mode, current policy step, alert level, deadline, trigger path, and recent zone activity at `/api/apps/{id}/dashboard-status`. AppDGo renders that state in its own dashboard. The example below uses a simulated snapshot and can be viewed without a Home Assistant connection. In live operation, Home Assistant supplies the sensor states and handles device commands. [Per-instance dashboards](docs/app-dashboards.md)
+
+![Alarm dashboard showing armed Day mode, an L3 countdown, zone history, and the trigger path that caused the current alert](docs/screenshots/alarm-dashboard.png)
+
+Each app instance also exposes its own debug counters. The Alarm counts arms, disarms, masks, escalations, output verification failures, and PageFire events and failures. Inspect them under **App instances** or scrape them through `/metrics` with Prometheus. [Per-app counters](docs/app-platform.md#dynamic-sdk-counters)
+
 ## Run
 
 On a fresh checkout, copy `.env.example` to `.env` and set a local `HASS_SIM_TOKEN`. [Simulator setup](docs/simulator.md#profiles-and-persistence)
@@ -96,6 +106,7 @@ Choose a type under **App instances → New instance** to configure it for your 
 
 | App | What it does |
 | --- | --- |
+| [Alarm](docs/alarm-policy-design.md) | Applies Day and Night presence and zone policies, escalates alerts, and exposes an instance dashboard. |
 | [Basement button](apps/basebuttonlistener) | Controls basement lights, an AC helper, and a TV from a button sensor or on/off helper. |
 | [Boiler automation](docs/boiler-automation.md) | Controls a boiler using temperature thresholds, solar production, and a runtime watchdog. |
 | [Event action](docs/event-action.md) | Runs an ordered list of Home Assistant service calls when an event or entity state matches. |
@@ -118,7 +129,7 @@ Choose a type under **App instances → New instance** to configure it for your 
 
 - [Running AppDGo](docs/running-appdgo.md) covers Docker, native Go, and SQLite backups.
 - [Simulator guide](docs/simulator.md) shows how to change entity states and fire events.
-- [App dashboard design](docs/app-dashboards.md) explains how dashboards expose dynamic state and how to try the mock alarm.
+- [App dashboard design](docs/app-dashboards.md) explains per-instance state snapshots and dashboard layout.
 - [Go SDK reference](docs/sdk-api-reference.md) covers callbacks, timers, and services.
 - [Runtime reference](docs/runtime-reference.md) covers multi-app hosting, the HTTP API, recovery, and test commands.
 
