@@ -4,7 +4,6 @@
 .env
 .env.*
 !.env.example
-appdgo-instances.yaml
 appdgo-instances.yml
 *.sqlite
 *.sqlite-shm

@@ -1,0 +1,215 @@
+instances:
+    - id: pir-timer-off-1
+      name: PIR timer off
+      type: pir-timer-off
+      enabled: true
+      room_name: neta
+      schema_version: 1
+      config:
+        duration_minutes: 15
+        entity: climate.151732606823085_climate
+        pir_entities:
+            - binary_sensor.neta_motion_occupancy
+        pir_schedule:
+            disable_startup: false
+            event_type: hebcal.event
+            rules:
+                - {start: {d: 1, t: "08:00"}, end: {d: 1, t: "22:00"}, mode: default}
+                - {start: {d: 2, t: "08:00"}, end: {d: 2, t: "22:00"}, mode: default}
+                - {start: {d: 3, t: "08:00"}, end: {d: 3, t: "22:00"}, mode: default}
+                - {start: {d: 4, t: "08:00"}, end: {d: 4, t: "22:00"}, mode: default}
+                - {start: {d: 5, t: "08:00"}, end: {d: 5, t: "22:00"}, mode: default}
+                - {start: {d: 6, t: "08:00"}, end: {d: 6, t: "22:00"}, mode: default}
+    # base room A/C
+    - id: pir-timer-off-2 
+      name: PIR timer off base
+      type: pir-timer-off
+      enabled: true
+      room_name: base
+      schema_version: 1
+      config:
+        duration_minutes: 30
+        entity: climate.150633095226767_climate
+        pir_entities:
+            - binary_sensor.base_motion1_occupancy
+    # base room light off auto 
+    - id: pir-timer-off-3 
+      name: PIR timer off base
+      type: pir-timer-off
+      enabled: true
+      room_name: base
+      schema_version: 1
+      config:
+        duration_minutes: 60
+        entity: group.base_light
+        pir_entities:
+            - binary_sensor.base_motion1_occupancy
+
+    # outdoor-lamp-with-pir instances 
+    - id: enter_lamp
+      name: Entrance lamp
+      type: outdoor-lamp-with-pir
+      enabled: false
+      schema_version: 1
+      config:
+        output: group.garden_i0
+        sensors:
+        - group.garden_entrance0
+        schedule:
+          rules:
+          - {start: {d: 1, t: "17:00:00"}, end: {d: 1, t: "22:00:00"}, mode: a}
+          - {start: {d: 2, t: "17:00:00"}, end: {d: 2, t: "22:00:00"}, mode: a}
+          - {start: {d: 3, t: "17:00:00"}, end: {d: 3, t: "22:00:00"}, mode: a}
+          - {start: {d: 4, t: "17:00:00"}, end: {d: 4, t: "22:00:00"}, mode: a}
+          - {start: {d: 5, t: "17:00:00"}, end: {d: 5, t: "22:00:00"}, mode: a}
+          - {start: {d: 6, t: "17:00:00"}, end: {d: 6, t: "22:00:00"}, mode: a}
+          - {start: {d: 7, t: "17:00:00"}, end: {d: 7, t: "22:00:00"}, mode: a}
+        delay_minutes: 60
+        auto_turn_on: true
+    - id: garden_lamp
+      name: Garden lamp
+      type: outdoor-lamp-with-pir
+      enabled: false
+      schema_version: 1
+      config:
+        output: group.garden_i1
+        sensors:
+        - group.garden_entrance0
+        schedule:
+          rules:
+          - {start: {d: 0, t: "16:00:00"}, end: {d: 0, t: "23:55:00"}, mode: b}
+        delay_minutes: 15
+        auto_turn_on: true
+    - id: room0
+      name: Room 0 lamps
+      type: outdoor-lamp-with-pir
+      enabled: false
+      schema_version: 1
+      config:
+        output: group.lamps_r0
+        sensors:
+        - group.room0
+        schedule:
+          rules:
+          - {start: {d: 0, t: "16:00:00"}, end: {d: 0, t: "23:55:00"}, mode: b}
+        delay_minutes: 30
+        auto_turn_on: false
+    - id: acroom0off
+      name: Room 0 AC shutoff
+      type: outdoor-lamp-with-pir
+      enabled: false
+      schema_version: 1
+      config:
+        output: switch.ac1
+        sensors:
+        - group.room0
+        schedule:
+          rules:
+          - {start: {d: 1, t: "01:30:00"}, end: {d: 1, t: "01:31:05"}, mode: a}
+        delay_minutes: 30
+        auto_turn_on: false
+    - id: acroom0off1
+      name: Room 0 AC input shutoff
+      type: outdoor-lamp-with-pir
+      enabled: false
+      schema_version: 1
+      config:
+        output: input_boolean.ac1_input
+        sensors:
+        - group.room0
+        schedule:
+          rules:
+          - {start: {d: 1, t: "01:30:00"}, end: {d: 1, t: "01:31:05"}, mode: a}
+        delay_minutes: 30
+        auto_turn_on: false
+    - id: bath_lamp
+      name: Bathroom lamp
+      type: outdoor-lamp-with-pir
+      enabled: false
+      schema_version: 1
+      config:
+        output: light.bath_led_01
+        sensors:
+        - binary_sensor.bath_motion_01_occupancy
+        schedule:
+          rules:
+          - {start: {d: 0, t: "16:00:00"}, end: {d: 0, t: "23:55:00"}, mode: b}
+        delay_minutes: 30
+        auto_turn_on: true
+
+     #bolier automation 
+    - id: boiler_automation
+      name: Boiler automation
+      type: boiler-automation
+      enabled: false
+      schema_version: 1
+      config:
+        switch: switch.b0
+        temp: sensor.btemp0
+        input_automation: input_boolean.boiler_auto_enable
+        input_temp_min: input_number.boiler_temp_min
+        input_temp_max: input_number.boiler_temp_max
+        sensor_eff_power: variable.boiler_eff_power0
+        sensor_eff_solar: variable.boiler_eff_solar0
+        input_sensor: sensor.solaredge_current_power
+        input_min: 3000
+
+    # buttons xiaomi_aqara.click
+    - id: doorbell_button
+      name: Doorbell button
+      type: event-action
+      enabled: false
+      schema_version: 1
+      config:
+        event_type: xiaomi_aqara.click
+        entity_id: binary_sensor.switch_158d0001e7a286
+        rules:
+        - value: "*"
+          actions:
+          - domain: notify
+            service: notify
+            data:
+              message: Doorbell on ..
+          - domain: xiaomi_aqara
+            service: play_ringtone
+            data:
+              gw_mac: 7C:49:EB:19:3B:55
+              ringtone_id: 10
+          - domain: homeassistant
+            service: toggle
+            target_entity: light.gateway_light_7c49eb193b55
+            repeat: 11
+            interval_seconds: 1
+          - domain: light
+            service: turn_off
+            target_entity: light.gateway_light_7c49eb193b55
+            delay_seconds: 1
+    
+    - id: room0_button
+      name: Room 0 button
+      type: event-action
+      enabled: false
+      schema_version: 1
+      config:
+        event_type: xiaomi_aqara.click
+        entity_id: binary_sensor.switch_158d0001ef644c
+        match_field: click_type
+        rules:
+        - value: single
+          actions:
+          - domain: homeassistant
+            service: toggle
+            target_entity: group.shutter_r0
+        - value: double
+          actions:
+          - domain: homeassistant
+            service: toggle
+            target_entity: group.lamps_r0
+        - value: long_click_press
+          actions:
+          - domain: homeassistant
+            service: turn_off
+            target_entity: group.shutter_r0
+          - domain: homeassistant
+            service: turn_off
+            target_entity: group.lamps_r0
