@@ -23,12 +23,13 @@ import (
 var assets embed.FS
 
 type Server struct {
-	Runtime       *appdgo.Runtime
-	DatabasePath  string
-	AdminPassword string
-	ListenPort    string
-	Profile       string
-	SimulatorURL  string
+	Runtime          *appdgo.Runtime
+	DatabasePath     string
+	AdminPassword    string
+	AllowRemoteHosts bool
+	ListenPort       string
+	Profile          string
+	SimulatorURL     string
 }
 type handler func(http.ResponseWriter, *http.Request) (any, error)
 
@@ -146,6 +147,7 @@ func (s *Server) Handler() http.Handler {
 	}))
 	mux.HandleFunc("GET /api/app-types", wrap(200, func(w http.ResponseWriter, r *http.Request) (any, error) { return s.Runtime.AppTypes(r.Context()) }))
 	mux.HandleFunc("GET /api/app-instances", wrap(200, func(w http.ResponseWriter, r *http.Request) (any, error) { return s.Runtime.AppInstances(r.Context()) }))
+	mux.HandleFunc("GET /api/app-instances/export-bulk", s.exportAllInstancesYAML)
 	mux.HandleFunc("GET /api/app-instances/{id}/export", s.exportInstanceYAML)
 	mux.HandleFunc("POST /api/app-instances/import-preview", wrap(200, previewInstanceYAML))
 	mux.HandleFunc("POST /api/app-instances/import-bulk/preview", wrap(200, func(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -290,7 +292,7 @@ func (s *Server) Handler() http.Handler {
 				http.Error(w, "authentication required", 401)
 				return
 			}
-		} else {
+		} else if !s.AllowRemoteHosts {
 			host, port, err := net.SplitHostPort(r.Host)
 			if err != nil || (s.ListenPort != "" && port != s.ListenPort) || (host != "localhost" && !net.ParseIP(host).IsLoopback()) {
 				http.Error(w, "unrecognized local host", 403)

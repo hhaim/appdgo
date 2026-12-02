@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 
 	"appdgo/internal/model"
@@ -145,6 +146,7 @@ func (r *Runtime) rebuildApps() {
 		}
 		if err == nil {
 			spec.ReadDependencies = append([]string(nil), spec.ReadDependencies...)
+			spec.AllowUnavailableReadDependencies = slices.Clone(spec.AllowUnavailableReadDependencies)
 		}
 		if err != nil {
 			r.instanceErrors[id] = r.redact(err.Error())

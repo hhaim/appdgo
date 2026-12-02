@@ -174,12 +174,18 @@ func TestSystemWeekWithDeviceCommands(t *testing.T) {
 		return err
 	}}
 	h := newSystemHarness(t, start, "UTC", spec)
+	if status := snap(t, h.Runtime).Status; status.HAOffToOnEvents != 0 || status.HAServiceCalls != 0 {
+		t.Fatalf("initial synchronization counted as HA traffic: off-to-on=%d service calls=%d", status.HAOffToOnEvents, status.HAServiceCalls)
+	}
 	h.SuspendKeepalive()
 	h.Advance(7*24*time.Hour, true)
 	// Acknowledgements enqueue completion callbacks for the next owner tick.
 	h.Advance(time.Second, true)
 	if fired != 3 || completed != 3 || h.HA.ServiceCount.Load() != 6 {
 		t.Fatalf("fired=%d completed=%d commands=%d", fired, completed, h.HA.ServiceCount.Load())
+	}
+	if status := snap(t, h.Runtime).Status; status.HAOffToOnEvents != 3 || status.HAServiceCalls != 6 {
+		t.Fatalf("HA traffic counts: off-to-on=%d, want 3; service calls=%d, want 6", status.HAOffToOnEvents, status.HAServiceCalls)
 	}
 	var commands []string
 	for i := 0; i < 6; i++ {
@@ -371,6 +377,41 @@ func TestSystemWebSocketInvalidEntityStream(t *testing.T) {
 	if h.HA.ServiceCount.Load() != 0 {
 		t.Fatal("recovery sent a device command")
 	}
+}
+
+func TestSystemActiveTimerCountFollowsRecurringAppTimer(t *testing.T) {
+	start := time.Date(2028, 1, 1, 12, 0, 0, 0, time.UTC)
+	firings := 0
+	var rearm appdgo.TimerCallback
+	rearm = func(c *appdgo.AppContext, _ appdgo.TimerEvent) {
+		firings++
+		if _, err := c.RunIn(time.Minute, rearm); err != nil {
+			t.Error(err)
+		}
+	}
+	spec := appdgo.AppSpec{ID: "periodic-check", Initialize: func(c *appdgo.AppContext) error {
+		_, err := c.RunIn(time.Minute, rearm)
+		return err
+	}}
+	h := newSystemHarness(t, start, "UTC", spec)
+	check := func(want int) {
+		t.Helper()
+		snapshot := snap(t, h.Runtime)
+		if snapshot.Status.ActiveTimers != want || len(snapshot.Timers) != 0 {
+			t.Fatalf("snapshot has %d active timers and %d manual timers, want %d and 0", snapshot.Status.ActiveTimers, len(snapshot.Timers), want)
+		}
+	}
+	check(1)
+	h.SuspendKeepalive()
+	h.Advance(time.Minute+time.Second, true)
+	if firings != 1 {
+		t.Fatalf("timer fired %d times, want 1", firings)
+	}
+	check(1)
+	if err := h.Runtime.StopApp(t.Context(), spec.ID); err != nil {
+		t.Fatal(err)
+	}
+	check(0)
 }
 
 func TestSystemAbsoluteAndSimultaneousTimers(t *testing.T) {

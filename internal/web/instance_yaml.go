@@ -30,11 +30,13 @@ type instanceYAML struct {
 	Config        map[string]any                `yaml:"config" json:"config"`
 }
 
+type bulkInstanceEntry struct {
+	ID           string `yaml:"id"`
+	instanceYAML `yaml:",inline"`
+}
+
 type bulkInstanceYAML struct {
-	Instances []struct {
-		ID           string `yaml:"id"`
-		instanceYAML `yaml:",inline"`
-	} `yaml:"instances"`
+	Instances []bulkInstanceEntry `yaml:"instances"`
 }
 
 func decodeYAML(w http.ResponseWriter, r *http.Request, doc any) error {
@@ -121,20 +123,55 @@ func (s *Server) exportInstanceYAML(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, err)
 		return
 	}
+	doc, err := savedInstanceYAML(instance)
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	s.writeInstanceYAML(w, instance.ID+".yaml", doc)
+}
+
+func (s *Server) exportAllInstancesYAML(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	saved, err := s.Runtime.AppInstances(ctx)
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	var instances []appdgo.AppConfig
+	if err := json.Unmarshal(saved, &instances); err != nil {
+		s.writeError(w, err)
+		return
+	}
+	doc := bulkInstanceYAML{Instances: make([]bulkInstanceEntry, 0, len(instances))}
+	for _, instance := range instances {
+		entry, err := savedInstanceYAML(instance)
+		if err != nil {
+			s.writeError(w, fmt.Errorf("instance %q: %w", instance.ID, err))
+			return
+		}
+		doc.Instances = append(doc.Instances, bulkInstanceEntry{ID: instance.ID, instanceYAML: entry})
+	}
+	s.writeInstanceYAML(w, "appdgo-instances.yaml", doc)
+}
+
+func savedInstanceYAML(instance appdgo.AppConfig) (instanceYAML, error) {
 	doc := instanceYAML{
 		Name: instance.Name, Type: instance.Type, Enabled: instance.Enabled, RoomName: instance.RoomName,
 		Tags: instance.Tags, SchemaVersion: instance.SchemaVersion, SliderRanges: instance.SliderRanges,
 	}
-	if err := json.Unmarshal(instance.Config, &doc.Config); err != nil {
-		s.writeError(w, err)
-		return
-	}
+	err := json.Unmarshal(instance.Config, &doc.Config)
+	return doc, err
+}
+
+func (s *Server) writeInstanceYAML(w http.ResponseWriter, filename string, doc any) {
 	body, err := yaml.Marshal(doc)
 	if err != nil {
 		s.writeError(w, err)
 		return
 	}
 	w.Header().Set("Content-Type", instanceYAMLType)
-	w.Header().Set("Content-Disposition", `attachment; filename="`+instance.ID+`.yaml"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
 	w.Write(body)
 }

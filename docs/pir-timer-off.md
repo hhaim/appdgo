@@ -1,10 +1,10 @@
 # PIR timer off
 
-Create **PIR timer off** (`pir-timer-off`) from App instances. It controls one light, switch or climate entity and never turns it on.
+Create **PIR timer off** (`pir-timer-off`) from App instances. It turns off one light, switch, climate entity or group.
 
 | Setting | Control | Apply |
 | --- | --- | --- |
-| Entity to turn off | One light/switch/climate entity | Restart |
+| Entity to turn off | One light, switch, climate entity or group | Restart |
 | PIR sensors | Optional binary sensors or PIR groups | Restart |
 | Turn-off interval | Persisted slider, default range 15–30 min, default value 15 | Live, next interval |
 | PIR active times | Optional shared weekly schedule | Restart |
@@ -19,7 +19,7 @@ Create **PIR timer off** (`pir-timer-off`) from App instances. It controls one l
 - Observed OFF stops the timer immediately. Otherwise retry at five-second intervals, with one initial request and at most three retries. After the last verification, stop and log a latched error. A genuine active-to-OFF transition clears the failure.
 - Startup/reconnect starts a fresh interval if the synchronized output is active. The same Shabbat guard applies when that interval expires. Entering Shabbat never forces the device off.
 
-For climate, `heat`, `cool`, `heat_cool`, `auto`, `dry` and `fan_only` count as active. The service is selected by entity domain: `light/turn_off`, `switch/turn_off` or `climate/turn_off`. A service acknowledgement is not proof that the device is off.
+For climate, `heat`, `cool`, `heat_cool`, `auto`, `dry` and `fan_only` count as active. Lights, switches and climate entities use their domain's `turn_off` service. A `group.*` output uses `homeassistant/turn_off` and starts and confirms shutdown using the group's aggregate `on` and `off` states. [Home Assistant group behavior](https://www.home-assistant.io/integrations/group/#old-style-groups)
 
 The duration slider uses the existing configuration/SQLite lifecycle. Its 15–30 minute range is only the initial default; Add/Settings can choose any numeric minimum below maximum, such as 1–120 minutes. The app does not cap the duration at 15 or 30. Save applies a new duration to the next interval without moving the current deadline.
 

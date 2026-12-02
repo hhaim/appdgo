@@ -35,8 +35,9 @@ func Type() appdgo.AppType {
 
 func validate(config Config) error {
 	parts := strings.Split(config.Entity, ".")
-	if len(parts) != 2 || parts[1] == "" || (parts[0] != "light" && parts[0] != "switch" && parts[0] != "climate") {
-		return fmt.Errorf("entity must be one light, switch or climate entity")
+	if len(parts) != 2 || parts[1] == "" ||
+		(parts[0] != "light" && parts[0] != "switch" && parts[0] != "climate" && parts[0] != "group") {
+		return fmt.Errorf("entity must be one light, switch, climate or group entity")
 	}
 	for _, entity := range config.PIREntities {
 		domain, name, ok := strings.Cut(entity, ".")

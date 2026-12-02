@@ -24,6 +24,34 @@ The port is published only on `127.0.0.1`. Set `APPDGO_PORT=8081 ./b run` to use
 
 The configured HA URL must be reachable from inside Docker. On Docker Desktop, use `host.docker.internal` if HA runs directly on the host computer.
 
+### Deploy from the registry
+
+Run `./b push v1.0` from the checkout to build and publish `frigate:5001/appdgo/appdgo:v1.0` for `linux/amd64`. The command reads `DOCKER_REGISTRY`, `DOCKER_REGISTRY_INSECURE`, and `APPDGO_TAG` from the checkout's `.env`. The tag argument takes precedence over `APPDGO_TAG`.
+
+Copy `compose.deploy.yml` to the Docker host and add these lines to the `.env` beside it. Set a password for the `admin` login.
+
+```dotenv
+DOCKER_REGISTRY=frigate:5001
+APPDGO_TAG=v1.0
+APPDGO_BIND_IP=127.0.0.1
+APPDGO_PORT=8080
+APPDGO_ADMIN_PASSWORD=
+```
+
+The deployment host must resolve `frigate`. For HTTP pulls, add `frigate:5001` to the Docker daemon's `insecure-registries` list if needed. On Linux, merge this setting into `/etc/docker/daemon.json` and restart Docker after changing it.
+
+```json
+{"insecure-registries": ["frigate:5001"]}
+```
+
+Start AppDGo from the directory containing the deployment files.
+
+```sh
+docker compose -p appdgo -f compose.deploy.yml up -d --pull always --wait
+```
+
+Open `http://127.0.0.1:8080` on the Docker host. For remote access, use a TLS reverse proxy. In **Settings**, save the Home Assistant URL and token. In **App instances**, create and enable the one automation you want to run. A fresh SQLite volume starts with zero app instances. Use a separate Compose project name if this host already runs another AppDGo stack.
+
 ### Simulated home
 
 ```sh

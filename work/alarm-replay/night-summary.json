@@ -1,0 +1,26 @@
+{
+  "start": "2026-11-22T17:55:28+02:00",
+  "end": "2026-11-29T17:55:28+02:00",
+  "night_only": true,
+  "counts": {
+    "night": {
+      "arm": 6,
+      "L0": 8,
+      "L3": 5,
+      "pagefire_start": 5,
+      "siren_off": 5,
+      "pagefire_stop": 5,
+      "disarm": 6
+    }
+  },
+  "armed_seconds": {
+    "night": 119448.662
+  },
+  "unavailable_debug_inputs": [
+    "device_tracker.person_daniel",
+    "device_tracker.person_hhaim",
+    "device_tracker.person_neta",
+    "device_tracker.person_nitay",
+    "device_tracker.person_rivi"
+  ]
+}

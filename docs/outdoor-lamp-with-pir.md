@@ -11,13 +11,18 @@ Shabbat is inactive.
 | Current condition | Input | Action | Next condition |
 | --- | --- | --- | --- |
 | Startup | Sun, Hebcal and all configured PIR sensors hydrated | Register the schedule and request output OFF | Deferred schedule callback selects scheduled or PIR mode |
-| PIR mode | Usable PIR `off → on`, dark, Shabbat inactive | Arm the off timer, then request ON if enabled | PIR timer running |
+| PIR mode | PIR stays ON for three seconds after a usable `off → on`, dark, Shabbat inactive | Arm the off timer, then request ON if enabled | PIR timer running |
 | PIR timer running | Another accepted PIR edge | Restart the off timer with a full delay, then request ON if enabled | PIR timer running |
 | PIR timer running | Current timer expires while schedule is off | Request OFF | PIR mode |
 | Any condition | Schedule turns on | Cancel timer; request ON; suppress PIR | Schedule mode |
 | Any condition | Schedule turns off | Cancel timer; request OFF; enable PIR override | PIR mode |
 
-The owned timer ignores obsolete callbacks. Repeated sensor IDs use one
+Each configured sensor or group has its own three-second confirmation timer.
+An OFF or unusable state during that interval cancels confirmation. The
+schedule, Shabbat, and darkness checks run when the pulse is confirmed.
+For a group, the timer measures the group's aggregate ON state.
+
+The owned timers ignore obsolete callbacks. Repeated sensor IDs use one
 listener each. App logs distinguish a queued request from an asynchronous
 failure. As in the Python app, timer expiry sends one OFF request. The
 output is write-only and service acknowledgement confirms receipt only.

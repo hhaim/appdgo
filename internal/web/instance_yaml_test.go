@@ -13,6 +13,7 @@ import (
 
 	"appdgo"
 	"appdgo/apps/tunableplayground"
+	"appdgo/internal/testsupport"
 )
 
 func TestInstanceYAMLRoundTrip(t *testing.T) {
@@ -198,5 +199,95 @@ func TestBulkInstanceYAMLAppends(t *testing.T) {
 	}
 	if unchanged, err := r.SavedInstance(ctx, "second"); err != nil || !reflect.DeepEqual(unchanged, saved) {
 		t.Fatalf("reimport changed an existing instance: %+v, %v", unchanged, err)
+	}
+}
+
+func TestBulkInstanceYAMLExportRoundTrip(t *testing.T) {
+	ctx := t.Context()
+	newRuntime := func() *appdgo.Runtime {
+		t.Helper()
+		r, _ := testsupport.StartRuntime(t, filepath.Join(t.TempDir(), "instances.sqlite"))
+		if err := r.RegisterType(ctx, tunableplayground.Type()); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	request := func(handler http.Handler, method, path, body string, status int) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(method, "http://localhost:8080"+path, strings.NewReader(body))
+		if method == http.MethodPost {
+			req.Header.Set("Content-Type", instanceYAMLType)
+			req.Header.Set("X-AppdGo", "1")
+		}
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		if w.Code != status {
+			t.Fatalf("%s %s: got %d, want %d: %s", method, path, w.Code, status, w.Body)
+		}
+		return w
+	}
+	importFile := func(r *appdgo.Runtime, handler http.Handler, text string) (created, skipped []string) {
+		t.Helper()
+		w := request(handler, http.MethodPost, "/api/app-instances/import-bulk", text, http.StatusAccepted)
+		var admission appdgo.InstanceImport
+		if err := json.Unmarshal(w.Body.Bytes(), &admission); err != nil || admission.OperationID == "" {
+			t.Fatalf("invalid import admission: %v, %s", err, w.Body)
+		}
+		op := testsupport.WaitOperation(t, r, admission.OperationID)
+		var result struct {
+			Created []string `json:"created_ids"`
+			Skipped []string `json:"skipped_ids"`
+		}
+		if err := json.Unmarshal(op.Result, &result); op.Status != "completed" || err != nil {
+			t.Fatalf("unexpected import outcome: %+v, %v", op, err)
+		}
+		return result.Created, result.Skipped
+	}
+
+	source := newRuntime()
+	sourceHTTP := (&Server{Runtime: source}).Handler()
+	const export = "/api/app-instances/export-bulk"
+	if w := request(sourceHTTP, http.MethodGet, export, "", http.StatusOK); w.Body.String() != "instances: []\n" {
+		t.Fatalf("unexpected empty export: %s", w.Body)
+	}
+	for _, input := range []appdgo.InstanceInput{
+		{ID: "z-original", Type: "tunable-playground", Name: "An enabled instance", Enabled: true, Config: json.RawMessage(`{}`)},
+		{
+			ID: "a-original", Type: "tunable-playground", Name: "A disabled instance",
+			RoomName: "Living room", Tags: []string{"one, two"},
+			SliderRanges: map[string]appdgo.SliderRange{"brightness": {Min: 10, Max: 90}},
+			Config:       json.RawMessage(`{"brightness":60,"message":"2026-11-20"}`),
+		},
+	} {
+		id, err := source.SaveInstance(ctx, input, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if op := testsupport.WaitOperation(t, source, id); op.Status != "completed" {
+			t.Fatalf("save failed: %+v", op)
+		}
+	}
+	w := request(sourceHTTP, http.MethodGet, export, "", http.StatusOK)
+	if w.Header().Get("Content-Type") != instanceYAMLType || w.Header().Get("Content-Disposition") != `attachment; filename="appdgo-instances.yaml"` {
+		t.Fatalf("unexpected bulk export headers: %v", w.Header())
+	}
+	manifest := w.Body.String()
+	ids := []string{"a-original", "z-original"}
+
+	target := newRuntime()
+	targetHTTP := (&Server{Runtime: target}).Handler()
+	if created, skipped := importFile(target, targetHTTP, manifest); !reflect.DeepEqual(created, ids) || len(skipped) != 0 {
+		t.Fatalf("expected sorted original IDs, created %v, skipped %v", created, skipped)
+	}
+	if created, skipped := importFile(source, sourceHTTP, manifest); len(created) != 0 || !reflect.DeepEqual(skipped, ids) {
+		t.Fatalf("expected all saved IDs to be skipped, created %v, skipped %v", created, skipped)
+	}
+	want, err := source.AppInstances(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := target.AppInstances(ctx)
+	if err != nil || string(got) != string(want) {
+		t.Fatalf("round trip changed saved instances: got %s, want %s, err %v", got, want, err)
 	}
 }

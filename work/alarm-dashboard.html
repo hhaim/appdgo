@@ -1,0 +1,229 @@
+<div id="alarm-dashboard-mockup" class="viz-dotted-background">
+  <style>
+    #alarm-dashboard-mockup { color-scheme: light dark; padding: clamp(8px, 2.5vw, 22px); }
+    #alarm-dashboard-mockup .alarm-view {
+      --paper: light-dark(#fffdfa, #1c1e23);
+      --ink: light-dark(#21242b, #f1eee7);
+      --secondary-ink: light-dark(#565c66, #b7bbc3);
+      --edge: light-dark(#e8e3da, #393b44);
+      --track: light-dark(#cfd2d7, #515661);
+      --stripe: light-dark(#7a808a, #adafba);
+      --activity: light-dark(#e8b82f, #f4c84e);
+      --warm-paper: light-dark(#fff0ca, #3c3020);
+      --warm-ink: light-dark(#754900, #ffda79);
+      --step-paper: light-dark(#eeebe4, #33363e);
+      font: 14px/1.45 system-ui, sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+      border: 1px solid var(--edge);
+      border-radius: 18px;
+      padding: clamp(15px, 4vw, 28px);
+    }
+    #alarm-dashboard-mockup h1, #alarm-dashboard-mockup h2, #alarm-dashboard-mockup p { margin: 0; }
+    #alarm-dashboard-mockup h1 { font-size: 26px; letter-spacing: -0.04em; line-height: 1.1; font-weight: 650; }
+    #alarm-dashboard-mockup h2 { font-size: 14px; font-weight: 650; }
+    #alarm-dashboard-mockup .alarm-title, #alarm-dashboard-mockup .alarm-section-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    #alarm-dashboard-mockup .alarm-subtle { color: var(--secondary-ink); font-size: 12px; }
+    #alarm-dashboard-mockup .alarm-title .alarm-subtle { margin-top: 4px; }
+    #alarm-dashboard-mockup .alarm-settings { position: relative; }
+    #alarm-dashboard-mockup summary { list-style: none; cursor: pointer; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--edge); border-radius: 11px; }
+    #alarm-dashboard-mockup summary::-webkit-details-marker { display: none; }
+    #alarm-dashboard-mockup .alarm-settings-preview { position: absolute; z-index: 2; inset: auto 0 auto auto; top: 52px; width: 162px; padding: 12px; background: var(--paper); border: 1px solid var(--edge); border-radius: 10px; }
+    #alarm-dashboard-mockup .alarm-state { display: flex; flex-wrap: wrap; align-items: center; gap: 11px; margin: 22px 0 11px; }
+    #alarm-dashboard-mockup .alarm-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    #alarm-dashboard-mockup .alarm-mode, #alarm-dashboard-mockup .alarm-period, #alarm-dashboard-mockup .alarm-level, #alarm-dashboard-mockup .alarm-step { display: inline-flex; align-items: center; gap: 7px; font-weight: 650; border-radius: 7px; }
+    #alarm-dashboard-mockup .alarm-mode, #alarm-dashboard-mockup .alarm-level { color: var(--warm-ink); background: var(--warm-paper); padding: 5px 9px; }
+    #alarm-dashboard-mockup .alarm-period { background: var(--step-paper); padding: 5px 9px; }
+    #alarm-dashboard-mockup .alarm-step { background: var(--step-paper); padding: 2px 6px; font: 600 12px/1.5 ui-monospace, monospace; margin-right: 4px; }
+    #alarm-dashboard-mockup .alarm-current-level { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 12px 0; }
+    #alarm-dashboard-mockup .alarm-levels { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; flex: 1 0 180px; max-width: 286px; padding: 0; margin: 0; list-style: none; }
+    #alarm-dashboard-mockup .alarm-levels li { padding: 4px 0; border-radius: 5px; background: var(--step-paper); color: var(--secondary-ink); text-align: center; font: 600 12px/1.4 ui-monospace, monospace; }
+    #alarm-dashboard-mockup .alarm-levels [aria-current] { background: var(--activity); color: #28200c; }
+    #alarm-dashboard-mockup .alarm-deadline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--warm-ink); background: var(--warm-paper); padding: 9px 11px; border-radius: 8px; font-variant-numeric: tabular-nums; }
+    #alarm-dashboard-mockup .alarm-deadline .alarm-remaining { margin-left: auto; font-weight: 650; white-space: nowrap; }
+    #alarm-dashboard-mockup .alarm-section { margin-top: 20px; padding-top: 17px; border-top: 1px solid var(--edge); }
+    #alarm-dashboard-mockup .alarm-range { min-height: 36px; padding: 5px 8px; border: 1px solid var(--edge); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; }
+    #alarm-dashboard-mockup .alarm-zones { display: grid; gap: 12px; margin-top: 12px; }
+    #alarm-dashboard-mockup .alarm-axis { display: flex; justify-content: space-between; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--secondary-ink); }
+    #alarm-dashboard-mockup .alarm-zone-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+    #alarm-dashboard-mockup .alarm-zone-name { font-size: 13px; }
+    #alarm-dashboard-mockup .alarm-zone-name code { font-size: 11px; color: var(--secondary-ink); margin-right: 3px; }
+    #alarm-dashboard-mockup .alarm-track { height: 13px; background: var(--track); border-radius: 4px; position: relative; }
+    #alarm-dashboard-mockup .alarm-mark { position: absolute; inset-block: 0; left: var(--from); width: var(--span); border-radius: 2px; }
+    #alarm-dashboard-mockup .alarm-now { left: auto; right: 0; width: 2px; }
+    #alarm-dashboard-mockup .alarm-on { background: var(--activity); }
+    #alarm-dashboard-mockup .alarm-off { background: var(--track); }
+    #alarm-dashboard-mockup .alarm-unavailable { background: repeating-linear-gradient(135deg, var(--track) 0 3px, var(--stripe) 3px 4px, var(--track) 4px 6px); }
+    #alarm-dashboard-mockup .alarm-zone-state { color: var(--secondary-ink); font-size: 12px; }
+    #alarm-dashboard-mockup .alarm-zone-state[data-on] { color: var(--warm-ink); font-weight: 650; }
+    #alarm-dashboard-mockup .alarm-legend { display: flex; flex-wrap: wrap; gap: 5px 15px; margin-top: 13px; }
+    #alarm-dashboard-mockup .alarm-legend span { display: inline-flex; align-items: center; gap: 6px; }
+    #alarm-dashboard-mockup .alarm-legend i { width: 13px; height: 9px; border-radius: 2px; }
+    #alarm-dashboard-mockup .alarm-incident { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    #alarm-dashboard-mockup .alarm-incident h2 { margin-bottom: 10px; }
+    #alarm-dashboard-mockup .alarm-path, #alarm-dashboard-mockup .alarm-path ol { margin: 0; padding: 0; list-style: none; }
+    #alarm-dashboard-mockup .alarm-path ol { margin: 6px 0 0 9px; border-left: 1px solid var(--stripe); padding-left: 14px; }
+    #alarm-dashboard-mockup .alarm-path ol li { position: relative; }
+    #alarm-dashboard-mockup .alarm-path ol li::before { content: ''; position: absolute; left: -14px; top: 10px; width: 9px; border-top: 1px solid var(--stripe); }
+    #alarm-dashboard-mockup .alarm-path time { font-variant-numeric: tabular-nums; margin-right: 5px; }
+    #alarm-dashboard-mockup .alarm-decision { display: flex; align-items: baseline; gap: 8px; }
+    #alarm-dashboard-mockup .alarm-decision time { display: block; margin-top: 3px; font-variant-numeric: tabular-nums; }
+    #alarm-dashboard-mockup .alarm-level { font-size: 12px; padding: 3px 7px; white-space: nowrap; }
+    @media (max-width: 470px) {
+      #alarm-dashboard-mockup .alarm-range { min-height: 44px; font-size: 16px; }
+      #alarm-dashboard-mockup .alarm-zone-name { font-size: 12px; }
+      #alarm-dashboard-mockup .alarm-axis .alarm-minor-tick { display: none; }
+      #alarm-dashboard-mockup .alarm-incident { grid-template-columns: 1fr; }
+    }
+  </style>
+  <article class="alarm-view" aria-labelledby="alarm-mock-title">
+    <header class="alarm-title">
+      <div><h1 id="alarm-mock-title">Home alarm</h1><p class="alarm-subtle">Sample snapshot · <time>18:00:36</time></p></div>
+      <details class="alarm-settings">
+        <summary aria-label="Instance settings and tunables" data-tooltip="Instance settings and tunables"><i data-lucide="settings" aria-hidden="true"></i></summary>
+        <div class="alarm-settings-preview"><h2>Instance settings</h2><p class="alarm-subtle">Warning duration · 42s</p></div>
+      </details>
+    </header>
+
+    <div class="alarm-state">
+      <div class="alarm-badges">
+        <span class="alarm-mode"><i data-lucide="lock" aria-hidden="true"></i>Armed</span>
+        <span class="alarm-period"><i data-lucide="moon" aria-hidden="true"></i>Home · Night</span>
+      </div>
+      <span><code class="alarm-step">s1</code> Waiting for backyard motion</span>
+    </div>
+    <div class="alarm-current-level">
+      <h2 id="alarm-mock-level">Current alarm level</h2>
+      <ol class="alarm-levels" aria-labelledby="alarm-mock-level" role="list">
+        <li>L0</li><li>L1</li><li>L2</li><li>L3</li><li aria-current="true">L4</li><li>L5</li>
+      </ol>
+    </div>
+    <div class="alarm-deadline"><i data-lucide="timer" aria-hidden="true"></i><span>Warning ends at <time>18:01:18</time></span><span class="alarm-remaining">42s left</span></div>
+
+    <section class="alarm-section" aria-labelledby="alarm-mock-zones">
+      <div class="alarm-section-title">
+        <h2 id="alarm-mock-zones">Live zones</h2>
+        <select class="alarm-range" aria-label="Zone history range">
+          <option value="1">Last 1 hour</option>
+          <option value="2" selected>Last 2 hours</option>
+          <option value="6">Last 6 hours</option>
+          <option value="24">Last 24 hours</option>
+        </select>
+      </div>
+      <div class="alarm-zones">
+        <div class="alarm-axis" aria-hidden="true"></div>
+        <div>
+          <div class="alarm-zone-heading"><span class="alarm-zone-name"><code>z1</code> Entrance</span><span class="alarm-zone-state" data-on>On</span></div>
+          <div class="alarm-track" role="img" data-zone="Entrance"></div>
+        </div>
+        <div>
+          <div class="alarm-zone-heading"><span class="alarm-zone-name"><code>z2</code> Backyard</span><span class="alarm-zone-state">Off</span></div>
+          <div class="alarm-track" role="img" data-zone="Backyard"></div>
+        </div>
+        <div>
+          <div class="alarm-zone-heading"><span class="alarm-zone-name"><code>z3</code> Hallway</span><span class="alarm-zone-state">Unavailable</span></div>
+          <div class="alarm-track" role="img" data-zone="Hallway"></div>
+        </div>
+        <div>
+          <div class="alarm-zone-heading"><span class="alarm-zone-name"><code>z4</code> Base</span><span class="alarm-zone-state" data-on>On</span></div>
+          <div class="alarm-track" role="img" data-zone="Base"></div>
+        </div>
+      </div>
+      <div class="alarm-legend alarm-subtle"><span><i class="alarm-on" aria-hidden="true"></i>On</span><span><i class="alarm-off" aria-hidden="true"></i>Off</span><span><i class="alarm-unavailable" aria-hidden="true"></i>Unavailable or no data</span></div>
+    </section>
+
+    <section class="alarm-section alarm-incident" aria-label="Current alarm trigger and decision">
+      <div>
+        <h2>Current trigger path</h2>
+        <ol class="alarm-path"><li><time class="alarm-subtle">18:00:31</time> <code>z1</code> Entrance
+          <ol><li><time class="alarm-subtle">18:00:36</time> <code>z4</code> Base</li></ol>
+        </li></ol>
+      </div>
+      <div><h2>Current decision</h2><p class="alarm-decision"><span class="alarm-level">L4</span><span>Expected <code>z2</code> or <code>z3</code>, observed <code>z4</code><time class="alarm-subtle">18:00:36</time></span></p></div>
+    </section>
+  </article>
+  <script>
+    (() => {
+      const root = document.getElementById('alarm-dashboard-mockup');
+      const range = root.querySelector('.alarm-range');
+      const axis = root.querySelector('.alarm-axis');
+      const tracks = root.querySelectorAll('.alarm-track');
+      const now = 18 * 3600 + 36;
+      const day = 24 * 3600;
+      const sampleChanges = {
+        Entrance: [['18:30','off'], ['20:02','on'], ['20:18','off'], ['07:30','on'], ['07:43','off'], ['12:35','on'], ['12:44','off'], ['16:12','on'], ['16:19','off'], ['17:21','on'], ['17:28','off'], ['18:00:31','on']],
+        Backyard: [['19:00','off'], ['09:52','on'], ['10:15','off'], ['14:11','on'], ['14:26','off'], ['16:25','on'], ['16:34','off'], ['17:01','on'], ['17:07','off']],
+        Hallway: [['07:10','off'], ['07:40','on'], ['08:04','off'], ['13:08','on'], ['13:21','off'], ['16:49','on'], ['16:56','off'], ['17:37','unavailable']],
+        Base: [['18:30','off'], ['22:20','on'], ['22:39','off'], ['05:15','on'], ['05:28','off'], ['14:47','on'], ['15:07','off'], ['16:41','on'], ['16:47','off'], ['17:44','on'], ['17:49','off'], ['18:00:36','on']]
+      };
+
+      function clockSeconds(clock) {
+        const [hours, minutes, seconds = 0] = clock.split(':').map(Number);
+        const time = hours * 3600 + minutes * 60 + seconds;
+        return time > now ? time - day : time;
+      }
+
+      function clockLabel(time) {
+        const seconds = time < 0 ? time + day : time;
+        const hour = Math.floor(seconds / 3600);
+        const minute = Math.floor(seconds / 60) % 60;
+        const second = seconds % 60;
+        const parts = second ? [hour, minute, second] : [hour, minute];
+        const label = parts.map(part => String(part).padStart(2, '0')).join(':');
+        return time < 0 ? `${label} yesterday` : label;
+      }
+
+      const history = Object.fromEntries(Object.entries(sampleChanges).map(([zone, changes]) => [
+        zone, changes.map(([clock, state]) => ({ time: clockSeconds(clock), state }))
+      ]));
+
+      function renderTrack(track, width) {
+        const zone = track.dataset.zone;
+        const cutoff = now - width;
+        let start = cutoff;
+        let state = 'no data';
+        const marks = [];
+        const descriptions = [];
+
+        function addMark(end) {
+          const mark = document.createElement('span');
+          const styleState = state === 'no data' ? 'unavailable' : state;
+          const description = `${state} from ${clockLabel(start)} to ${end === now ? 'now' : clockLabel(end)}`;
+          mark.className = `alarm-mark alarm-${styleState}`;
+          mark.style.setProperty('--from', `${100 * (start - cutoff) / width}%`);
+          mark.style.setProperty('--span', `${100 * (end - start) / width}%`);
+          mark.dataset.tooltip = `${zone} · ${description}`;
+          if (state !== 'off' && now - start < 10 && end === now) mark.classList.add('alarm-now');
+          marks.push(mark);
+          descriptions.push(description);
+        }
+
+        for (const change of history[zone]) {
+          if (change.time > cutoff) {
+            addMark(change.time);
+            start = change.time;
+          }
+          state = change.state;
+        }
+        addMark(now);
+        track.replaceChildren(...marks);
+        track.setAttribute('aria-label', `${zone}. ${descriptions.join('; ')}.`);
+      }
+
+      function render() {
+        const minutes = Number(range.value) * 60;
+        axis.replaceChildren(...[1, 0.75, 0.5, 0.25, 0].map((fraction, index) => {
+          const tick = document.createElement('span');
+          const elapsed = minutes * fraction;
+          tick.textContent = elapsed === 0 ? 'Now' : elapsed % 60 ? `−${elapsed}m` : `−${elapsed / 60}h`;
+          if (index % 2) tick.className = 'alarm-minor-tick';
+          return tick;
+        }));
+        for (const track of tracks) renderTrack(track, minutes * 60);
+      }
+
+      range.addEventListener('change', render);
+      render();
+    })();
+  </script>
+</div>

@@ -14,6 +14,7 @@ SQLite schema version 2 added `app_instances` and `pagefire_settings`, preservin
 |---|---|
 | `GET /api/app-types` | Names/descriptions, configuration field metadata and help |
 | `GET /api/app-instances` | Saved instance JSON and revisions |
+| `GET /api/app-instances/export-bulk` | Download all saved instances as YAML in bulk-import format |
 | `GET /api/app-instances/{id}/export` | Download the saved instance as reusable YAML |
 | `POST /api/app-instances/import-preview` | Parse an instance YAML document into a JSON draft without saving it |
 | `POST /api/app-instances/import-bulk/preview` | Validate a YAML manifest and list proposed additions and skips |
@@ -34,6 +35,8 @@ Mutations return an operation ID after admission; operation completion confirms 
 The YAML export includes `name`, `type`, `enabled`, `schema_version`, `config`, and any room, tags or custom slider ranges. Change `name` and send the YAML as the create request body. AppDGo assigns a unique ID from the new name and returns it as `result.instance_id` on the completed operation. A JSON create can still specify its own `id` and use `expected_revision: 0`. Leaving the ID blank also requests an automatically assigned ID.
 
 ## Bulk instance import
+
+Select **Download all YAML** on **App instances** or call `GET /api/app-instances/export-bulk` to save `appdgo-instances.yaml`. The download lists all saved instances by ID, preserves their enabled states and saved settings, and uses the `instances` format below. It includes saved changes pending restart.
 
 Open **App instances → Bulk import YAML**, choose the manifest, select **Review file**, then **Append instances**. Use one YAML document of up to 1 MiB with an `instances` list of 1–256 entries. Each entry uses the single-instance YAML fields and adds a required, stable `id`. New entries require `name` and `type`. Omitting `enabled` stages the app disabled. Omit revision fields.
 

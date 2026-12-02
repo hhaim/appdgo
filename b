@@ -7,8 +7,10 @@ cd "$ROOT"
 usage() {
   cat <<'EOF'
 Usage: ./b build|run|stop|kill|logs|status|test_all|build_sim|run_sim|kill_sim|logs_sim|status_sim
+       ./b push [tag]
 
   build    Build the local AppDGo Docker image.
+  push     Build for linux/amd64 and push to DOCKER_REGISTRY (default tag: APPDGO_TAG).
   run      Build and run in Docker Compose; wait for the HTTP service.
   stop     Stop the local container; preserve its SQLite volume.
   kill     Alias for stop; shut down the running local service.
@@ -33,10 +35,11 @@ EOF
 
 case "${1:---help}" in
   --help|-h|help) usage; exit 0 ;;
+  push) action="$1"; if (( $# > 2 )); then usage >&2; exit 2; fi ;;
   build|run|stop|kill|down|logs|status|test_all|build_sim|run_sim|kill_sim|logs_sim|status_sim) action="$1" ;;
   *) usage >&2; exit 2 ;;
 esac
-if (( $# != 1 )); then usage >&2; exit 2; fi
+if [[ "$action" != push ]] && (( $# != 1 )); then usage >&2; exit 2; fi
 if [[ "$action" == test_all ]]; then
   exec go test -v ./apps/...
 fi
@@ -48,6 +51,35 @@ if [[ -f "$ROOT/.env" ]]; then
 fi
 
 command -v docker >/dev/null 2>&1 || { echo "Docker is required." >&2; exit 1; }
+if [[ "$action" == push ]]; then
+  registry="${DOCKER_REGISTRY:?Set DOCKER_REGISTRY in .env}"
+  tag="${2:-${APPDGO_TAG:-v1.0}}"
+  image="$registry/appdgo/appdgo:$tag"
+  buildx=(docker buildx build)
+
+  if [[ "${DOCKER_REGISTRY_INSECURE:-false}" == true ]]; then
+    case "$registry" in
+      *$'\n'*|*\"*|*\\*) echo "Invalid DOCKER_REGISTRY: $registry" >&2; exit 2 ;;
+    esac
+    builder="${BUILDX_BUILDER:-appdgo-${registry//[^A-Za-z0-9_.-]/-}}"
+    if ! docker buildx inspect "$builder" >/dev/null 2>&1; then
+      config="$(mktemp)"
+      trap 'rm -f "$config"' EXIT
+      cat >"$config" <<EOF
+[registry."$registry"]
+  http = true
+  insecure = true
+EOF
+      docker buildx create --name "$builder" --driver docker-container --buildkitd-config "$config" >/dev/null
+    fi
+    buildx+=(--builder "$builder")
+  fi
+
+  printf 'Building and pushing %s for linux/amd64\n' "$image"
+  "${buildx[@]}" --platform linux/amd64 --tag "$image" --push "$ROOT"
+  exit
+fi
+
 docker compose version >/dev/null
 compose=(docker compose -p appdgo -f "$ROOT/compose.yml" --profile real)
 if [[ "$action" == *_sim ]]; then

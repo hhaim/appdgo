@@ -218,7 +218,7 @@ New-instance forms suggest an unused ID for the selected type. Duplicate creatio
 
 Select a saved instance and click **Export YAML**. Change `name`, paste the YAML into **Import YAML**, review the draft and its enabled state, then click **Create**. Leave the instance ID blank to assign a new one from the display name. The export uses the saved settings, including any settings that still require a restart.
 
-Use **Bulk import YAML** to upload an `instances` manifest with explicit IDs, preview additions and skips, and append new instances in one operation. [Bulk import format and API](app-platform.md#bulk-instance-import)
+Use **Download all YAML** to export all saved instances with their stable IDs. **Bulk import YAML** accepts the same `instances` manifest, previews additions and skips, and appends new instances in one operation. [Bulk import format and API](app-platform.md#bulk-instance-import)
 
 The import panel also accepts a complete JSON manifest with an explicit `id`. Accepted JSON fields are id, type, name, room_name, tags, enabled, schema_version, slider_ranges and config. Omit revision fields. The imported configuration is retained as the save source so unknown keys or incorrect types cannot be silently dropped by generated controls. Clear **Save this JSON** to switch to generated form values.
 

@@ -19,20 +19,31 @@
     <div class="shell">
       <aside class="sidebar">
         <div class="brand"><span class="brand-mark" aria-hidden="true">⌁</span><div><strong>AppDGo</strong><small>HOME AUTOMATION</small></div></div>
-        <nav class="sidebar-nav" aria-label="Main navigation"><div class="nav-label">Workspace</div><button class="tab nav-link active" data-view="entities">Entities</button><button class="tab nav-link" data-view="apps">App instances</button><button class="tab nav-link" data-view="app-types">App types</button><button class="tab nav-link" data-view="settings">Settings</button></nav>
+        <nav class="sidebar-nav" aria-label="Main navigation"><div class="nav-label">Workspace</div><button class="tab nav-link active" data-view="entities">Entities</button><button class="tab nav-link" data-view="apps">App instances</button><button class="tab nav-link" data-view="app-types">App types</button><button class="tab nav-link" data-view="activity">Recent activity</button><button class="tab nav-link" data-view="settings">Settings</button></nav>
         <div class="sidebar-foot"><strong>One place for your automations.</strong><span>Connected to Home Assistant.</span></div>
       </aside>
       <div class="workspace">
         <header class="topbar"><div class="breadcrumb">Home / <strong id="page-name">Entities</strong> · <strong id="profile-name">Real</strong> <a id="simulator-link" hidden target="_blank" rel="noopener">Open simulator ↗</a></div><span class="badge" id="header-status">Loading</span></header>
         <main class="main" id="main">
-          <nav class="mobile-tabs" aria-label="Mobile navigation"><button data-view="entities">Entities</button><button data-view="apps">App instances</button><button data-view="app-types">App types</button><button data-view="settings">Settings</button></nav>
+          <nav class="mobile-tabs" aria-label="Mobile navigation"><button data-view="entities">Entities</button><button data-view="apps">App instances</button><button data-view="app-types">App types</button><button data-view="activity">Recent activity</button><button data-view="settings">Settings</button></nav>
           <div class="workspace-heading"><p class="eyebrow">YOUR HOME, CONNECTED</p><h1 id="page-title">Entities</h1><p id="page-description">Watch your devices, control their state, and schedule a turn-off.</p></div>
-          <section class="live-strip" aria-label="Connection status"><div class="live-connection"><strong><span class="status-dot" id="status-dot"></span><span id="connection-phase">Loading</span></strong><small id="connection-url">No server configured</small></div><div class="live-item"><span>Tracked entities</span><strong id="entity-count">0</strong></div><div class="live-item"><span>Relative timers</span><strong id="timer-count">0</strong></div><div class="live-item"><span>Local time</span><div id="local-time">—</div></div></section>
+          <section class="live-strip" aria-label="Runtime status">
+            <div class="live-connection"><strong><span class="status-dot" id="status-dot"></span><span id="connection-phase">Loading</span></strong><small id="connection-url">No server configured</small></div>
+            <div class="live-item"><span>Tracked entities</span><strong id="entity-count">0</strong></div>
+            <div class="live-item"><span>Active timers</span><strong id="timer-count">—</strong></div>
+            <div class="live-item"><span title="Home Assistant updates from off to on since AppDGo started">HA off → on</span><strong id="ha-off-to-on-count">—</strong></div>
+            <div class="live-item"><span title="Service calls queued for Home Assistant since AppDGo started">HA service calls</span><strong id="ha-service-call-count">—</strong></div>
+            <div class="live-item"><span>Local time</span><div id="local-time">—</div></div>
+          </section>
           <p id="recovery-status" class="field-help" role="status" aria-live="polite"></p>
           <p id="notice" role="status" aria-live="polite" hidden></p>
           <section id="entities-view">
             <section class="panel"><div class="panel-heading"><div><h2>Add an entity</h2><p>Track an existing Home Assistant entity by its ID.</p></div></div><form id="entity-form" class="entity-form"><label>Entity ID<input id="entity-id" placeholder="switch.desk_lamp" required maxlength="255" autocomplete="off"></label><label>Display name (optional)<input id="entity-name" placeholder="Desk lamp" maxlength="200"></label><button class="primary-button" type="submit" data-icon="plus" aria-label="Add entity" title="Add entity">Add entity</button></form></section>
-            <section class="panel"><div class="panel-heading"><div><h2>Your entities</h2><p>Observed state updates from Home Assistant. Commands are acknowledged separately.</p></div></div><div class="table-scroll"><table class="data-table"><thead><tr><th>Entity</th><th>Observed state</th><th>Controls</th><th>Turn off later</th><th></th></tr></thead><tbody id="entity-rows"></tbody></table></div><div id="empty-entities" class="empty-state" hidden><strong>No entities yet</strong><p>Configure Home Assistant in Settings, then add your first entity above.</p></div></section>
+            <section class="panel">
+              <div class="panel-heading"><div><h2>Your entities</h2><p>Auto entries come from app instances. Manual entries are added here.</p></div></div>
+              <div class="table-scroll"><table class="data-table"><thead><tr><th>Entity</th><th>Tracked by</th><th>Observed state</th><th>Controls</th><th>Turn off later</th><th></th></tr></thead><tbody id="entity-rows"></tbody></table></div>
+              <div id="empty-entities" class="empty-state" hidden><strong>No entities yet</strong><p>Enable an app that tracks entities, or add an entity above.</p></div>
+            </section>
             <section class="panel"><div class="panel-heading"><h2>Scheduled turn-offs</h2></div><div id="timer-list" class="list-content"></div></section>
           </section>
           <section id="app-types-view" hidden>
@@ -41,7 +52,7 @@
             <p id="app-type-selection-help" class="selection-help">Select a row to see fixed fields, tunables, defaults and help.</p>
           </section>
           <section id="apps-view" hidden>
-            <section id="instances-panel" class="panel"><div class="panel-heading"><div><h2>Your app instances</h2><p>Select a row to tune it below. Use settings for entities and all other fields.</p></div><div class="app-actions"><button type="button" id="import-instance" data-icon="code" aria-label="Import YAML" title="Import YAML">Import YAML</button><button type="button" id="bulk-import-instances" data-icon="upload" data-icon-label>Bulk import YAML</button><button id="create-instance" class="primary-button icon-button" type="button" data-icon="plus" aria-label="New instance" title="New instance">New instance</button></div></div><div class="instance-search"><label>Search instances<input id="instance-search" type="search" placeholder="Search name, type, room or tags…" autocomplete="off" aria-controls="app-list"></label><p id="instance-count" class="field-help" role="status" aria-live="polite"></p></div><div class="table-scroll master-table"><table class="data-table selection-table" aria-label="App instances"><thead><tr><th>App name</th><th>App type</th><th>Room</th><th>Tags</th><th>Restart</th><th>Enabled</th></tr></thead><tbody id="app-list"></tbody></table></div></section>
+            <section id="instances-panel" class="panel"><div class="panel-heading"><div><h2>Your app instances</h2><p>Select a row to tune it below. Use settings for entities and all other fields.</p></div><div class="app-actions"><button type="button" id="import-instance" data-icon="code" aria-label="Import YAML" title="Import YAML">Import YAML</button><a id="download-all-yaml" href="/api/app-instances/export-bulk" download>Download all YAML</a><button type="button" id="bulk-import-instances" data-icon="upload" data-icon-label>Bulk import YAML</button><button id="create-instance" class="primary-button icon-button" type="button" data-icon="plus" aria-label="New instance" title="New instance">New instance</button></div></div><div class="instance-search"><label>Search instances<input id="instance-search" type="search" placeholder="Search name, type, room or tags…" autocomplete="off" aria-controls="app-list"></label><p id="instance-count" class="field-help" role="status" aria-live="polite"></p></div><div class="table-scroll master-table"><table class="data-table selection-table" aria-label="App instances"><thead><tr><th>App name</th><th>App type</th><th>Room</th><th>Tags</th><th>Restart</th><th>Enabled</th></tr></thead><tbody id="app-list"></tbody></table></div></section>
             <section id="instance-import-panel" class="panel" hidden><div class="panel-heading"><div><h2>Import YAML</h2><p>Paste exported YAML, change the display name, and review the draft. Complete instance JSON is also accepted.</p></div><button type="button" id="close-instance-import" data-icon="close" aria-label="Close instance import" title="Close instance import">Close</button></div><div class="platform-form"><label>Instance YAML or JSON<textarea id="instance-import-json" rows="12" spellcheck="false" placeholder="name: My copy&#10;type: tunable-playground&#10;enabled: false&#10;config: {}"></textarea></label><p id="instance-import-error" class="instance-feedback error" role="alert" hidden></p><button type="button" id="review-instance-import" class="primary-button" data-icon="check" aria-label="Review imported instance" title="Review imported instance">Review imported instance</button></div></section>
             <section id="bulk-import-panel" class="panel" hidden aria-labelledby="bulk-import-heading">
               <div class="panel-heading"><div><h2 id="bulk-import-heading">Bulk import YAML</h2><p>Upload an instance manifest to append new instances. Saved IDs are skipped.</p></div><button type="button" id="close-bulk-import" data-icon="close" aria-label="Close bulk import" title="Close bulk import">Close</button></div>
@@ -105,7 +116,7 @@
               </form>
             </section>
           </section>
-          <section class="panel"><div class="panel-heading"><div><h2>Recent activity</h2><p>Saved settings, command results, and timer events.</p></div></div><div id="operations" class="list-content"></div></section>
+          <section id="activity-view" class="panel" aria-labelledby="page-title" hidden><div id="operations" class="list-content"></div></section>
         </main>
       </div>
     </div>

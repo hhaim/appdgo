@@ -8,8 +8,8 @@ Create **Boiler automation** (`boiler-automation`) from App instances. It is a G
 | Temperature | Existing HA sensor entity | Restart |
 | Automatic control | Existing HA input_boolean entity | Restart |
 | Minimum and maximum temperature | Existing HA input_number entities | Restart |
-| Solar power | Existing HA sensor entity | Restart |
-| Minimum solar power to start | Slider, 1000–4000 W in 100 W steps, default 3000 W | Live, next check |
+| Solar power | Optional HA sensor entity | Restart |
+| Solar power limit for starts | Slider, 1000–4000 W in 100 W steps, default 3000 W | Live, next check |
 | Efficiency output | Existing HA variable entity | Restart |
 
 The legacy `sensor_eff_solar` variable remains an optional compatibility field. The Python app does not read or write it.
@@ -17,7 +17,7 @@ The legacy `sensor_eff_solar` variable remains an optional compatibility field. 
 ## Operation
 
 - Every app start commands the boiler switch OFF, matching the legacy automation.
-- The app checks its inputs once per minute. Below the minimum temperature it starts only when solar power is below the configured slider threshold. Above the maximum temperature it stops. Between the thresholds it holds the current state.
+- The app checks its inputs once per minute. Below the minimum temperature, a usable solar reading above the configured limit blocks automatic starts. A missing, unavailable or invalid solar reading bypasses the limit. Above the maximum temperature the boiler stops. Between the thresholds it holds its current state.
 - Turning off the HA automatic-control input pauses these normal heating decisions. Safety checks continue.
 - A `hebcal.event` `pre` or `on` event commands OFF and blocks automatic heating until `off`. The cached `hebcal.hebcal` state also blocks heating during the active period. If the Hebcal state is unusable, the app requests OFF and skips normal control.
 - Above 100°C, the app requests OFF whenever the observed boiler state is not confirmed off. The notification is rate-limited to about two per hour and sent through HA's `notify.notify` service, matching the existing default notification target.
@@ -25,7 +25,9 @@ The legacy `sensor_eff_solar` variable remains an optional compatibility field. 
 - When an observed boiler state changes to OFF, the app calculates temperature rise per hour from the observed ON duration and writes it to the configured efficiency variable through HA's state-write API.
 - Two hours before sunset, the app sends the current temperature through HA's `notify.notify` service.
 
-The runtime waits for every declared read dependency, including `hebcal.hebcal` and `sun.sun`, to have usable cached state before initialization. Once initialized, the app remains active through later unavailable input states and uses the legacy numeric fallbacks where applicable. A missing or unusable Hebcal state causes a safety OFF request and skips normal control.
+The runtime waits for the required inputs, including `hebcal.hebcal` and `sun.sun`, to have usable cached state before initialization. The solar sensor remains tracked and can recover while the app runs. After startup, missing or unusable Hebcal state causes a safety OFF request and skips normal control.
+
+The app logs solar-gate changes, service requests, and observed switch transitions. The per-instance counters `boiler_starts_total` and `boiler_stops_total` increment when Home Assistant reports an OFF-to-ON or ON-to-OFF transition.
 
 ## Example instance values
 

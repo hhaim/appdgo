@@ -148,4 +148,6 @@ type Status struct {
 	LocalTime          string     `json:"local_time"`
 	ActiveTimers       int        `json:"active_timers"`
 	StateChanges       uint64     `json:"state_changes"`
+	HAOffToOnEvents    uint64     `json:"ha_off_to_on_events_total"`
+	HAServiceCalls     uint64     `json:"ha_service_calls_total"`
 }

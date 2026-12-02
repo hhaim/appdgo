@@ -16,7 +16,7 @@ fields:
     type: entity_list
     required: true
     label: PIR sensors
-    help: Binary sensors or groups. Only off-to-on transitions count as motion.
+    help: Binary sensors or groups. Motion counts after an off-to-on transition stays on for three seconds.
     apply: restart
     ui: {widget: entity_multi_picker, section: fixed, domains: [binary_sensor, group]}
   schedule:

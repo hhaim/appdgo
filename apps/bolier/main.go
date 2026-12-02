@@ -17,14 +17,25 @@ const (
 	defaultTemp         = 60.0
 	defaultTempMin      = 30.0
 	defaultTempMax      = 40.0
-	defaultSolar        = 0.0
 	highTempNoticeEvery = 30 * time.Minute
+	startsCounter       = "boiler_starts_total"
+	stopsCounter        = "boiler_stops_total"
+)
+
+type solarGate uint8
+
+const (
+	solarUnchecked solarGate = iota
+	solarUnavailable
+	solarAllowsStart
+	solarBlocksStart
 )
 
 type app struct {
 	config         Config
 	requestedPower appdgo.Power
 	temp           float64
+	solarGate      solarGate
 
 	startTime          time.Time
 	lastTemp           float64
@@ -36,7 +47,13 @@ type app struct {
 
 func (a *app) initialize(c *appdgo.AppContext) error {
 	a.temp = a.readFloat(c, a.config.Temp, defaultTemp)
-	if _, err := c.ListenState(appdgo.StateSpec{Entity: a.config.Switch, UsableOnly: true}, a.powerChanged); err != nil {
+	if err := c.AddCount(startsCounter, "Observed boiler switch transitions from off to on."); err != nil {
+		return err
+	}
+	if err := c.AddCount(stopsCounter, "Observed boiler switch transitions from on to off."); err != nil {
+		return err
+	}
+	if _, err := c.ListenPower(a.config.Switch, appdgo.PowerBothEdges, a.powerChanged); err != nil {
 		return err
 	}
 	if _, err := c.ListenState(appdgo.StateSpec{Entity: a.config.InputAutomation}, a.automationChanged); err != nil {
@@ -49,16 +66,15 @@ func (a *app) initialize(c *appdgo.AppContext) error {
 	if active, err := c.IsSaturday(); err == nil {
 		a.sabbathBlock = active
 	}
-	if _, err := c.TurnOff(a.config.Switch, nil); err != nil {
-		c.LogError("cannot turn boiler off at startup", err)
-	}
+	a.checkSolarGate(c)
+	a.forceOff(c, "startup")
 	if _, err := c.RunIn(checkInterval, a.checkTemperature); err != nil {
 		return err
 	}
 	if _, err := c.RunAtSunset(-2*time.Hour, a.notifyTemperature); err != nil {
 		c.LogError("cannot schedule sunset temperature notice", err)
 	}
-	c.Log("Boiler automation started; requested boiler OFF")
+	c.Log("Boiler automation initialized switch=%s temperature=%.1f°C", a.config.Switch, a.temp)
 	return nil
 }
 
@@ -70,17 +86,18 @@ func (a *app) checkTemperature(c *appdgo.AppContext, _ appdgo.TimerEvent) {
 	}()
 
 	a.temp = a.readFloat(c, a.config.Temp, defaultTemp)
+	gate := a.checkSolarGate(c)
 	shabbat, err := c.IsSaturday()
 	if err != nil {
 		c.LogError("cannot read Hebcal state; forcing boiler OFF", err)
-		a.forceOff(c)
+		a.forceOff(c, "Hebcal state unavailable")
 		return
 	}
 	if shabbat {
 		a.sabbathBlock = true
 	}
 	if a.sabbathBlock {
-		a.ensureOff(c)
+		a.ensureOff(c, "Shabbat")
 	}
 	if a.watchdog(c, a.temp) {
 		return
@@ -91,12 +108,8 @@ func (a *app) checkTemperature(c *appdgo.AppContext, _ appdgo.TimerEvent) {
 
 	low := a.readFloat(c, a.config.InputTempMin, defaultTempMin)
 	high := a.readFloat(c, a.config.InputTempMax, defaultTempMax)
-	solar := defaultSolar
-	if a.config.InputSensor != "" {
-		solar = a.readFloat(c, a.config.InputSensor, defaultSolar)
-	}
 	if a.temp < low {
-		if a.config.InputMin == 0 || solar < float64(a.config.InputMin) {
+		if gate != solarBlocksStart {
 			a.start(c)
 		}
 	} else if a.temp > high {
@@ -104,9 +117,35 @@ func (a *app) checkTemperature(c *appdgo.AppContext, _ appdgo.TimerEvent) {
 	}
 }
 
+func (a *app) checkSolarGate(c *appdgo.AppContext) solarGate {
+	if a.config.InputSensor == "" {
+		return solarUnchecked
+	}
+	watts := a.readFloat(c, a.config.InputSensor, math.NaN())
+	gate := solarAllowsStart
+	switch {
+	case math.IsNaN(watts):
+		gate = solarUnavailable
+	case watts > float64(a.config.InputMin):
+		gate = solarBlocksStart
+	}
+	if gate != a.solarGate {
+		switch gate {
+		case solarUnavailable:
+			c.Log("Boiler solar optimization bypassed: sensor=%s has no usable reading", a.config.InputSensor)
+		case solarAllowsStart:
+			c.Log("Boiler solar optimization allows automatic starts: sensor=%s power=%.1f W limit=%d W", a.config.InputSensor, watts, a.config.InputMin)
+		case solarBlocksStart:
+			c.Log("Boiler solar optimization blocks automatic starts: sensor=%s power=%.1f W limit=%d W", a.config.InputSensor, watts, a.config.InputMin)
+		}
+		a.solarGate = gate
+	}
+	return gate
+}
+
 func (a *app) watchdog(c *appdgo.AppContext, temperature float64) bool {
 	if temperature > watchdogMaxTemp {
-		a.ensureOff(c)
+		a.ensureOff(c, "overtemperature")
 		if a.lastHighTempNotice.IsZero() || time.Since(a.lastHighTempNotice) >= highTempNoticeEvery {
 			a.lastHighTempNotice = time.Now()
 			a.notify(c, fmt.Sprintf("Boiler ERROR: temperature is high (%.1f°C)", temperature))
@@ -115,7 +154,7 @@ func (a *app) watchdog(c *appdgo.AppContext, temperature float64) bool {
 	}
 
 	if a.watchdogDisabled {
-		a.ensureOff(c)
+		a.ensureOff(c, "watchdog cooldown")
 		if a.onTicks > 0 {
 			a.onTicks--
 		}
@@ -135,33 +174,35 @@ func (a *app) watchdog(c *appdgo.AppContext, temperature float64) bool {
 		c.Log("%s", message)
 		a.notify(c, message)
 		a.watchdogDisabled = true
-		a.forceOff(c)
+		a.forceOff(c, "watchdog run limit")
 		return true
 	}
 	return false
 }
 
 func (a *app) powerChanged(c *appdgo.AppContext, change appdgo.StateChange) {
-	if change.New.Value == "on" {
+	observed := appdgo.PowerState(change.New)
+	source := "external"
+	if a.requestedPower == observed {
+		source = "app_request"
+	}
+	a.requestedPower = appdgo.PowerUnknown
+	if observed == appdgo.PowerOn {
 		a.startTime = time.Now()
 		a.lastTemp = a.temp
-		if a.requestedPower == appdgo.PowerOn {
-			c.Log("Boiler is ON %.1f°C", a.temp)
-		} else {
-			c.Log("Boiler is ON by user %.1f°C", a.temp)
+		if err := c.Inc(startsCounter, 1); err != nil {
+			c.LogError("cannot count observed boiler start", err)
 		}
+		c.Log("Boiler observed ON switch=%s source=%s temperature=%.1f°C", a.config.Switch, source, a.temp)
 		return
 	}
-	if change.New.Value == "off" {
-		a.updateBoilerStop(c)
+	if err := c.Inc(stopsCounter, 1); err != nil {
+		c.LogError("cannot count observed boiler stop", err)
 	}
+	a.updateBoilerStop(c, source)
 }
 
-func (a *app) updateBoilerStop(c *appdgo.AppContext) {
-	device := "user"
-	if a.requestedPower == appdgo.PowerOff {
-		device = "auto"
-	}
+func (a *app) updateBoilerStop(c *appdgo.AppContext, source string) {
 	seconds := 0.0
 	if !a.startTime.IsZero() {
 		seconds = time.Since(a.startTime).Seconds()
@@ -178,7 +219,7 @@ func (a *app) updateBoilerStop(c *appdgo.AppContext) {
 		efficiency = 3600 * delta / seconds
 	}
 	minutes := int(seconds / 60)
-	c.Log("Boiler OFF by %s, time %dm, temperature change %.1f°C, efficiency %.1f°C/h", device, minutes, delta, efficiency)
+	c.Log("Boiler observed OFF switch=%s source=%s time=%dm temperature_change=%.1f°C efficiency=%.1f°C/h", a.config.Switch, source, minutes, delta, efficiency)
 	if _, err := c.SetState(a.config.SensorEffPower, appdgo.StateWrite{State: fmt.Sprintf("%.1f", efficiency)}, nil); err != nil {
 		c.LogError("cannot write boiler efficiency", err)
 	}
@@ -197,7 +238,7 @@ func (a *app) hebcalEvent(c *appdgo.AppContext, event appdgo.Event) {
 	switch state {
 	case "pre", "on":
 		a.sabbathBlock = true
-		a.forceOff(c)
+		a.forceOff(c, "Hebcal "+state)
 	case "off":
 		a.sabbathBlock = false
 	}
@@ -228,12 +269,12 @@ func (a *app) isOn(c *appdgo.AppContext) bool {
 	return err == nil && state.Usable && state.Value == "on"
 }
 
-func (a *app) ensureOff(c *appdgo.AppContext) {
+func (a *app) ensureOff(c *appdgo.AppContext, reason string) {
 	state, err := c.GetState(a.config.Switch)
 	if err == nil && state.Usable && state.Value == "off" {
 		return
 	}
-	a.forceOff(c)
+	a.forceOff(c, reason)
 }
 
 func (a *app) readFloat(c *appdgo.AppContext, entity string, fallback float64) float64 {
@@ -248,26 +289,30 @@ func (a *app) readFloat(c *appdgo.AppContext, entity string, fallback float64) f
 	return value
 }
 
-func (a *app) forceOff(c *appdgo.AppContext) {
+func (a *app) forceOff(c *appdgo.AppContext, reason string) {
 	if _, err := c.TurnOff(a.config.Switch, nil); err != nil {
 		c.LogError("cannot request boiler OFF", err)
+		return
 	}
+	a.requestedPower = appdgo.PowerOff
+	c.Log("Boiler OFF requested switch=%s reason=%s temperature=%.1f°C", a.config.Switch, reason, a.temp)
 }
 
 func (a *app) start(c *appdgo.AppContext) {
 	if a.isOn(c) {
 		return
 	}
-	a.requestedPower = appdgo.PowerOn
 	if _, err := c.TurnOn(a.config.Switch, nil); err != nil {
 		c.LogError("cannot request boiler ON", err)
+		return
 	}
+	a.requestedPower = appdgo.PowerOn
+	c.Log("Boiler ON requested switch=%s reason=below minimum temperature temperature=%.1f°C", a.config.Switch, a.temp)
 }
 
 func (a *app) stop(c *appdgo.AppContext) {
 	if !a.isOn(c) {
 		return
 	}
-	a.requestedPower = appdgo.PowerOff
-	a.forceOff(c)
+	a.forceOff(c, "above maximum temperature")
 }

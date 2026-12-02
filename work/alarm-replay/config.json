@@ -1,0 +1,43 @@
+{
+  "timezone": "Asia/Jerusalem",
+  "night_start": "00:00",
+  "night_end": "06:00",
+  "qualification_seconds": 1800,
+  "warning_seconds": 60,
+  "siren_seconds": 60,
+  "household": "device_tracker.person_household",
+  "people": [
+    "device_tracker.person_hhaim",
+    "device_tracker.person_rivi",
+    "device_tracker.person_neta",
+    "device_tracker.person_daniel",
+    "device_tracker.person_nitay"
+  ],
+  "shabbat": "hebcal.hebcal",
+  "zones": {
+    "z1": [
+      "binary_sensor.driveway_person_occupancy",
+      "binary_sensor.front_door_person_occupancy",
+      "binary_sensor.garage_person_occupancy"
+    ],
+    "z2": ["binary_sensor.backyard_person_occupancy"],
+    "z3": ["binary_sensor.solar_person_occupancy"],
+    "z4": ["binary_sensor.motion_sensor_158d000ab710b1", "binary_sensor.motion_sensor_158d000ab71195"],
+    "z5": [
+      "binary_sensor.motion_sensor_158d0002b7d400",
+      "binary_sensor.motion_sensor_158d0002b75423",
+      "binary_sensor.motion_sensor_158d0002c7165a"
+    ]
+  },
+  "paths": {
+    "day": [
+      {"zones": ["z1"], "level": "L1"},
+      {"zones": ["z2", "z3"], "level": "L2"}
+    ],
+    "night": [
+      {"zones": ["z5"], "level": "L0"},
+      {"zones": ["z4"], "level": "L0"},
+      {"zones": ["z5"], "level": "L0"}
+    ]
+  }
+}

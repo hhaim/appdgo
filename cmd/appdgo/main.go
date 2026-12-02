@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 )
@@ -26,7 +27,7 @@ func main() {
 	importState := flag.String("import-state", "", "restore a backup to a new -db path and exit")
 	backupDir := flag.String("backup-dir", os.Getenv("APPDGO_BACKUP_DIR"), "directory for automatic SQLite backups")
 	timerFactor := flag.Float64("timer-factor", 1, "simulation-only app timer speed factor (10 makes 10 minutes 1 minute)")
-	localContainer := flag.Bool("local-container", false, "allow an unauthenticated container listener with localhost-only published ports")
+	localContainer := flag.Bool("local-container", false, "restrict requests to loopback hostnames with Docker port mapping")
 	flag.Parse()
 	if *profile != "real" && *profile != "sim" {
 		slog.Error("profile must be real or sim")
@@ -68,16 +69,9 @@ func main() {
 		slog.Info("imported SQLite state", "database", *db)
 		return
 	}
-	password := os.Getenv("APPDGO_ADMIN_PASSWORD")
 	listener, err := net.Listen("tcp", *listen)
 	if err != nil {
 		slog.Error("cannot listen", "error", err)
-		os.Exit(1)
-	}
-	address := listener.Addr().(*net.TCPAddr)
-	if !address.IP.IsLoopback() && password == "" && !*localContainer {
-		listener.Close()
-		slog.Error("set APPDGO_ADMIN_PASSWORD before listening outside loopback")
 		os.Exit(1)
 	}
 	runtime, err := appdgo.NewWithBackup(*db, *backupDir, *profile)
@@ -125,11 +119,20 @@ func main() {
 			os.Exit(1)
 		}
 	}
-	_, port, _ := net.SplitHostPort(listener.Addr().String())
+	address := listener.Addr().(*net.TCPAddr)
+	port := strconv.Itoa(address.Port)
 	if *localContainer {
-		port = ""
-	} // Host-side mapped port can differ from the container port.
-	server := &http.Server{Handler: (&web.Server{Runtime: runtime, DatabasePath: *db, AdminPassword: password, ListenPort: port, Profile: *profile, SimulatorURL: envOr("APPDGO_SIM_UI_URL", "http://127.0.0.1:8124")}).Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
+		port = "" // Host-side mapped port can differ from the container port.
+	}
+	handler := (&web.Server{
+		Runtime:          runtime,
+		DatabasePath:     *db,
+		AllowRemoteHosts: !address.IP.IsLoopback() && !*localContainer,
+		ListenPort:       port,
+		Profile:          *profile,
+		SimulatorURL:     envOr("APPDGO_SIM_UI_URL", "http://127.0.0.1:8124"),
+	}).Handler()
+	server := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
 	go func() {
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)

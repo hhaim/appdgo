@@ -54,6 +54,7 @@ type pending struct {
 type logEntry struct {
 	message string
 	level   slog.Level
+	at      time.Time
 }
 type TimerInfo struct {
 	Handle   TimerHandle `json:"handle"`
@@ -65,13 +66,23 @@ type EntityView struct {
 	Entity
 	State StateSnapshot `json:"state"`
 }
+type AppEntityOwner struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+type AppEntityView struct {
+	EntityID string           `json:"entity_id"`
+	State    StateSnapshot    `json:"state"`
+	Apps     []AppEntityOwner `json:"apps"`
+}
 type Snapshot struct {
-	Status     Status       `json:"status"`
-	Settings   SettingsView `json:"settings"`
-	Entities   []EntityView `json:"entities"`
-	Operations []Operation  `json:"operations"`
-	Timers     []TimerInfo  `json:"timers"`
-	Apps       []AppInfo    `json:"apps"`
+	Status      Status          `json:"status"`
+	Settings    SettingsView    `json:"settings"`
+	Entities    []EntityView    `json:"entities"`
+	AppEntities []AppEntityView `json:"app_entities"`
+	Operations  []Operation     `json:"operations"`
+	Timers      []TimerInfo     `json:"timers"`
+	Apps        []AppInfo       `json:"apps"`
 }
 
 type Runtime struct {
@@ -225,7 +236,8 @@ func (r *Runtime) Run(ctx context.Context) {
 			case <-logCtx.Done():
 				return
 			case e := <-r.logs:
-				slog.Log(logCtx, e.level, e.message)
+				record := slog.NewRecord(e.at, e.level, e.message, 0)
+				_ = slog.Default().Handler().Handle(logCtx, record)
 			}
 		}
 	}()
@@ -361,7 +373,7 @@ func (r *Runtime) log(format string, args ...any) {
 func (r *Runtime) logLevel(level slog.Level, format string, args ...any) {
 	message := r.redact(fmt.Sprintf(format, args...))
 	select {
-	case r.logs <- logEntry{message: message, level: level}:
+	case r.logs <- logEntry{message: message, level: level, at: r.now().In(r.location)}:
 	default:
 	}
 }
@@ -974,6 +986,9 @@ func (r *Runtime) applyDelta(raw json.RawMessage, initial bool) error {
 			r.refreshSunTimers(r.now())
 		}
 		if !initial && r.status.Ready {
+			if old.Usable && s.Usable && old.Value == "off" && s.Value == "on" {
+				r.status.HAOffToOnEvents++
+			}
 			r.dispatchState(id, old, s)
 		}
 	}
@@ -1071,6 +1086,32 @@ func copyOperation(op Operation) Operation {
 	}
 	return op
 }
+
+func (r *Runtime) appEntityViews(apps []AppInfo) []AppEntityView {
+	ownersByEntity := make(map[string][]AppEntityOwner)
+	for _, info := range apps {
+		app := r.apps[info.ID]
+		if app == nil {
+			continue
+		}
+		owner := AppEntityOwner{ID: info.ID, Name: info.Title}
+		for _, id := range app.spec.ReadDependencies {
+			owners := ownersByEntity[id]
+			if len(owners) == 0 || owners[len(owners)-1].ID != owner.ID {
+				ownersByEntity[id] = append(owners, owner)
+			}
+		}
+	}
+	views := make([]AppEntityView, 0, len(ownersByEntity))
+	for id, owners := range ownersByEntity {
+		state := r.cache[id].Copy()
+		state.EntityID = id
+		views = append(views, AppEntityView{EntityID: id, State: state, Apps: owners})
+	}
+	sort.Slice(views, func(i, j int) bool { return views[i].EntityID < views[j].EntityID })
+	return views
+}
+
 func (r *Runtime) Snapshot(ctx context.Context) (Snapshot, error) {
 	v, err := r.call(ctx, func() (any, error) {
 		s := r.status
@@ -1101,13 +1142,17 @@ func (r *Runtime) Snapshot(ctx context.Context) (Snapshot, error) {
 		for i := len(r.opOrder) - 1; i >= 0 && len(snap.Operations) < 30; i-- {
 			snap.Operations = append(snap.Operations, copyOperation(r.operations[r.opOrder[i]]))
 		}
+		activeTimers := 0
 		for _, t := range r.timers {
+			if !t.info.Waiting {
+				activeTimers++
+			}
 			if t.owner == "ui" {
 				snap.Timers = append(snap.Timers, t.info)
 			}
 		}
 		sort.Slice(snap.Timers, func(i, j int) bool { return snap.Timers[i].Deadline.Before(snap.Timers[j].Deadline) })
-		snap.Status.ActiveTimers = len(snap.Timers)
+		snap.Status.ActiveTimers = activeTimers
 		for _, app := range r.apps {
 			ready, listenerErr := r.appEventReady(app.spec.ID)
 			appErr := app.err
@@ -1137,6 +1182,7 @@ func (r *Runtime) Snapshot(ctx context.Context) (Snapshot, error) {
 			}
 		}
 		sort.Slice(snap.Apps, func(i, j int) bool { return snap.Apps[i].ID < snap.Apps[j].ID })
+		snap.AppEntities = r.appEntityViews(snap.Apps)
 		return snap, nil
 	})
 	if err != nil {

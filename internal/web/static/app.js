@@ -2,6 +2,14 @@
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 const phases = {unconfigured:"Not configured",connecting:"Connecting",authenticating:"Authenticating",synchronizing:"Connected · synchronizing",ready:"Ready",reconnecting:"Reconnecting",auth_error:"Token rejected"};
+const activityLimit=20;
+const views={
+  entities:["Entities","Watch your devices, control their state, and schedule a turn-off."],
+  apps:["App instances","Find, configure and tune your automations."],
+  "app-types":["App types","An inventory of available automations and their configuration options."],
+  activity:["Recent activity",`Latest ${activityLimit} operations, including settings changes, commands, and timer events.`],
+  settings:["Settings","Connect Home Assistant and choose how time is displayed."]
+};
 let snapshot, initialized=false, dirty=false, polling=false, pendingSettings=false, formRevision=0;
 const busyEntities=new Set();
 
@@ -12,10 +20,16 @@ api("/api/profile").then(value=>{
 
 function notice(message,error=false) { $("notice").textContent=message; $("notice").classList.toggle("error",error); $("notice").hidden=!message; }
 function showView(view) {
-  for(const name of ["entities","apps","app-types","settings"]) $(name+"-view").hidden=name!==view;
-  document.querySelectorAll("[data-view]").forEach(el=>el.classList.toggle("active",el.dataset.view===view));
-  $("page-name").textContent=$("page-title").textContent=view==="settings"?"Settings":view==="apps"?"App instances":view==="app-types"?"App types":"Entities";
-  $("page-description").textContent=view==="settings"?"Connect Home Assistant and choose how time is displayed.":view==="apps"?"Find, configure and tune your automations.":view==="app-types"?"An inventory of available automations and their configuration options.":"Watch your devices, control their state, and schedule a turn-off.";
+  for(const name of Object.keys(views)) $(name+"-view").hidden=name!==view;
+  document.querySelectorAll("[data-view]").forEach(el=>{
+    const active=el.dataset.view===view;
+    el.classList.toggle("active",active);
+    if(active) el.setAttribute("aria-current","page");
+    else el.removeAttribute("aria-current");
+  });
+  const [title,description]=views[view];
+  $("page-name").textContent=$("page-title").textContent=title;
+  $("page-description").textContent=description;
 }
 async function api(path,method="GET",body,contentType="application/json") {
   const response=await fetch(path,{method,headers:{"Content-Type":contentType,"X-AppdGo":"1"},body:contentType==="application/json"?JSON.stringify(body):body});
@@ -45,22 +59,32 @@ function settingsInput() {
   return result;
 }
 function renderEntities() {
+  const rows=new Map((snapshot.app_entities??[]).map(e=>[e.entity_id,e]));
+  for(const manual of snapshot.entities) {
+    rows.set(manual.entity_id,{...rows.get(manual.entity_id),...manual,manual:true});
+  }
+  $("entity-count").textContent=rows.size;
   if(document.activeElement?.matches(".timer-minutes")) return;
   const delays=new Map([...document.querySelectorAll(".timer-minutes")].map(el=>[el.dataset.id,el.value]));
-  $("empty-entities").hidden=snapshot.entities.length>0;
-  $("entity-rows").innerHTML=snapshot.entities.map(e=>{
+  $("empty-entities").hidden=rows.size>0;
+  $("entity-rows").innerHTML=[...rows.values()].sort((a,b)=>a.entity_id.localeCompare(b.entity_id)).map(e=>{
     const id=esc(e.entity_id), state=e.state, usable=state.usable&&snapshot.status.ready;
-    const controllable=["switch","light","input_boolean","fan","automation","script","scene","media_player"].includes(e.entity_id.split(".")[0]);
+    const name=e.name||state.attributes?.friendly_name;
+    const source=e.apps?.length?(e.manual?"Auto + Manual":"Auto"):"Manual";
+    const owners=e.apps?.map(app=>`<small class="entity-app" title="${esc(app.id)}">${esc(app.name||app.id)}</small>`).join("")??"";
+    const observed=state.value?(snapshot.status.ready?state.value:state.value+" · stale"):"Not observed";
+    const controllable=e.manual&&["switch","light","input_boolean","fan","automation","script","scene","media_player"].includes(e.entity_id.split(".")[0]);
     const disabled=!usable||busyEntities.has(e.entity_id), dis=disabled?"disabled":"";
-    return `<tr><td><span class="entity-title">${esc(e.name||e.entity_id)}</span><small class="entity-id">${id}</small></td>
-      <td><span class="state-badge ${!usable?"unusable":state.value==="on"?"on":""}">${esc(usable?state.value:state.value?state.value+" · stale":"Not observed")}</span></td>
+    return `<tr><td>${name?`<span class="entity-title">${esc(name)}</span>`:""}<small class="entity-id">${id}</small></td>
+      <td><span class="state-badge">${source}</span>${owners}</td>
+      <td><span class="state-badge ${!usable?"unusable":state.value==="on"?"on":""}">${esc(observed)}</span></td>
       <td>${controllable?`<div class="button-group"><button class="icon-button" aria-label="Turn on ${id}" title="Turn on ${id}" data-action="turn_on" data-id="${id}" ${dis}>${AppDGoIcons.svg("power")}</button><button class="icon-button" aria-label="Turn off ${id}" title="Turn off ${id}" data-action="turn_off" data-id="${id}" ${dis}>${AppDGoIcons.svg("off")}</button></div>`:'<span class="muted">Read only</span>'}</td>
       <td>${controllable?`<div class="button-group"><input class="timer-minutes" data-id="${id}" type="number" min="0" max="527040" step="any" value="${esc(delays.get(e.entity_id)||"10")}" aria-label="Minutes until turn off for ${id}"><span>min</span><button class="icon-button" aria-label="Schedule turn-off ${id}" title="Schedule turn-off ${id}" data-action="timer" data-id="${id}" ${dis}>${AppDGoIcons.svg("clock")}</button></div>`:"—"}</td>
-      <td><button class="danger-button icon-button" data-action="remove" data-id="${id}" ${busyEntities.has(e.entity_id)?"disabled":""} aria-label="Remove ${id}" title="Remove ${id}">${AppDGoIcons.svg("trash")}</button></td></tr>`;
+      <td>${e.manual?`<button class="danger-button icon-button" data-action="remove" data-id="${id}" ${busyEntities.has(e.entity_id)?"disabled":""} aria-label="Remove ${id}" title="Remove ${id}">${AppDGoIcons.svg("trash")}</button>`:""}</td></tr>`;
   }).join("");
 }
 function render() {
-  const {status,settings,entities,timers,operations}=snapshot, phase=phases[status.phase]||status.phase;
+  const {status,settings,timers,operations}=snapshot, phase=phases[status.phase]||status.phase;
   $("header-status").textContent=$("connection-phase").textContent=phase;
   $("status-dot").classList.toggle("unready",!status.ready);
   $("connection-url").textContent=settings.hass_url||"No server configured";
@@ -68,7 +92,10 @@ function render() {
   $("recovery-status").textContent=status.automation_restarts_total
     ? `${status.ready?(recovery==="initializing"?"Restarting automations":`${status.apps_running} running · ${status.apps_waiting} waiting · ${status.apps_failed} failed`):"Automations suspended · reconnecting to Home Assistant"}. Restarts: ${status.automation_restarts_total}. Last restart: ${time(status.last_restart_at)}. ${status.recovery_reason||""}${status.recovery_notification_error?" · Notification: "+status.recovery_notification_error:""}`
     : (!status.ready?"Automations are waiting for Home Assistant.":"");
-  $("entity-count").textContent=entities.length; $("timer-count").textContent=timers.length; $("local-time").textContent=time(status.local_time);
+  $("timer-count").textContent=status.active_timers;
+  $("ha-off-to-on-count").textContent=status.ha_off_to_on_events_total ?? "—";
+  $("ha-service-call-count").textContent=status.ha_service_calls_total ?? "—";
+  $("local-time").textContent=time(status.local_time);
   if(!dirty&&!pendingSettings) { formRevision=settings.revision; $("hass-url").value=settings.hass_url||""; $("timezone").value=settings.timezone||Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC"; }
   $("token-help").textContent=settings.token_configured?"Token saved. Leave blank to keep it, or enter a replacement.":"Required for the first connection. The saved token is never shown.";
   $("access-token").placeholder=settings.token_configured?"Saved token · enter only to replace":"Enter a long-lived access token";
@@ -77,10 +104,10 @@ function render() {
   if(window.renderAppInstances) window.renderAppInstances(snapshot.apps);
   else $("app-list").textContent="Loading apps…";
   $("timer-list").innerHTML=timers.length?timers.map(t=>`<div class="list-row"><div><strong>${esc(t.entity_id)}</strong><small>Turn off at ${esc(time(t.deadline))}</small></div><button class="icon-button" aria-label="Cancel turn-off for ${esc(t.entity_id)}" title="Cancel turn-off" data-cancel-timer="${esc(t.handle)}">${AppDGoIcons.svg("close")}</button></div>`).join(""):'<p class="field-help">No scheduled turn-offs.</p>';
-  $("operations").innerHTML=operations.length?operations.map(op=>`<div class="list-row"><div><strong>${esc(op.kind.replaceAll("_"," "))}</strong><small>${esc(time(op.created_at))}${op.error?" · "+esc(op.error):""}</small></div><span class="state-badge">${esc(op.status)}</span></div>`).join(""):'<p class="field-help">Activity appears here when you save settings, control an entity, or schedule a timer.</p>';
+  $("operations").innerHTML=operations.length?operations.slice(0,activityLimit).map(op=>`<div class="list-row"><div><strong>${esc(op.kind.replaceAll("_"," "))}</strong><small>${esc(time(op.created_at))}${op.error?" · "+esc(op.error):""}</small></div><span class="state-badge">${esc(op.status)}</span></div>`).join(""):'<p class="field-help">Activity appears here when you save settings, control an entity, or schedule a timer.</p>';
   const details=[["Status",phase],["Server",status.hass_url||"Not configured"],["HA version",status.ha_version||"—"],["Authenticated",status.authenticated?"Yes":"No"],["State stream",status.ready?"Subscriptions active · cache synchronized":"Waiting for synchronization"],["Connected since",time(status.connected_at)],["Last heartbeat",time(status.last_heartbeat_at)],["Settings",`Saved revision ${status.saved_revision} / Applied revision ${status.applied_revision}`],["Reconnect attempts",status.reconnect_attempt],["Automation restarts",status.automation_restarts_total||0],["Execution epoch",status.execution_epoch],["Last automation restart",time(status.last_restart_at)],["Recovery",status.recovery_phase||"—"],["Commands outstanding",status.commands_outstanding||0],["Command payload bytes",status.command_payload_bytes||0],["Commands rejected",status.commands_rejected_total||0],["Last error",status.last_error||"None"],["Storage",status.storage_error||"Healthy"]];
   $("connection-details").innerHTML=details.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
-  if(!initialized) { initialized=true; const requested=new URLSearchParams(location.search).get("view"); showView(["entities","apps","app-types","settings"].includes(requested)?requested:settings.revision?"entities":"settings"); }
+  if(!initialized) { initialized=true; const requested=new URLSearchParams(location.search).get("view"); showView(Object.hasOwn(views,requested)?requested:settings.revision?"entities":"settings"); }
 }
 async function refresh() {
   if(polling) return; polling=true;

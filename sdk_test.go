@@ -20,7 +20,7 @@ func TestAppLogsIncludeIdentitySeverityAndRedactSecrets(t *testing.T) {
 	} {
 		select {
 		case got := <-r.logs:
-			if got != want {
+			if got.message != want.message || got.level != want.level {
 				t.Fatalf("log = %+v, want %+v", got, want)
 			}
 		default:
@@ -70,8 +70,8 @@ func TestRegisteredEntityFilterPrunesCacheWhenAppStops(t *testing.T) {
 	go r.Run(ctx)
 	defer func() { cancel(); <-r.Done() }()
 	for _, spec := range []AppSpec{
-		{ID: "first", ReadDependencies: []string{"light.desk", "sensor.shared"}, Initialize: func(*AppContext) error { return nil }},
-		{ID: "second", ReadDependencies: []string{"sensor.shared"}, Initialize: func(*AppContext) error { return nil }},
+		{ID: "first", Title: "Desk app", ReadDependencies: []string{"light.desk", "sensor.shared", "sensor.shared"}, Initialize: func(*AppContext) error { return nil }},
+		{ID: "second", Title: "Second app", ReadDependencies: []string{"sensor.shared"}, Initialize: func(*AppContext) error { return nil }},
 	} {
 		if err := registerFixtureApp(r, ctx, spec); err != nil {
 			t.Fatal(err)
@@ -92,8 +92,27 @@ func TestRegisteredEntityFilterPrunesCacheWhenAppStops(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	snap, err := r.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snap.Entities) != 0 || len(snap.AppEntities) != 2 || snap.AppEntities[0].EntityID != "light.desk" {
+		t.Fatalf("snapshot watch lists: manual=%+v auto=%+v", snap.Entities, snap.AppEntities)
+	}
+	shared := snap.AppEntities[1]
+	if shared.EntityID != "sensor.shared" || shared.State.Value != "20" || len(shared.Apps) != 2 ||
+		shared.Apps[0] != (AppEntityOwner{ID: "first", Name: "Desk app"}) || shared.Apps[1].ID != "second" {
+		t.Fatalf("shared automatic entity = %+v", shared)
+	}
 	if err := r.StopApp(ctx, "first"); err != nil {
 		t.Fatal(err)
+	}
+	snap, err = r.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snap.AppEntities) != 1 || len(snap.AppEntities[0].Apps) != 1 || snap.AppEntities[0].Apps[0].ID != "second" {
+		t.Fatalf("automatic entities after stopping first app = %+v", snap.AppEntities)
 	}
 	_, err = r.call(ctx, func() (any, error) {
 		if len(r.cache) != 1 || !r.trackedEntities["sensor.shared"] || r.trackedEntities["light.desk"] {

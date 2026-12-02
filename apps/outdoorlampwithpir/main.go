@@ -3,10 +3,13 @@ package outdoorlampwithpir
 
 import (
 	"appdgo"
+	"appdgo/apps/internal/statefilter"
 	"fmt"
 	"strings"
 	"time"
 )
+
+const minimumMotionDuration = 3 * time.Second
 
 type app struct {
 	config     Config
@@ -16,7 +19,7 @@ type app struct {
 
 func (a *app) initialize(c *appdgo.AppContext) error {
 	for _, entity := range a.config.Sensors {
-		if _, err := c.ListenState(appdgo.StateSpec{Entity: entity, Old: "off", New: "on", UsableOnly: true}, a.pirChanged); err != nil {
+		if err := statefilter.ListenSustainedOn(c, entity, minimumMotionDuration, a.motionConfirmed); err != nil {
 			return err
 		}
 	}
@@ -41,9 +44,9 @@ func (a *app) initialize(c *appdgo.AppContext) error {
 	return nil
 }
 
-func (a *app) pirChanged(c *appdgo.AppContext, event appdgo.StateChange) {
+func (a *app) motionConfirmed(c *appdgo.AppContext, entity string) {
 	if a.scheduleOn {
-		c.Log("Outdoor lamp PIR: ignoring motion entity=%s; schedule is on", event.EntityID)
+		c.Log("Outdoor lamp PIR: ignoring motion entity=%s; schedule is on", entity)
 		return
 	}
 	shabbat, err := c.IsSaturday()
@@ -52,7 +55,7 @@ func (a *app) pirChanged(c *appdgo.AppContext, event appdgo.StateChange) {
 		return
 	}
 	if shabbat {
-		c.Log("Outdoor lamp PIR: ignoring motion entity=%s; Shabbat is active", event.EntityID)
+		c.Log("Outdoor lamp PIR: ignoring motion entity=%s; Shabbat is active", entity)
 		return
 	}
 	down, err := c.SunDown()
@@ -63,7 +66,7 @@ func (a *app) pirChanged(c *appdgo.AppContext, event appdgo.StateChange) {
 	if !down {
 		return
 	}
-	c.Log("Outdoor lamp PIR: accepted motion entity=%s output=%s auto_turn_on=%t", event.EntityID, a.config.Output, a.config.AutoTurnOn)
+	c.Log("Outdoor lamp PIR: accepted motion entity=%s output=%s auto_turn_on=%t", entity, a.config.Output, a.config.AutoTurnOn)
 	a.increment(c, "pir_edges_accepted_total")
 	if err := a.startTimer(c); err != nil {
 		c.LogError("Outdoor lamp PIR: cannot arm off timer for "+a.config.Output, err)
@@ -165,7 +168,7 @@ func (a *app) command(c *appdgo.AppContext, service, reason string) error {
 
 func (a *app) defineCounters(c *appdgo.AppContext) error {
 	for name, help := range map[string]string{
-		"pir_edges_accepted_total":      "PIR rising edges accepted while dark, unscheduled and outside Shabbat.",
+		"pir_edges_accepted_total":      "Confirmed PIR rising edges accepted while dark, unscheduled and outside Shabbat.",
 		"timers_started_total":          "PIR off timers started or restarted.",
 		"timer_expirations_total":       "PIR off timers that reached their deadline.",
 		"schedule_transitions_total":    "Schedule on/off transitions handled.",

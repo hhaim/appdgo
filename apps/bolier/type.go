@@ -69,7 +69,7 @@ func New(id string, config Config) (appdgo.AppSpec, error) {
 	if err := validate(config); err != nil {
 		return appdgo.AppSpec{}, err
 	}
-	a := &app{config: config, requestedPower: appdgo.PowerOff, temp: 60}
+	a := &app{config: config, temp: defaultTemp}
 	dependencies := []string{}
 	for _, entity := range []string{
 		config.Switch,
@@ -79,18 +79,23 @@ func New(id string, config Config) (appdgo.AppSpec, error) {
 		config.InputTempMax,
 		appdgo.HebcalEntity,
 		"sun.sun",
-		config.InputSensor,
 	} {
 		if entity != "" && !slices.Contains(dependencies, entity) {
 			dependencies = append(dependencies, entity)
 		}
 	}
+	var optional []string
+	if config.InputSensor != "" && !slices.Contains(dependencies, config.InputSensor) {
+		dependencies = append(dependencies, config.InputSensor)
+		optional = []string{config.InputSensor}
+	}
 	return appdgo.AppSpec{
 		ID: id, Title: "Boiler automation", ReadDependencies: dependencies,
-		ObserveUnavailable: true,
-		Initialize:         a.initialize,
-		PrepareConfig:      a.prepareConfig,
-		Recreate:           func() (appdgo.AppSpec, error) { return New(id, config) },
+		AllowUnavailableReadDependencies: optional,
+		ObserveUnavailable:               true,
+		Initialize:                       a.initialize,
+		PrepareConfig:                    a.prepareConfig,
+		Recreate:                         func() (appdgo.AppSpec, error) { return New(id, config) },
 	}, nil
 }
 

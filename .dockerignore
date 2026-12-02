@@ -6,6 +6,7 @@ appdgo-instances.yaml
 appdgo-instances.yml
 data
 bin
+work/
 appdgo
 *.sqlite
 *.sqlite-shm

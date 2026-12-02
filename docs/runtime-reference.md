@@ -149,7 +149,7 @@ The existing dns_monitor wheel, tests, shared stylesheet and adapted HTML shell 
 | `POST /api/runtime/reconnect` | Request a reconnect; inspect live status for readiness |
 | `GET /api/runtime/status` | Live connection, cache readiness and storage status |
 | `GET /api/operations/{id}` | Inspect admission/progress/terminal outcome |
-| `GET /api/entities` / `POST /api/entities` | List or save `{entity_id, name}` in SQLite |
+| `GET /api/entities` / `POST /api/entities` | List or save manual watch entries `{entity_id, name}` in SQLite |
 | `DELETE /api/entities/{id}` | Remove the tracked entity after durable commit |
 | `POST /api/entities/{id}/action` | `{action: "turn_on"}` or `{action: "turn_off"}`; return `202` + operation ID |
 | `POST /api/entities/{id}/timer` | `{seconds: 600}`; admit a relative off timer and return its handle/deadline |
@@ -157,6 +157,12 @@ The existing dns_monitor wheel, tests, shared stylesheet and adapted HTML shell 
 | `GET /api/apps` | List registered apps and their own screen links |
 | `/api/apps/{id}/{path...}` | Dispatch an app-owned JSON API request in G1 |
 | `GET /apps/{id}/{path...}` | Serve that app's embedded UX assets |
+
+`GET /api/snapshot` includes the manual watch list in `entities` and app read dependencies in `app_entities`. Each automatic entry includes its observed state and the IDs and names of the apps that track it. **Your entities** shows one row per entity with its tracking source and app names. Manual watch entries provide controls where supported.
+
+The dashboard's **Active timers** count comes from `status.active_timers` and includes scheduled app timers and manual turn-offs. Supervisor timeouts and timers waiting for a deadline are excluded. The snapshot's `timers` list contains manual turn-offs that can be cancelled from the **Entities** tab. **Recent activity** shows the latest 20 operations.
+
+**HA off → on** (`ha_off_to_on_events_total`) counts live `off` to `on` updates from Home Assistant for tracked entities, once per transition. **HA service calls** (`ha_service_calls_total`) counts requests queued for Home Assistant from automations and manual controls, including calls Home Assistant later rejects. Both are totals since the AppDGo process started and are available in the snapshot status and `GET /api/runtime/status`.
 
 Omitting `access_token` while editing keeps the existing token; an explicit empty replacement is rejected. Failed saves do not change the running profile. Schema version 2 adds saved app instances and PageFire settings; version-1 databases are migrated transactionally while preserving their runtime settings and entity registrations. A newer unsupported schema is rejected. Revision conflicts require reloading/reconciling the form; background UI polling preserves the revision associated with unsaved edits.
 

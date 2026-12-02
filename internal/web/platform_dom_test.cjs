@@ -20,15 +20,15 @@ const type={id:'playground',name:'Playground',description:'Inert control example
 const config={brightness:60,active:true,message:'Hello',mode:'eco',delay:1.25,weekly:schedule,entity:'light.playground'};
 async function settle(){for(let i=0;i<10;i++)await new Promise(setImmediate);}
 
-async function setup(t,{trackedEntities=[],entityDomains,backupRequest,bulkRequest}={}){
+async function setup(t,{trackedEntities=[],appEntities,entityDomains,backupRequest,bulkRequest,activeTimers=0,operations=[],view='apps',runtimeStatus={}}={}){
   const appType=copy(type);if(entityDomains)appType.fields.find(field=>field.name==='entity').ui.domains=entityDomains;
   const errors=[],polls=[],writes=[],instances=[{id:'saved',name:'Saved demo',type:'playground',enabled:true,room_name:'bedroom',tags:['global','timer'],revision:1,schema_version:1,config:copy(config),slider_ranges:{brightness:{min:10,max:90}}}];
   const console=new VirtualConsole();console.on('jsdomError',error=>errors.push(error));
-  const dom=new JSDOM(fs.readFileSync(path.join(assets,'index.html'),'utf8'),{url:'http://localhost:8080/?view=apps',runScripts:'outside-only',virtualConsole:console});
+  const dom=new JSDOM(fs.readFileSync(path.join(assets,'index.html'),'utf8'),{url:`http://localhost:8080/?view=${view}`,runScripts:'outside-only',virtualConsole:console});
   const w=dom.window,d=w.document;
   w.structuredClone=copy;w.HTMLElement.prototype.scrollIntoView=()=>{};w.confirm=()=>true;
   w.setInterval=fn=>{polls.push(fn);return polls.length;};
-  const snapshot=()=>({settings:{revision:1,hass_url:'http://localhost:18123',timezone:'UTC'},status:{phase:'ready',ready:true,local_time:'2026-11-20T10:00:00Z'},entities:trackedEntities,timers:[],operations:[],apps:instances.map(instance=>({id:instance.id,title:instance.name,enabled:instance.enabled,ready:instance.enabled,revision:instance.revision,applied_revision:instance.enabled?instance.revision:0}))});
+  const snapshot=()=>({settings:{revision:1,hass_url:'http://localhost:18123',timezone:'UTC'},status:{phase:'ready',ready:true,active_timers:activeTimers,local_time:'2026-11-20T10:00:00Z',...runtimeStatus},entities:trackedEntities,app_entities:appEntities,timers:[],operations,apps:instances.map(instance=>({id:instance.id,title:instance.name,enabled:instance.enabled,ready:instance.enabled,revision:instance.revision,applied_revision:instance.enabled?instance.revision:0}))});
   w.fetch=async(url,options={})=>{
     if(backupRequest&&url.startsWith('/api/state/'))return backupRequest(url,options);
     if(bulkRequest&&(url.startsWith('/api/app-instances/import-bulk')||url==='/api/operations/bulk'))return bulkRequest(url,options);
@@ -77,6 +77,45 @@ async function setup(t,{trackedEntities=[],entityDomains,backupRequest,bulkReque
   return {w,d,get,input,select,create,writes,instances,polls};
 }
 
+test('dashboard shows the runtime timer count without manual turn-offs',async t=>{
+  const {get}=await setup(t,{activeTimers:1,view:'entities'});
+  assert.equal(get('timer-count').textContent,'1');
+  assert.match(get('timer-list').textContent,/No scheduled turn-offs/);
+});
+
+test('dashboard refreshes inbound HA updates and outbound service calls',async t=>{
+  const runtimeStatus={ha_off_to_on_events_total:0,ha_service_calls_total:0};
+  const {get,polls}=await setup(t,{runtimeStatus});
+  assert.equal(get('ha-off-to-on-count').textContent,'0');
+  assert.equal(get('ha-service-call-count').textContent,'0');
+
+  runtimeStatus.ha_off_to_on_events_total=3;
+  runtimeStatus.ha_service_calls_total=6;
+  await polls[0]();
+  assert.equal(get('ha-off-to-on-count').textContent,'3');
+  assert.equal(get('ha-service-call-count').textContent,'6');
+});
+
+test('Recent activity is a separate view with the 20 newest operations',async t=>{
+  const operations=Array.from({length:30},(_,i)=>({kind:`operation_${30-i}`,status:'completed'}));
+  const {d,get}=await setup(t,{operations,view:'activity'});
+  const activity=get('activity-view');
+  const desktopTab=d.querySelector('.sidebar-nav [data-view="activity"]');
+  const mobileTab=d.querySelector('.mobile-tabs [data-view="activity"]');
+  assert.equal(activity.hidden,false);
+  assert.equal(get('page-title').textContent,'Recent activity');
+  assert.equal(desktopTab.getAttribute('aria-current'),'page');
+  const rows=[...activity.querySelectorAll('.list-row strong')].map(row=>row.textContent);
+  assert.deepEqual(rows,operations.slice(0,20).map(op=>op.kind.replaceAll('_',' ')));
+
+  d.querySelector('.sidebar-nav [data-view="entities"]').click();
+  assert.equal(activity.hidden,true);
+  mobileTab.click();
+  assert.equal(activity.hidden,false);
+  assert.equal(get('entities-view').hidden,true);
+  assert.equal(mobileTab.getAttribute('aria-current'),'page');
+});
+
 test('bulk YAML upload previews the exact file before appending and shows saved results',async t=>{
   const calls=[];
   const entries=[
@@ -109,6 +148,16 @@ test('bulk YAML upload previews the exact file before appending and shows saved 
   assert.match(ui.get('bulk-import-feedback').textContent,/Appended 1, skipped 1/);
   assert.equal(ui.get('apply-bulk-import').disabled,true);
   assert.ok(ui.d.querySelector('#app-list [data-select-instance="new-room"]'));
+});
+
+test('all saved instances have a direct YAML download from the list',async t=>{
+  const ui=await setup(t);
+  ui.input('instance-search','no matches');
+  const link=ui.get('download-all-yaml');
+  assert.equal(link.textContent,'Download all YAML');
+  assert.equal(link.getAttribute('href'),'/api/app-instances/export-bulk');
+  assert.equal(link.hasAttribute('download'),true);
+  assert.equal(link.closest('#instances-panel').hidden,false);
 });
 
 test('Settings downloads a backup and shows the recovery path after uploading a file',async t=>{
@@ -243,6 +292,31 @@ test('schedule day-group addition updates ordinary weekly JSON with the chosen s
   assert.equal(JSON.parse(ui.get('instance-json').value).weekly.rules.length,7,'identical windows should not duplicate');
 });
 
+
+test('your entities show each tracking source once and preserve manual controls',async t=>{
+  const state={usable:true,value:'on'};
+  const trackedEntities=[
+    {entity_id:'switch.manual',name:'Manual switch',state},
+    {entity_id:'switch.shared',name:'Shared switch',state},
+  ];
+  const appEntities=[
+    {entity_id:'switch.auto',state:{usable:false,value:'unavailable'},apps:[{id:'one',name:'App <one>'}]},
+    {entity_id:'switch.shared',state,apps:[{id:'one',name:'App <one>'},{id:'two',name:'App two'}]},
+  ];
+  const ui=await setup(t,{trackedEntities,appEntities});
+  ui.d.querySelector('.sidebar [data-view="entities"]').click();
+  const [auto,manual,shared]=ui.get('entity-rows').rows;
+  assert.equal(ui.get('entity-count').textContent,'3');
+  assert.equal(ui.get('entity-rows').rows.length,3);
+  assert.equal(auto.cells[1].querySelector('.state-badge').textContent,'Auto');
+  assert.equal(auto.cells[1].querySelector('.entity-app').textContent,'App <one>');
+  assert.equal(auto.cells[2].textContent,'unavailable');
+  assert.equal(auto.querySelector('button'),null);
+  assert.equal(manual.cells[1].textContent,'Manual');
+  assert.equal(shared.cells[1].querySelector('.state-badge').textContent,'Auto + Manual');
+  assert.deepEqual([...shared.querySelectorAll('.entity-app')].map(el=>el.textContent),['App <one>','App two']);
+  assert.equal(shared.querySelector('[data-action="turn_off"]').disabled,false);
+});
 
 test('tracking an entity refreshes the visible picker without losing an unfinished instance',async t=>{
   const ui=await setup(t);ui.create();

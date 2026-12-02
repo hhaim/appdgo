@@ -43,14 +43,14 @@ fields:
   input_sensor:
     type: entity
     label: Solar power sensor
-    help: Existing Home Assistant solar power sensor. If omitted, its legacy fallback value is zero.
+    help: Optional solar power reading. An unavailable or invalid reading bypasses the solar start limit.
     apply: restart
     ui: {widget: entity_picker, section: fixed, domains: [sensor]}
   input_min:
     type: integer
     required: true
-    label: Minimum solar power to start
-    help: Start heating below the minimum temperature only when solar production is below this value.
+    label: Solar power limit for starts
+    help: A usable reading above this value blocks new automatic starts.
     default: 3000
     minimum: 1000
     maximum: 4000

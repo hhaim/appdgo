@@ -2,16 +2,16 @@ id: pir-timer-off
 schema_version: 1
 label: PIR timer off
 tags: [timer, motion, automation]
-description: Turn off one light, switch or climate entity unless motion extends its timer interval.
+description: Turn off one light, switch, climate entity or group unless motion extends its timer interval.
 config_description: Choose one output and optional PIR sensors. Motion extends an existing interval. During Shabbat the turn-off handler skips OFF and stops the timer cycle. Otherwise shutdown is verified with at most three retries.
 fields:
   entity:
     type: entity
     required: true
     label: Entity to turn off
-    help: A single light, switch or climate entity. Turning it on starts a countdown; this app never turns it on.
+    help: A single light, switch, climate entity or group. Its active state starts a countdown.
     apply: restart
-    ui: {widget: entity_picker, section: fixed, domains: [light, switch, climate]}
+    ui: {widget: entity_picker, section: fixed, domains: [light, switch, climate, group]}
   pir_entities:
     type: entity_list
     label: PIR sensors

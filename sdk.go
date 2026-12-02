@@ -41,9 +41,12 @@ type AppSpec struct {
 	ID               string
 	Title            string
 	ReadDependencies []string
+	// AllowUnavailableReadDependencies names tracked ReadDependencies that do
+	// not gate readiness when missing or unusable.
+	AllowUnavailableReadDependencies []string
 	// ObserveUnavailable keeps callbacks/HTTP active after initialization when
 	// a dependency becomes unusable. The app must check StateSnapshot.Usable.
-	// Initial startup still waits unless AllowUnavailableInputs is also set.
+	// Initial startup still waits for required inputs.
 	ObserveUnavailable bool
 	// AllowUnavailableInputs starts and dispatches after HA synchronization
 	// even when a tracked dependency is missing or unavailable. The app must
@@ -78,6 +81,7 @@ type appInstance struct {
 	generation      uint64
 	initializing    bool
 	initialized     bool
+	startupBlocker  string
 	err             string
 	stats           appStats
 	counters        *counters.CounterDbVec
@@ -296,6 +300,7 @@ func (r *Runtime) RegisterApp(ctx context.Context, spec AppSpec) error {
 		return errors.New("a fresh-object factory is required; use RegisterAppFactory or AppSpec.Recreate")
 	}
 	spec.ReadDependencies = append([]string(nil), spec.ReadDependencies...)
+	spec.AllowUnavailableReadDependencies = slices.Clone(spec.AllowUnavailableReadDependencies)
 	_, err := r.call(ctx, func() (any, error) {
 		if err := validateCounters(spec.Counters); err != nil {
 			return nil, err
@@ -372,35 +377,53 @@ func (r *Runtime) initializeApps() {
 			break
 		}
 		a := r.apps[id]
-		if a.initialized || a.err != "" || !r.appReady(a) {
+		if a.initialized || a.err != "" {
+			continue
+		}
+		name := a.spec.Title
+		if name == "" {
+			name = id
+		}
+		blocker := "Home Assistant"
+		if r.status.Ready {
+			blocker = r.firstUnavailableReadDependency(a)
+		}
+		if blocker != "" {
+			if blocker != a.startupBlocker {
+				r.log("app=%s waiting to start app instance name=%q waiting_for=%q", id, name, blocker)
+				a.startupBlocker = blocker
+			}
 			continue
 		}
 		budget--
 		a.initialized = true
 		a.initializing = true
+		r.log("app=%s starting app instance name=%q", id, name)
 		r.invoke(id, a.generation, func(c *AppContext) {
 			if err := a.spec.Initialize(c); err != nil {
 				r.removeOwned(id)
 				a.initialized = false
 				a.err = r.redact(err.Error())
+				r.logLevel(slog.LevelError, "app=%s app instance initialization failed name=%q: %s", id, name, a.err)
 			}
 		})
 		a.initializing = false
 	}
 }
 func (r *Runtime) appReady(a *appInstance) bool {
-	if !r.status.Ready {
-		return false
-	}
+	return r.status.Ready && r.firstUnavailableReadDependency(a) == ""
+}
+
+func (r *Runtime) firstUnavailableReadDependency(a *appInstance) string {
 	if a.spec.AllowUnavailableInputs {
-		return true
+		return ""
 	}
 	for _, id := range a.spec.ReadDependencies {
-		if state, ok := r.cache[id]; !ok || !state.Usable {
-			return false
+		if state := r.cache[id]; !state.Usable && !slices.Contains(a.spec.AllowUnavailableReadDependencies, id) {
+			return id
 		}
 	}
-	return true
+	return ""
 }
 func (r *Runtime) removeOwned(owner string) {
 	for handle, registration := range r.schedules {

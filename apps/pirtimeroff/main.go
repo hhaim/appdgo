@@ -4,6 +4,7 @@ package pirtimeroff
 import (
 	"appdgo"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -138,7 +139,15 @@ func (a *app) mayTurnOff(c *appdgo.AppContext) (bool, error) {
 
 func (a *app) requestOff(c *appdgo.AppContext, check appdgo.OffCheck) {
 	c.Log("PIR timer off: requesting OFF entity=%s attempt=%d retry=%d/%d", a.config.Entity, check.Attempts, check.Attempts-1, maxOffAttempts-1)
-	if _, err := c.CallEntityService(a.config.Entity, "turn_off", nil); err != nil {
+	var err error
+	if strings.HasPrefix(a.config.Entity, "group.") {
+		_, err = c.CallService(appdgo.ServiceCall{
+			Domain: "homeassistant", Service: "turn_off", Target: map[string]any{"entity_id": a.config.Entity},
+		}, nil)
+	} else {
+		_, err = c.CallEntityService(a.config.Entity, "turn_off", nil)
+	}
+	if err != nil {
 		c.LogError("PIR timer off: "+a.config.Entity, err)
 	}
 }

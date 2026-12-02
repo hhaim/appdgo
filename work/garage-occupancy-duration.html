@@ -1,0 +1,41 @@
+<section id="garage-occupancy-duration" data-viz-composition>
+  <div data-viz-container></div>
+  <script type="application/json" data-viz-chart>
+    {
+      "id": "garage-occupancy-duration",
+      "title": "Garage person occupancy by duration",
+      "description": "76 completed events · Nov 30, 09:50 to Dec 2, 09:50 (Israel time)",
+      "summary": "The most common duration was 10 to under 20 seconds, with 18 events. Four events lasted under two seconds.",
+      "height": 315,
+      "spec": {
+        "type": "histogram",
+        "input": "binned",
+        "x": {"lower": "lower", "upper": "upper", "label": "range"},
+        "y": "events",
+        "binLayout": "equal",
+        "statistic": "count",
+        "xLabel": "Time occupied (seconds)",
+        "yLabel": "Events",
+        "showValues": true
+      },
+      "columns": ["lower", "upper", "range", "events"],
+      "rows": [
+        [0, 1, "\u003c1", 2],
+        [1, 2, "1–\u003c2", 2],
+        [2, 3, "2–\u003c3", 9],
+        [3, 5, "3–\u003c5", 15],
+        [5, 10, "5–\u003c10", 8],
+        [10, 20, "10–\u003c20", 18],
+        [20, 30, "20–\u003c30", 5],
+        [30, 60, "30–\u003c60", 5],
+        [60, 2820, "60+", 12]
+      ]
+    }
+  </script>
+</section>
+<script type="module">
+  import { mountChart } from "https://persistent.oaistatic.com/plugins/visualize/charts/1.2.3/element.js";
+  const root = document.getElementById("garage-occupancy-duration");
+  const config = JSON.parse(root.querySelector("[data-viz-chart]").textContent);
+  mountChart(root.querySelector("[data-viz-container]"), config);
+</script>

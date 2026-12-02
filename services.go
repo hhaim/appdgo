@@ -96,5 +96,6 @@ func (r *Runtime) callService(call ServiceCall, kind string) (string, error) {
 		r.opOrder = r.opOrder[:len(r.opOrder)-1]
 		return "", err
 	}
+	r.status.HAServiceCalls++
 	return id, nil
 }
