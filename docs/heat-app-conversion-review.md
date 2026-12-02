@@ -21,6 +21,7 @@ The manifest stages the converted instances below disabled.
 | AppDGo type | Legacy instances |
 |---|---|
 | `heat-app` | `heater_ac1` |
+| [`heat-index`](heat-app.md#heat-index-producer) | `calc_sensor_inside1`, `calc_sensor_inside2`, `calc_sensor_inside3`, `calc_sensor_outside` |
 | `inverter-ac-app` | `inverter_ac_base_room` |
 | `simple-timer-off-v2` | `bath_room1_parent_auto_off`, `bath_kids_switch_auto_off` |
 | [`shutter-auto-off`](examples/shutter-auto-off-instance.json) | `shutter_auto_off` |
@@ -50,7 +51,7 @@ The basement app acts on single and double clicks or on/off transitions of the b
 | `ShuttersApp` (line 24) | pass – can be converted | Shared schedule support is available. During a port, fix its enabled check if the configured value is an entity ID. |
 | `HeatApp` (line 63) | pass – can be converted | ScheduleEvent.Mode/Rule selects thresholds; cache, dynamic ListenState/CancelListener and services cover HeaterSensor. Declare all sensor dependencies up front and port its state machine/correct its sanity counter. |
 | `InverterAcApp` (line 75) | ported as `inverter-ac-app` | Timed heat and cool cycles with live profile bands, confirmed OFF and a pause before rechecking. See [Inverter AC](inverter-ac-app.md). |
-| `CalcHeatIndexApp` (line 74) | pass – can be converted | Cached temperature/humidity, two state listeners, normal Go arithmetic for ada.temp's formula and asynchronous SetState cover the app. The formula is app/helper work, not already a Go SDK function. |
+| `CalcHeatIndexApp` | ported as `heat-index` | The app recalculates from cached temperature and humidity on startup and input changes, applies the legacy formula and fallbacks, and writes to the existing destination variable. |
 | `CTestDays` (line 103) | pass – can be converted | RunDaily provides weekday constraints; Now and ada.DayOfWeek support timezone-aware guards. |
 | `SimpleTimerOff` (line 126) | pass – can be converted | Already ported as apps/simpletimeroff using cached reads, state callbacks and owned timers. |
 | `TrackerNotification` (line 161) | fail – cannot be converted yet | Uses a domain-wide device_tracker listener. Current subscriptions require explicit entity IDs; discovery/domain-wide registration is missing. |
@@ -150,7 +151,7 @@ No other unimplemented SDK family is required for normal operation of the 27 sup
 |---|---|---|
 | Runtime capacity | The reviewed apps.yaml has 38 uncommented heat_app blocks. Omitting `eventm1` and replacing `sabbath_manager` with `shabbat-notices` leaves 37 blocks (36 unique names after resolving the duplicate), within the current 256-instance limit. | Check the combined watched entities and read dependencies against the 512-entity limit before migration. |
 | Duplicate app name | apps.yaml:172 and :398 both use track_alarm, for AlarmNotification and AlarmNotificationHigh. A strict YAML loader may reject it; other loaders can replace an earlier entry. | Give both instances unique IDs if both behaviors are wanted. |
-| Strict readiness differs from legacy fallback reads | sdk.go appReady requires every declared read dependency to have a usable cached state before Initialize. CalcHeatIndexApp, HeatApp, CBoilerAutomation and LightApp contain default/invalid-input paths in Python. | Accept the current readiness policy, or add an explicit optional-dependency/startup facility if those fallbacks must run while a declared input is unavailable. There is currently no optional-read-dependency flag. |
+| Strict readiness differs from legacy fallback reads | By default AppDGo waits for declared read dependencies to be usable before initialization. `AllowUnavailableInputs` lets the heat index producer apply the legacy fallbacks as soon as HA has synchronized. | For each app, choose readiness and fallback handling based on how it uses unavailable dependencies. |
 | Write-only targets need deliberate API choice | TurnOn/TurnOff convenience calls currently require a tracked entity. CallService does not require its target to be tracked. | Declare entities that are read/listened to; use generic service commands for outputs that should not block startup or consume cache entries. |
 | Hebcal event payloads are transient | ListenEvent has no history replay; dated schedule templates and `pre` actions use event payloads that are not replayed. The retained `hebcal.hebcal` state supplies current Shabbat/holiday status after startup or reconnect. | Use `IsSaturday()` for current Shabbat decisions. Keep the Hebcal integration's `hebcal.event` producer for `pre` actions and dated schedule templates; do not depend on or emit `sabbath_day`. |
 | Water sensor output is a pulse | CWaterMonitor.set_sensor at heat_app.py:1058 writes the measurement and immediately writes zero. Ordered writes are supported, but downstream cache consumers may see only a final/coalesced state. | Decide whether to retain an observable pulse, retain the reading, or publish a measurement event. Use completion/state observations and a defined hold interval when a pulse is required. |

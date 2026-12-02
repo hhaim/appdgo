@@ -1,0 +1,28 @@
+id: heat-index
+schema_version: 1
+label: Heat index
+tags: [climate, sensor]
+description: Calculate heat index from temperature and humidity and publish it to a Home Assistant variable.
+config_description: Choose one temperature sensor in Celsius, one relative humidity sensor in percent, and a destination variable.
+fields:
+  temp:
+    type: entity
+    required: true
+    label: Temperature sensor
+    help: Sensor reporting degrees Celsius. An unavailable or invalid reading uses 25 °C.
+    apply: restart
+    ui: {widget: entity_picker, section: fixed, domains: [sensor]}
+  hum:
+    type: entity
+    required: true
+    label: Humidity sensor
+    help: Sensor reporting relative humidity as a percentage. An unavailable or invalid reading uses 50%.
+    apply: restart
+    ui: {widget: entity_picker, section: fixed, domains: [sensor]}
+  out:
+    type: entity
+    required: true
+    label: Heat index variable
+    help: Destination variable for the calculated heat index in degrees Celsius.
+    apply: restart
+    ui: {widget: entity_picker, section: fixed, domains: [variable]}

@@ -1,6 +1,12 @@
 # HeatApp
 
-Import the [disabled `heater_ac1` instance](examples/heater-ac1-instance.json) in App instances. Stop the legacy `heater_ac1` automation before enabling the Go instance. Replace the sample entities and schedule before enabling the instance. The example uses `switch.example_room_ac`, `input_boolean.example_room_ac_request`, `input_boolean.heat_app_enable`, and `variable.example_room_heat_index`. The indoor heat-index producer still needs to run in Home Assistant or AppDaemon.
+Import the [disabled `heater_ac1` instance](examples/heater-ac1-instance.json) in App instances. Stop the legacy `heater_ac1` automation before enabling the Go instance. Replace the sample entities and schedule before enabling the instance. The example uses `switch.example_room_ac`, `input_boolean.example_room_ac_request`, `input_boolean.heat_app_enable`, and `variable.example_room_heat_index`.
+
+## Heat index producer
+
+Create one **Heat index** (`heat-index`) instance per temperature and humidity pair. Set `temp` to the Celsius sensor, `hum` to the relative humidity sensor in percent, and `out` to the existing Home Assistant `variable.*` entity. Changing any of those bindings requires an app restart.
+
+The producer ports `CalcHeatIndexApp`. It writes the Celsius result to one decimal place at startup, after HA reconnect, and when either input changes. A missing, unavailable or nonnumeric reading uses the legacy fallback for that input (25 °C or 50%). The `fallback_samples_total` counter shows when a calculation used either fallback. Writes preserve the destination attributes observed in HA. Stop each legacy producer before enabling its Go instance so a single app writes to the variable.
 
 ## Tunables
 
