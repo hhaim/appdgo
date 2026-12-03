@@ -1,0 +1,254 @@
+<div id="inverter-ac-preview" class="viz-dotted-background">
+  <section class="ac-panel" aria-labelledby="iac-title">
+    <header class="ac-heading">
+      <div>
+        <p class="ac-muted">Example readings</p>
+        <h2 id="iac-title">Basement inverter AC</h2>
+      </div>
+      <p class="ac-status">AC off <small>Monitoring · Default profile</small></p>
+    </header>
+
+    <dl class="ac-readings">
+      <div><dt>Indoor heat index</dt><dd id="iac-now"></dd><dd id="iac-outside" class="ac-muted"></dd></div>
+      <div><dt>24h indoor high</dt><dd id="iac-high"></dd><dd id="iac-high-time" class="ac-muted"></dd></div>
+      <div><dt>24h indoor low</dt><dd id="iac-low"></dd><dd id="iac-low-time" class="ac-muted"></dd></div>
+    </dl>
+
+    <section class="ac-history" aria-labelledby="iac-history-title">
+      <header class="ac-history-heading">
+        <h3 id="iac-history-title">Last 24 hours</h3>
+        <p id="iac-runtime" class="ac-muted"></p>
+      </header>
+      <div class="ac-legend ac-muted">
+        <span class="ac-inside-key">Indoor</span>
+        <span class="ac-outside-key">Outdoor</span>
+        <span class="ac-guide-key">Both above 24.5°C to cool</span>
+        <span class="ac-guide-key">Both below 20°C to heat</span>
+      </div>
+      <svg class="ac-chart" role="img" aria-label="Indoor and outdoor heat index with heating and cooling start thresholds. An aligned timeline shows observed AC mode."></svg>
+      <div class="ac-runs" role="group" aria-label="AC cycles"></div>
+      <dl class="ac-cycle-detail" aria-live="polite">
+        <div><dt>Started</dt><dd id="iac-start"></dd></div>
+        <div><dt>Stopped</dt><dd id="iac-stop"></dd></div>
+        <div><dt>Rechecked</dt><dd id="iac-recheck"></dd></div>
+      </dl>
+    </section>
+  </section>
+</div>
+
+<style>
+  #inverter-ac-preview {
+    color-scheme: light dark;
+    --ac-ink: light-dark(#12253b, #eaf1fa);
+    --ac-muted: light-dark(#4e6278, #adbed1);
+    --ac-surface: light-dark(#fff, #162435);
+    --ac-panel: light-dark(#f2f6fa, #0d1827);
+    --ac-border: light-dark(#dce5ef, #334761);
+    --ac-inside: light-dark(#096ca4, #83d2ff);
+    --ac-outside: light-dark(#576884, #afbbd5);
+    --ac-guide: light-dark(#816328, #ceba87);
+    --ac-cool: light-dark(#227fb8, #62b9ee);
+    --ac-heat: light-dark(#a44b1d, #f3a472);
+    --ac-selected: light-dark(#e2f0f8, #224057);
+    color: var(--ac-ink);
+    font: 14px/1.45 system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    padding: clamp(5px, 2vw, 14px);
+  }
+  #inverter-ac-preview * { box-sizing: border-box; }
+  #inverter-ac-preview :is(h2, h3, p, dl, dd) { margin: 0; }
+  #inverter-ac-preview .ac-panel {
+    background: var(--ac-panel);
+    border: 1px solid var(--ac-border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  #inverter-ac-preview .ac-heading,
+  #inverter-ac-preview .ac-history-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: end;
+    flex-wrap: wrap;
+    gap: 5px 16px;
+  }
+  #inverter-ac-preview .ac-heading { padding: 14px 16px; }
+  #inverter-ac-preview h2 { font-size: clamp(18px, 3.5vw, 24px); letter-spacing: -.025em; }
+  #inverter-ac-preview h3 { font-size: 16px; }
+  #inverter-ac-preview .ac-status { font-weight: 650; }
+  #inverter-ac-preview :is(.ac-muted, dt, small) { color: var(--ac-muted); font-size: 12px; }
+  #inverter-ac-preview .ac-status small { display: block; font-weight: 400; }
+  #inverter-ac-preview .ac-readings {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    background: var(--ac-surface);
+    border-block: 1px solid var(--ac-border);
+  }
+  #inverter-ac-preview .ac-readings > div { padding: 10px clamp(8px, 2vw, 16px); }
+  #inverter-ac-preview .ac-readings > div + div { border-inline-start: 1px solid var(--ac-border); }
+  #inverter-ac-preview .ac-readings dd:not(.ac-muted) {
+    font-size: clamp(18px, 4vw, 26px);
+    font-weight: 650;
+    white-space: nowrap;
+  }
+  #inverter-ac-preview .ac-history { padding: 12px clamp(8px, 2vw, 16px) 14px; }
+  #inverter-ac-preview :is(.ac-legend, .ac-runs) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px 12px;
+  }
+  #inverter-ac-preview .ac-legend { margin-top: 6px; }
+  #inverter-ac-preview .ac-legend span::before {
+    content: "";
+    display: inline-block;
+    width: 14px;
+    margin-inline-end: 4px;
+    vertical-align: middle;
+    border-top: 2px solid currentColor;
+  }
+  #inverter-ac-preview .ac-inside-key::before { color: var(--ac-inside); }
+  #inverter-ac-preview .ac-legend .ac-outside-key::before { color: var(--ac-outside); border-top-style: dashed; }
+  #inverter-ac-preview .ac-legend .ac-guide-key::before { color: var(--ac-guide); border-top-style: dotted; }
+  #inverter-ac-preview .ac-chart { display: block; width: 100%; height: 224px; }
+  #inverter-ac-preview .ac-chart text { fill: var(--ac-muted); font: 11px system-ui, sans-serif; }
+  #inverter-ac-preview .ac-gridline { stroke: var(--ac-border); }
+  #inverter-ac-preview .ac-guide { stroke: var(--ac-guide); stroke-dasharray: 2 4; }
+  #inverter-ac-preview .ac-inside { fill: none; stroke: var(--ac-inside); stroke-width: 2.4; stroke-linejoin: round; }
+  #inverter-ac-preview .ac-outside { fill: none; stroke: var(--ac-outside); stroke-width: 1.6; stroke-dasharray: 5 4; }
+  #inverter-ac-preview .ac-selection { fill: var(--ac-selected); }
+  #inverter-ac-preview .ac-track { fill: var(--ac-border); }
+  #inverter-ac-preview .ac-cool { fill: var(--ac-cool); }
+  #inverter-ac-preview .ac-heat { fill: var(--ac-heat); }
+  #inverter-ac-preview .ac-runs button {
+    background: var(--ac-surface);
+    color: var(--ac-ink);
+    border: 1px solid var(--ac-border);
+    border-radius: 6px;
+    padding: 5px 9px;
+    font: inherit;
+  }
+  #inverter-ac-preview .ac-runs button[aria-pressed="true"] {
+    background: var(--ac-selected);
+    border-color: var(--ac-inside);
+  }
+  #inverter-ac-preview .ac-cycle-detail {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px 12px;
+    margin-top: 10px;
+  }
+  @media (max-width: 470px) {
+    #inverter-ac-preview .ac-cycle-detail { grid-template-columns: 1fr; }
+    #inverter-ac-preview .ac-cycle-detail > div {
+      display: grid;
+      grid-template-columns: 64px 1fr;
+      gap: 8px;
+      align-items: baseline;
+    }
+  }
+  @media (pointer: coarse) {
+    #inverter-ac-preview .ac-runs button { min-height: 44px; }
+  }
+</style>
+
+<script>
+(() => {
+  const root = document.getElementById('inverter-ac-preview');
+  const chart = root.querySelector('.ac-chart');
+  const controls = root.querySelector('.ac-runs');
+  const thresholds = { cool: 24.5, heat: 20 };
+  const indoor = [
+    [0, 23.3], [60, 23.8], [125, 24.3], [178, 24.7], [180, 24.7],
+    [200, 24.6], [240, 24.4], [245, 24.3], [350, 24.2],
+    [480, 23.7], [620, 22.8], [735, 22], [850, 21.1], [940, 20.6],
+    [1015, 20.3], [1100, 19.9], [1125, 20.2], [1160, 20.6],
+    [1165, 20.7], [1260, 21.1], [1360, 21.5], [1440, 21.8],
+  ];
+  const outdoor = [
+    [0, 23.1], [60, 23.9], [125, 24.3], [178, 24.5], [180, 24.7],
+    [240, 26.9], [245, 27.1], [350, 26.3], [480, 24.1],
+    [620, 21.7], [735, 19.8], [850, 18.4], [940, 17.6], [1015, 17.4],
+    [1100, 17.5], [1160, 17.7], [1165, 17.8], [1260, 19.1],
+    [1360, 21.3], [1440, 22.6],
+  ];
+  const runs = [
+    { mode: 'cool', label: 'Cooling', start: 180, end: 240, recheck: 245 },
+    { mode: 'heat', label: 'Heating', start: 1100, end: 1160, recheck: 1165 },
+  ];
+  const clock = minute => {
+    const time = (minute + 720) % 1440;
+    return `${String(Math.floor(time / 60)).padStart(2, '0')}:${String(time % 60).padStart(2, '0')}`;
+  };
+  const celsius = value => `${value.toFixed(1)}°C`;
+  const setText = (selector, value) => { root.querySelector(selector).textContent = value; };
+  const high = indoor.reduce((best, sample) => sample[1] > best[1] ? sample : best);
+  const low = indoor.reduce((best, sample) => sample[1] < best[1] ? sample : best);
+  const hours = mode => runs.filter(run => run.mode === mode)
+    .reduce((minutes, run) => minutes + run.end - run.start, 0) / 60;
+  setText('#iac-now', celsius(indoor.at(-1)[1]));
+  setText('#iac-outside', `${celsius(outdoor.at(-1)[1])} outdoors`);
+  setText('#iac-high', celsius(high[1]));
+  setText('#iac-high-time', `at ${clock(high[0])}`);
+  setText('#iac-low', celsius(low[1]));
+  setText('#iac-low-time', `at ${clock(low[0])}`);
+  setText('#iac-runtime', `${hours('cool')}h cooling · ${hours('heat')}h heating`);
+
+  const buttons = new Map();
+  let selected = runs.at(-1);
+  for (const run of [...runs].reverse()) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'cursor-interaction';
+    button.textContent = `${run.label} ${clock(run.start)}–${clock(run.end)}`;
+    button.addEventListener('click', () => selectRun(run));
+    controls.append(button);
+    buttons.set(run, button);
+  }
+
+  function drawChart() {
+    const width = chart.clientWidth;
+    if (width < 100) return;
+    const left = 44;
+    const right = width - 7;
+    const x = minute => left + minute / 1440 * (right - left);
+    const y = value => 12 + (28 - value) * 11;
+    const points = series => series.map(([minute, value]) => `${x(minute)},${y(value)}`).join(' ');
+    const tickMinutes = width < 410 ? [0, 720, 1440] : [0, 360, 720, 1080, 1440];
+
+    chart.setAttribute('viewBox', `0 0 ${width} 224`);
+    chart.innerHTML = `
+      <rect class="ac-selection" x="${x(selected.start)}" y="12" width="${x(selected.end) - x(selected.start)}" height="186"/>
+      ${[28, 24, 20, 16].map(value => `
+        <line class="ac-gridline" x1="${left}" x2="${right}" y1="${y(value)}" y2="${y(value)}"/>
+        <text x="${left - 7}" y="${y(value) + 4}" text-anchor="end">${value}°C</text>`).join('')}
+      ${Object.values(thresholds).map(value => `<line class="ac-guide" x1="${left}" x2="${right}" y1="${y(value)}" y2="${y(value)}"/>`).join('')}
+      <polyline class="ac-outside" points="${points(outdoor)}"/>
+      <polyline class="ac-inside" points="${points(indoor)}"/>
+      ${[['cool', 'Cool', 160], ['heat', 'Heat', 181]].map(([mode, label, top]) => `
+        <text x="${left - 7}" y="${top + 9}" text-anchor="end">${label}</text>
+        <rect class="ac-track" x="${left}" y="${top}" width="${right - left}" height="10" rx="3"/>
+        ${runs.filter(run => run.mode === mode).map(run => `
+          <rect class="ac-${mode}" x="${x(run.start)}" y="${top}" width="${x(run.end) - x(run.start)}" height="10" rx="2"/>`).join('')}
+      `).join('')}
+      ${tickMinutes.map(minute => {
+        const label = minute === 1440 ? 'Now' : clock(minute);
+        const anchor = minute === 0 ? 'start' : minute === 1440 ? 'end' : 'middle';
+        return `<line class="ac-gridline" x1="${x(minute)}" x2="${x(minute)}" y1="196" y2="201"/>
+          <text x="${x(minute)}" y="217" text-anchor="${anchor}">${label}</text>`;
+      }).join('')}`;
+  }
+
+  function selectRun(run) {
+    selected = run;
+    for (const [option, button] of buttons) button.setAttribute('aria-pressed', String(option === run));
+    const at = (series, minute) => celsius(series.find(([time]) => time === minute)[1]);
+    setText('#iac-start', `${clock(run.start)} · ${at(indoor, run.start)} inside, ${at(outdoor, run.start)} outside`);
+    setText('#iac-stop', `${clock(run.end)} · ${run.end - run.start} min run limit`);
+    setText('#iac-recheck', `${clock(run.recheck)} · Stayed off at ${at(indoor, run.recheck)} inside`);
+    drawChart();
+  }
+
+  selectRun(selected);
+  new ResizeObserver(drawChart).observe(chart);
+})();
+</script>

@@ -27,18 +27,15 @@ func (a *app) initialize(c *appdgo.AppContext) error {
 }
 
 func (a *app) started(c *appdgo.AppContext, _ appdgo.StateChange) {
-	a.notify(c, "Shabbat is on", "started_notices_total")
+	a.notifyTransition(c, "Shabbat is on", "started_notices_total")
 }
 
 func (a *app) ended(c *appdgo.AppContext, _ appdgo.StateChange) {
-	a.notify(c, "Shabbat is off", "ended_notices_total")
+	a.notifyTransition(c, "Shabbat is off", "ended_notices_total")
 }
 
-func (a *app) notify(c *appdgo.AppContext, message, counter string) {
-	if _, err := c.CallService(appdgo.ServiceCall{
-		Domain: "notify", Service: "notify", Data: map[string]any{"message": message},
-	}, nil); err != nil {
-		c.LogError("cannot send Hebcal transition notification", err)
+func (a *app) notifyTransition(c *appdgo.AppContext, message, counter string) {
+	if _, err := c.HANotify(message); err != nil {
 		return
 	}
 	if err := c.Inc(counter, 1); err != nil {

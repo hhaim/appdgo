@@ -3,9 +3,10 @@ package humidityswitch
 import (
 	"appdgo"
 	"appdgo/ada"
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"math"
 	"regexp"
 	"strings"
@@ -13,6 +14,9 @@ import (
 
 //go:embed config.meta.yaml
 var metadata []byte
+
+//go:embed dashboard/*
+var dashboardAssets embed.FS
 
 type Config struct {
 	Switch             string  `json:"switch"`
@@ -41,6 +45,10 @@ func Type() appdgo.AppType {
 		}
 		return New(id, config)
 	})
+	if err != nil {
+		panic(err)
+	}
+	typ.Dashboard, err = fs.Sub(dashboardAssets, "dashboard")
 	if err != nil {
 		panic(err)
 	}
@@ -121,6 +129,11 @@ func New(id string, config Config) (appdgo.AppSpec, error) {
 	return appdgo.AppSpec{
 		ID: id, Title: "Humidity switch", ReadDependencies: dependencies,
 		ObserveUnavailable: true, Initialize: a.initialize, PrepareConfig: a.prepareConfig,
+		DashboardHistory: &appdgo.DashboardHistory{
+			Version: 1, Source: strings.Join([]string{config.Switch, config.Sensor, config.BaseSensor}, "\x00"),
+			Snapshot: a.history.snapshot, Restore: a.history.restore,
+		},
+		HTTP:     a.handleHTTP,
 		Recreate: func() (appdgo.AppSpec, error) { return New(id, config) },
 	}, nil
 }

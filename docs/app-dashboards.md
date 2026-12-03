@@ -20,7 +20,13 @@ The **Alarm (mock)** app has a sample snapshot with separate armed and day/night
 2. The app registers an `AppSpec.HTTP` handler and handles the relative endpoint name. For the alarm, `GET /api/apps/{id}/dashboard-status` routes to that handler through AppDGo's existing `/api/apps/{app}/{path...}` route. The runtime invokes the handler in G1, where the same app object handles events and timers. It returns a bounded JSON response to the browser.
 3. The alarm handler returns the embedded sample snapshot for this phase. When the runtime reports `503` before Home Assistant is ready, the page uses that same bundled fixture and labels it **Offline sample**. The Simple Timer Off app already uses this bridge for live state. Its JavaScript fetches `/api/apps/{id}/status`, and its Go handler reads the active timer and cached entity states.
 
-When the alarm logic is implemented, the handler will build its snapshot from current app state and the page can refresh it periodically. The alarm will keep up to 24 hours of zone transitions in memory, including the state at the history boundary when known. After a restart or a reconnect that replaces the app instance, it will initialize from fresh Home Assistant state and show **No data** for unobserved time. The trigger path and decision come from the current alarm state. SQLite saves the layout as configuration. An app-state persistence API can be considered separately if a future alarm recovery requirement calls for durable control state.
+The live Alarm dashboard shows up to 24 hours of observed zone transitions. Its trigger path and decision come from the current alarm state.
+
+## Dashboard history recovery
+
+Alarm, Humidity Switch, Inverter AC, Weather-based Irrigation, and Water Monitor checkpoint their dashboard history hourly. AppDGo stores one versioned JSON row per opted-in instance in SQLite, capped at 256 KiB. Each batch replaces the previous snapshots in one transaction. Deleting an instance deletes its row.
+
+After AppDGo restarts, the dashboard resumes from the latest compatible committed snapshot. A Home Assistant reconnect within the same process uses the newer history already in memory. Charts and observation totals account for the gap until fresh observations resume. Automation startup uses fresh Home Assistant state and each app's startup policy. A crash can lose up to an hour of history when checkpoints are succeeding.
 
 ## Verify the dashboard phase
 

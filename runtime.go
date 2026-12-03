@@ -104,6 +104,9 @@ type Runtime struct {
 	store             *storage.Store
 	dashboardLayout   []model.DashboardPlacement
 	dashboardSaving   bool
+	dashboardHistory  map[string]storage.AppHistory
+	historyDirty      map[string]bool
+	historyDue        time.Time
 	requests          chan request
 	dbJobs            chan storage.Job
 	dbResults         chan storage.Result
@@ -196,6 +199,12 @@ func NewWithBackup(databasePath, backupDir, profile string) (*Runtime, error) {
 		store.Close()
 		return nil, err
 	}
+	r.dashboardHistory, err = store.LoadAppHistory()
+	if err != nil {
+		slog.Warn("could not load dashboard history", "error", err)
+		r.dashboardHistory = make(map[string]storage.AppHistory)
+	}
+	r.historyDirty = make(map[string]bool)
 	r.pagefire = pagefire
 	r.serviceNotifyJobs = make(chan notificationJob, serviceCommandReserve)
 	r.notifyJobs = make(chan notificationJob, r.commandLimits.MaxOutstanding)
@@ -223,6 +232,7 @@ func NewWithBackup(databasePath, backupDir, profile string) (*Runtime, error) {
 // the store. Commands in flight are never replayed after a session is replaced.
 func (r *Runtime) Run(ctx context.Context) {
 	r.ctx = ctx
+	r.historyDue = r.now().Add(time.Hour)
 	r.networkWorkers.Add(1)
 	go func() {
 		defer r.networkWorkers.Done()
@@ -316,6 +326,7 @@ func (r *Runtime) handleTick() {
 	r.dispatchDeferred(64)
 	r.initializeApps()
 	r.reportRecovery()
+	r.checkpointDashboardHistory(r.now())
 }
 
 func (r *Runtime) handleRequest(q request) {

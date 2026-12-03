@@ -1,0 +1,50 @@
+id: gateway-ringtone
+schema_version: 1
+label: Xiaomi gateway ringtone
+tags: [xiaomi, notifications, schedule]
+description: Play a Xiaomi gateway ringtone from Home Assistant helpers or on a weekly wake-up schedule.
+config_description: Choose a manual or wake-up instance and enter the Xiaomi gateway MAC. Wake-up runs in the AppDGo timezone.
+fields:
+  mode:
+    type: select
+    required: true
+    label: Ringtone mode
+    help: Play from a Home Assistant helper or at a scheduled local time.
+    options: [manual, wakeup]
+  xiaomi_gateway_mac:
+    type: string
+    required: true
+    label: Xiaomi gateway MAC
+    help: Six-byte MAC address of the gateway registered in Home Assistant.
+  manual_trigger:
+    type: entity
+    label: Manual ringtone trigger
+    help: An off-to-on change plays the selected ringtone in manual mode.
+    default: input_boolean.gateway_sound_enable
+    ui: {widget: entity_picker, domains: [input_boolean]}
+  manual_ringtone:
+    type: entity
+    label: Manual ringtone selector
+    help: Home Assistant input number with the ringtone ID to play in manual mode.
+    default: input_number.gateway_sound_id
+    ui: {widget: entity_picker, domains: [input_number]}
+  wake_time:
+    type: time
+    label: Wake-up time
+    help: Local time at which the wake-up ringtone plays.
+    default: "06:00"
+    ui: {widget: time_picker}
+  wake_days:
+    type: array
+    label: Wake-up weekdays
+    help: Days numbered 1 for Sunday through 7 for Saturday.
+    default: [1, 2, 3, 4, 5]
+    min_items: 1
+    max_items: 7
+    items: {type: integer, minimum: 1, maximum: 7}
+  wake_ringtone_id:
+    type: integer
+    label: Wake-up ringtone ID
+    help: Xiaomi ringtone ID to play at the configured wake-up time.
+    default: 20
+    minimum: 0

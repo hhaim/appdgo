@@ -18,13 +18,23 @@ The dashboard helpers and the AppDGo duration overrides apply to the next run. I
 
 With **Notify on irrigation start** enabled, a scheduled run sends a one-time PageFire info event after the app calculates the duration and queues the ON request. The event includes the tap, its scheduled local start time, and the calculated duration rounded to the nearest second. Manual runs notify when Home Assistant reports ON.
 
+## Dashboard
+
+Open **Dashboards** in AppDGo to see every configured tap. The EV queue is green for a water surplus and red for a deficit. The dashboard uses the same duration calculation, settings, and schedule as the app. Each tap shows the current estimate or the observed outcome for today's scheduled slot.
+
+The optional **Daily evaporation sensor** defaults to `sensor.wb_irrigation_fao56`. With that integration, the `fao56` attribute shows the accumulation so far today, and the entity state supplies the last completed daily rate. A custom sensor can supply today's rate directly in its state in EV per day. The optional **Rain total sensor** defaults to `sensor.wb_irrigation_rain_day`. The app uses its `rain_total` attribute, or the state of a custom sensor reporting an accumulated total in mm. Both sensors can be missing or unavailable while irrigation continues. [Weather-based irrigation sensor reference](https://github.com/hhaim/hass/wiki/Weather-based-irrigation)
+
+The resume estimate uses the daily EV rate and the first scheduled slot expected to meet the tap's minimum run time, assuming no additional rain. The dashboard attributes a surplus to rain when the queue rises after rainfall observed by the app. It displays water surplus when no such rise was observed.
+
+The dashboard keeps the last seven local calendar days of rainfall, EV queues, and completed watering. It resumes from hourly SQLite checkpoints after AppDGo restarts and carries forward in-memory history on reconnect. A tap's bars sum timed runs with observed ON and OFF, split across midnight when needed. The last-run label shows its local start and measured duration. The rain chart counts changes after an initial baseline and uses a new baseline after a counter reset or an observation gap. Hatched bars mark missing observations and an asterisk marks partial days.
+
 ## Tap transitions
 
 | Phase | Event | Action |
 | --- | --- | --- |
 | Startup | Switch reports ON | Request OFF and verify it. |
 | Startup | Switch reports OFF | Leave it idle. |
-| Startup | Any configured read dependency is unknown, unavailable or missing | Wait for AppDGo hydration before initializing the instance. |
+| Startup | A required read dependency is unknown, unavailable or missing | Wait for AppDGo hydration before initializing the instance. |
 | Idle | Observed OFF → ON | Start a manual timer using the current duration. Request OFF if that duration cannot be read or is invalid. |
 | Idle | Scheduled time and valid gate, deficit and duration | Request ON and wait up to five seconds for observed ON. |
 | Starting | Observed ON | Begin the run timer and record the opening. |

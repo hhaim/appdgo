@@ -2,8 +2,8 @@ id: water-monitor
 schema_version: 1
 label: Water monitor
 tags: [water, leak, monitoring]
-description: Measure water usage and report large or sustained flow to PageFire.
-config_description: Monitor a cumulative meter in whole liters. Configure Home Assistant variables for burst and leak pulses and use PageFire for incident delivery.
+description: Measure water usage and send Home Assistant notices and PageFire incidents.
+config_description: Monitor a cumulative meter in whole liters. Configure Home Assistant variables for burst and leak pulses, notify.notify for notices, and PageFire for incidents.
 fields:
   sensor_water_total:
     type: entity
@@ -41,11 +41,17 @@ fields:
     default: []
     apply: restart
     ui: {widget: entity_multi_picker, domains: [switch], group: Connections}
+  xiaomi_gateway_mac:
+    type: string
+    label: Xiaomi gateway MAC
+    help: Optional gateway address for ringtone 23 when an alerted burst clears.
+    apply: live
+    ui: {group: Connections}
   max_day:
     type: integer
     required: true
     label: Daily water limit
-    help: Log a warning at sunset when daily use exceeds this limit.
+    help: Include a warning in the sunset notice when daily use exceeds this limit.
     default: 2000
     minimum: 1
     maximum: 5000
@@ -100,7 +106,7 @@ fields:
     type: integer
     required: true
     label: One-liter bursts before warning
-    help: Number of complete one-liter bursts tolerated during one away period before logging a warning.
+    help: Number of complete one-liter bursts tolerated during one away period before sending a warning.
     default: 3
     minimum: 0
     maximum: 20

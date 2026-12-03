@@ -28,6 +28,8 @@ type app struct {
 	taps        []tapState
 	verifiers   []*appdgo.OffVerification
 	totalWrites map[string]totalWrite
+	history     []tapHistory
+	rain        rainHistory
 }
 
 type tapState struct {
@@ -42,6 +44,9 @@ type tapState struct {
 }
 
 func (a *app) initialize(c *appdgo.AppContext) error {
+	if err := a.initializeHistory(c); err != nil {
+		return err
+	}
 	for _, counter := range []struct{ name, help string }{
 		{"tap_runs_started_total", "Observed tap openings accepted as irrigation runs."},
 		{"tap_stops_confirmed_total", "Observed tap closures following watering or an OFF request."},
@@ -97,12 +102,21 @@ func (a *app) initialize(c *appdgo.AppContext) error {
 
 func (a *app) scheduledStart(c *appdgo.AppContext, i int) {
 	cfg, tap := a.config.Taps[i], &a.taps[i]
-	if switchState(c, a.config.Enabled) != "on" {
+	now, _ := c.Now()
+	decision := &a.history[i].decision
+	*decision = scheduledDecision{at: now, state: "unavailable"}
+	if gate := switchState(c, a.config.Enabled); gate != "on" {
+		if gate == "off" {
+			decision.state = "disabled"
+		}
 		c.Log("irrigation tap=%s scheduled start skipped: enable gate is closed or unavailable", cfg.Name)
 		return
 	}
 	state := switchState(c, cfg.Switch)
 	if tap.phase != idle || state != "off" {
+		if tap.phase != idle || state == "on" {
+			decision.state = "busy"
+		}
 		c.Log("irrigation tap=%s scheduled start skipped: phase=%q switch_state=%q", cfg.Name, tap.phase, state)
 		return
 	}
@@ -112,6 +126,10 @@ func (a *app) scheduledStart(c *appdgo.AppContext, i int) {
 		return
 	}
 	if queue >= 0 {
+		decision.state = "surplus"
+		if queue == 0 {
+			decision.state = "balanced"
+		}
 		c.Log("irrigation tap=%s scheduled start skipped: queue=%.2f", cfg.Name, queue)
 		return
 	}
@@ -120,18 +138,22 @@ func (a *app) scheduledStart(c *appdgo.AppContext, i int) {
 		c.LogError("irrigation tap="+cfg.Name+" weekly duration", err)
 		return
 	}
-	reference := 7 * a.config.DaylightHours * (0.46*a.config.Temperature + 8.13)
-	fraction := -queue / reference
-	minutes := math.Min(fraction, 1) * weekly
+	reference := a.referenceEV()
+	minutes := weatherMinutes(queue, weekly, reference)
 	if minutes < a.config.MinRunMinutes {
+		decision.state, decision.minutes = "below_minimum", minutes
+		if weekly == 0 {
+			decision.state = "tap_disabled"
+		}
 		c.Log("irrigation tap=%s scheduled start skipped: queue=%.2f duration=%.2fmin minimum=%.2fmin", cfg.Name, queue, minutes, a.config.MinRunMinutes)
 		return
 	}
-	if fraction > 1 {
+	if -queue > reference {
 		message := fmt.Sprintf("irrigation tap=%s weather duration capped at %.2fmin queue=%.2f reference=%.2f", cfg.Name, weekly, queue, reference)
 		c.Log("%s", message)
 		notify(c, message)
 	}
+	decision.state = "start_failed"
 	// Own a timeout before admitting ON. ON is confirmed separately by HA state.
 	*tap = tapState{phase: starting, duration: runDuration(minutes), scheduled: true, queueAtStart: queue}
 	if !a.arm(c, i, verificationDelay) {
@@ -145,6 +167,7 @@ func (a *app) scheduledStart(c *appdgo.AppContext, i int) {
 		a.reportFailure(c, i, err)
 		return
 	}
+	decision.state = "starting"
 	if a.config.NotifyOnOpen {
 		label := "irrigation tap=" + cfg.Name + " scheduled start notification"
 		if _, err := c.NotifyPageFire(appdgo.PageFireEvent{
@@ -160,6 +183,8 @@ func (a *app) scheduledStart(c *appdgo.AppContext, i int) {
 
 func (a *app) switchChanged(c *appdgo.AppContext, i int, event appdgo.StateChange) {
 	cfg, tap := a.config.Taps[i], &a.taps[i]
+	now, _ := c.Now()
+	a.history[i].watering.observe(now, event.New.Usable && (event.New.Value == "on" || event.New.Value == "off"))
 	if !event.New.Usable || event.New.Value == "on" {
 		// An opening or loss of observation may overlap a run measured by the same meter.
 		for peer := range a.taps {
@@ -232,6 +257,7 @@ func (a *app) timerFired(c *appdgo.AppContext, i int) {
 	cfg, tap := a.config.Taps[i], &a.taps[i]
 	switch tap.phase {
 	case starting:
+		a.history[i].decision.state = "start_failed"
 		a.reportFailure(c, i, fmt.Errorf("ON not observed within %s", verificationDelay))
 		a.stop(c, i, "unconfirmed ON request", true)
 	case running:
@@ -333,6 +359,14 @@ func (a *app) durationMinutes(c *appdgo.AppContext, cfg tapConfig, scheduled boo
 		return 0, fmt.Errorf("%s duration %.2fmin is outside %.3f–%dmin", helper, minutes, minimum, maxDurationMinutes)
 	}
 	return minutes, nil
+}
+
+func (a *app) referenceEV() float64 {
+	return 7 * a.config.DaylightHours * (0.46*a.config.Temperature + 8.13)
+}
+
+func weatherMinutes(queue, weekly, reference float64) float64 {
+	return math.Min(-queue/reference, 1) * weekly
 }
 
 func runDuration(minutes float64) time.Duration {

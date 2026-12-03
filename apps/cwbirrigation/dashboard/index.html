@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Irrigation dashboard</title>
+  <link rel="stylesheet" href="app.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+<main>
+  <header class="ir-header">
+    <div>
+      <h1>Irrigation today</h1>
+      <time id="ir-updated" hidden></time>
+    </div>
+    <div id="ir-ev" class="ir-rate" hidden>
+      <p id="ir-ev-label">Today’s EV rate</p>
+      <strong id="ir-ev-value"></strong>
+      <p id="ir-ev-detail" hidden></p>
+    </div>
+  </header>
+  <p id="ir-status" role="status">Loading irrigation…</p>
+
+  <div id="ir-body" hidden>
+    <section class="ir-panel" aria-label="Today's irrigation by tap">
+      <div class="ir-tap-grid ir-tap-header" aria-hidden="true"><span>Tap</span><span>EV queue</span><span>Today’s plan</span></div>
+      <ul class="ir-taps" id="ir-taps"></ul>
+    </section>
+
+    <section class="ir-panel ir-week" aria-labelledby="ir-week-title">
+      <header class="ir-week-header">
+        <h2 id="ir-week-title">Last 7 days</h2>
+        <p id="ir-range"></p>
+      </header>
+      <div id="ir-week-days" class="ir-week-row"></div>
+      <div id="ir-rain"></div>
+      <h3 class="ir-section-label">Actual irrigation <span>· min per day</span></h3>
+      <div id="ir-watering"></div>
+      <p class="ir-key"><span class="ir-gap-swatch" aria-hidden="true"></span> No observation <span class="ir-partial-swatch" aria-hidden="true">∗</span> Partial day</p>
+
+      <details class="ir-trends">
+        <summary>EV queue history for all taps</summary>
+        <p class="ir-trend-key">Dashed line at zero · Green above, red below</p>
+        <div id="ir-trend-days" class="ir-week-row"></div>
+        <div id="ir-trends"></div>
+      </details>
+    </section>
+  </div>
+</main>
+</body>
+</html>

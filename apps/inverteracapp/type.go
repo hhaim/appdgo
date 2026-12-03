@@ -3,9 +3,10 @@ package inverteracapp
 import (
 	"appdgo"
 	"appdgo/ada"
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"math"
 	"regexp"
 	"slices"
@@ -15,6 +16,9 @@ import (
 
 //go:embed config.meta.yaml
 var metadata []byte
+
+//go:embed dashboard/*
+var dashboardAssets embed.FS
 
 var entityID = regexp.MustCompile(`^[a-z][a-z0-9_]*\.[a-z0-9_]+$`)
 
@@ -54,6 +58,10 @@ func Type() appdgo.AppType {
 		}
 		return newSpec(id, cfg), nil
 	})
+	if err != nil {
+		panic(err)
+	}
+	typ.Dashboard, err = fs.Sub(dashboardAssets, "dashboard")
 	if err != nil {
 		panic(err)
 	}
@@ -143,7 +151,11 @@ func newSpec(id string, cfg config) appdgo.AppSpec {
 	}
 	return appdgo.AppSpec{
 		ID: id, Title: "Inverter AC", ReadDependencies: dependencies, ObserveUnavailable: true,
-		Initialize: a.initialize, PrepareConfig: a.prepareConfig, HTTP: a.tuningContext,
+		Initialize: a.initialize, PrepareConfig: a.prepareConfig, HTTP: a.handleHTTP,
+		DashboardHistory: &appdgo.DashboardHistory{
+			Version: 1, Source: strings.Join([]string{cfg.ClimateEntity, cfg.SensorInside, cfg.SensorOutside}, "\x00"),
+			Snapshot: a.history.snapshot, Restore: a.history.restore,
+		},
 		Recreate: func() (appdgo.AppSpec, error) { return newSpec(id, cfg), nil },
 	}
 }

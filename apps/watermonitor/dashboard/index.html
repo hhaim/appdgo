@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Water monitor dashboard</title>
+  <link rel="stylesheet" href="app.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+<main id="water-monitor-dashboard" aria-labelledby="wm-title">
+  <header class="wm-header">
+    <div class="wm-title">
+      <div class="wm-mark" aria-hidden="true"></div>
+      <div><p>AppDGo</p><h1 id="wm-title">Water monitor</h1></div>
+    </div>
+    <div class="wm-updated">
+      <p id="wm-connection" role="status">Loading water monitor…</p>
+      <time id="wm-updated" hidden></time>
+    </div>
+  </header>
+
+  <div class="wm-body" id="wm-body" hidden>
+    <section class="wm-status" aria-label="Meter and burst status">
+      <div>
+        <span class="wm-caption">Water meter</span>
+        <strong id="wm-meter" class="wm-indicator"></strong>
+        <span class="wm-detail" id="wm-freshness"></span>
+      </div>
+      <div>
+        <span class="wm-caption">Current burst</span>
+        <strong id="wm-burst"></strong>
+        <span class="wm-detail" id="wm-started"></span>
+      </div>
+      <div>
+        <span class="wm-caption">Home status</span>
+        <strong id="wm-home"></strong>
+        <span class="wm-detail" id="wm-taps"></span>
+      </div>
+    </section>
+
+    <div class="wm-columns">
+      <div class="wm-stack">
+        <section class="wm-panel" aria-labelledby="wm-open-title">
+          <div class="wm-section">
+            <h2 id="wm-open-title">Open issues</h2>
+            <span class="wm-counter" id="wm-open-count"></span>
+          </div>
+          <ul class="wm-open-list" id="wm-open" aria-live="polite"></ul>
+        </section>
+
+        <section class="wm-panel" aria-labelledby="wm-threshold-title">
+          <div class="wm-section"><h2 id="wm-threshold-title">Threshold progress</h2></div>
+          <div id="wm-metrics"></div>
+        </section>
+      </div>
+
+      <div class="wm-stack">
+        <section class="wm-panel" aria-labelledby="wm-counts-title">
+          <div class="wm-section">
+            <h2 id="wm-counts-title">Issues by type</h2>
+            <select id="wm-period" aria-label="Issue history period">
+              <option value="7">Last 7 days</option>
+              <option value="1">Today</option>
+            </select>
+          </div>
+          <table class="wm-counts">
+            <thead><tr><th scope="col">Issue type</th><th scope="col">Events</th></tr></thead>
+            <tbody id="wm-counts"></tbody>
+          </table>
+          <p class="wm-detail wm-history-since" id="wm-history-since"></p>
+        </section>
+
+        <section class="wm-panel" aria-labelledby="wm-notice-title">
+          <div class="wm-section"><h2 id="wm-notice-title">Notifications</h2></div>
+          <ul class="wm-notices" id="wm-notices"></ul>
+          <button type="button" class="wm-more" id="wm-more" aria-controls="wm-notices" aria-expanded="false" hidden>Show older notifications</button>
+        </section>
+      </div>
+    </div>
+  </div>
+</main>
+</body>
+</html>

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sort"
 	"time"
 )
 
@@ -23,8 +24,57 @@ func previewHTTP(_ *appdgo.AppContext, request appdgo.AppRequest) (appdgo.AppRes
 }
 
 type zoneChange struct {
-	at    time.Time
-	state string
+	At    time.Time `json:"at"`
+	State string    `json:"state"`
+}
+
+const zoneHistoryWindow = 24 * time.Hour
+const zoneHistoryLimit = 1024
+
+func zoneWindow(changes []zoneChange, start time.Time) []zoneChange {
+	i := sort.Search(len(changes), func(i int) bool { return changes[i].At.After(start) })
+	return changes[max(0, i-1):]
+}
+
+func (a *alarmApp) snapshotHistory(now time.Time) (json.RawMessage, error) {
+	history := make(map[string][]zoneChange, len(a.history))
+	for zone, changes := range a.history {
+		history[zone] = zoneWindow(changes, now.Add(-zoneHistoryWindow))
+	}
+	for {
+		payload, err := json.Marshal(history)
+		if err != nil || len(payload) <= appdgo.MaxDashboardHistoryBytes {
+			return payload, err
+		}
+		trimmed := false
+		for zone, changes := range history {
+			if len(changes) > 1 {
+				history[zone] = changes[len(changes)/2:]
+				trimmed = true
+			}
+		}
+		if !trimmed {
+			return payload, nil
+		}
+	}
+}
+
+func (a *alarmApp) restoreHistory(now, capturedAt time.Time, payload json.RawMessage) error {
+	start := now.Add(-zoneHistoryWindow)
+	if !capturedAt.After(start) {
+		return nil
+	}
+	var history map[string][]zoneChange
+	if err := json.Unmarshal(payload, &history); err != nil {
+		return err
+	}
+	for _, zone := range a.cfg.zoneIDs {
+		a.history[zone] = zoneWindow(history[zone], start)
+		if capturedAt.Before(now) && len(a.history[zone]) > 0 {
+			a.addZoneChange(zone, capturedAt, "no data")
+		}
+	}
+	return nil
 }
 
 func (a *alarmApp) recordZone(c *appdgo.AppContext, zone string, now time.Time) {
@@ -40,15 +90,19 @@ func (a *alarmApp) recordZone(c *appdgo.AppContext, zone string, now time.Time) 
 			}
 		}
 	}
+	a.addZoneChange(zone, now, state)
+}
+
+func (a *alarmApp) addZoneChange(zone string, now time.Time, state string) {
 	changes := a.history[zone]
-	if len(changes) > 0 && changes[len(changes)-1].state == state {
+	if len(changes) > 0 && changes[len(changes)-1].State == state {
 		return
 	}
-	if len(changes) == 1024 {
+	if len(changes) == zoneHistoryLimit {
 		copy(changes, changes[1:])
 		changes = changes[:len(changes)-1]
 	}
-	a.history[zone] = append(changes, zoneChange{at: now, state: state})
+	a.history[zone] = append(changes, zoneChange{At: now, State: state})
 }
 
 type dashboardStatus struct {
@@ -132,13 +186,9 @@ func (a *alarmApp) handleHTTP(c *appdgo.AppContext, request appdgo.AppRequest) (
 	if request.Path == "dashboard-status" {
 		for _, id := range a.cfg.zoneIDs {
 			zone := dashboardZone{ID: id, Name: a.cfg.Zones[id].Name}
-			for i, change := range a.history[id] {
-				// Keep the last observation before the day window to seed its state.
-				if next := i + 1; next < len(a.history[id]) && now.Sub(a.history[id][next].at) > 24*time.Hour {
-					continue
-				}
+			for _, change := range zoneWindow(a.history[id], now.Add(-zoneHistoryWindow)) {
 				zone.Changes = append(zone.Changes, [3]any{
-					change.at.In(now.Location()).Format(time.TimeOnly), change.state, int64(now.Sub(change.at).Seconds()),
+					change.At.In(now.Location()).Format(time.TimeOnly), change.State, int64(now.Sub(change.At).Seconds()),
 				})
 			}
 			status.Zones = append(status.Zones, zone)

@@ -1,0 +1,270 @@
+<section id="irrigation-dashboard-preview" aria-labelledby="irrigation-preview-title">
+  <header class="ir-header">
+    <div>
+      <h1 id="irrigation-preview-title">Irrigation today</h1>
+      <p>Thu 3 Dec · 03:45 · Sample data</p>
+    </div>
+    <div class="ir-rate">
+      <p>Today’s EV rate</p>
+      <strong>150 <span>queue units/day</span></strong>
+    </div>
+  </header>
+
+  <section class="ir-panel" aria-label="Today's irrigation by tap">
+    <div class="ir-tap-grid ir-tap-header" aria-hidden="true"><span>Tap</span><span>EV queue</span><span>Today’s plan</span></div>
+    <ul class="ir-taps">
+      <li class="ir-tap-grid">
+        <h2>Tap 1</h2>
+        <div class="ir-queue ir-deficit"><span class="ir-sr-only">EV queue </span><strong>−917</strong><span>Deficit</span></div>
+        <div class="ir-plan"><strong>9 min expected</strong><p>Scheduled today at 05:45</p></div>
+      </li>
+      <li class="ir-tap-grid">
+        <h2>Tap 2</h2>
+        <div class="ir-queue ir-surplus"><span class="ir-sr-only">EV queue </span><strong>+420</strong><span>Surplus</span></div>
+        <div class="ir-plan"><strong>No irrigation for ~3 days due to rain</strong><p>Earliest estimated run Sun 6 Dec, 05:00</p></div>
+      </li>
+      <li class="ir-tap-grid">
+        <h2>Tap 3</h2>
+        <div class="ir-queue ir-deficit"><span class="ir-sr-only">EV queue </span><strong>−10</strong><span>Deficit</span></div>
+        <div class="ir-plan"><strong>No irrigation expected today</strong><p>Calculated duration is below the 12 sec minimum</p></div>
+      </li>
+    </ul>
+  </section>
+
+  <section class="ir-panel ir-week" aria-labelledby="irrigation-week-title">
+    <header class="ir-week-header">
+      <h2 id="irrigation-week-title">Last 7 days</h2>
+      <p>Daily totals · 27 Nov–3 Dec</p>
+    </header>
+
+    <div class="ir-week-row">
+      <div></div>
+      <div class="ir-days" aria-hidden="true">
+        <span>Fri <b>27</b></span><span>Sat <b>28</b></span><span>Sun <b>29</b></span><span>Mon <b>30</b></span><span>Tue <b>1</b></span><span>Wed <b>2</b></span><span>Thu <b>3</b></span>
+      </div>
+    </div>
+
+    <div class="ir-week-row ir-rain">
+      <header><h3>Rain signature</h3><p>18 mm recorded</p></header>
+      <ol class="ir-bars" aria-label="Daily rainfall in millimetres">
+        <li class="ir-gap" aria-label="Fri 27 Nov, no observation"><span>–</span></li>
+        <li class="ir-zero" aria-label="Sat 28 Nov, 0 mm"><span>0</span></li>
+        <li class="ir-zero" aria-label="Sun 29 Nov, 0 mm"><span>0</span></li>
+        <li style="--height: 16.67%" aria-label="Mon 30 Nov, 2 mm"><span>2</span></li>
+        <li style="--height: 100%" aria-label="Tue 1 Dec, 12 mm"><span>12</span></li>
+        <li style="--height: 33.33%" aria-label="Wed 2 Dec, 4 mm"><span>4</span></li>
+        <li class="ir-zero" aria-label="Thu 3 Dec so far, 0 mm"><span>0</span></li>
+      </ol>
+    </div>
+
+    <h3 class="ir-section-label">Actual irrigation <span>· min per day</span></h3>
+    <div class="ir-week-row ir-watering">
+      <header><h3>Tap 1</h3><p>Last run Mon 05:45 · 13 min</p></header>
+      <ol class="ir-bars" aria-label="Tap 1 daily irrigation in minutes">
+        <li class="ir-gap" aria-label="Fri 27 Nov, no observation"><span>–</span></li>
+        <li class="ir-zero" aria-label="Sat 28 Nov, 0 min"><span>0</span></li>
+        <li class="ir-zero" aria-label="Sun 29 Nov, 0 min"><span>0</span></li>
+        <li style="--height: 86.67%" aria-label="Mon 30 Nov, 13 min"><span>13</span></li>
+        <li class="ir-zero" aria-label="Tue 1 Dec, 0 min"><span>0</span></li>
+        <li class="ir-zero" aria-label="Wed 2 Dec, 0 min"><span>0</span></li>
+        <li class="ir-zero" aria-label="Thu 3 Dec so far, 0 min"><span>0</span></li>
+      </ol>
+    </div>
+    <div class="ir-week-row ir-watering">
+      <header><h3>Tap 2</h3><p>Last run Sun 05:00 · 10 min</p></header>
+      <ol class="ir-bars" aria-label="Tap 2 daily irrigation in minutes">
+        <li class="ir-gap" aria-label="Fri 27 Nov, no observation"><span>–</span></li>
+        <li class="ir-zero" aria-label="Sat 28 Nov, 0 min"><span>0</span></li>
+        <li style="--height: 66.67%" aria-label="Sun 29 Nov, 10 min"><span>10</span></li>
+        <li class="ir-zero" aria-label="Mon 30 Nov, 0 min"><span>0</span></li>
+        <li class="ir-zero" aria-label="Tue 1 Dec, 0 min"><span>0</span></li>
+        <li class="ir-zero" aria-label="Wed 2 Dec, 0 min"><span>0</span></li>
+        <li class="ir-zero" aria-label="Thu 3 Dec so far, 0 min"><span>0</span></li>
+      </ol>
+    </div>
+    <div class="ir-week-row ir-watering">
+      <header><h3>Tap 3</h3><p>Last run Wed 04:00 · 6 min</p></header>
+      <ol class="ir-bars" aria-label="Tap 3 daily irrigation in minutes">
+        <li class="ir-gap" aria-label="Fri 27 Nov, no observation"><span>–</span></li>
+        <li class="ir-zero" aria-label="Sat 28 Nov, 0 min"><span>0</span></li>
+        <li style="--height: 26.67%" aria-label="Sun 29 Nov, 4 min"><span>4</span></li>
+        <li class="ir-zero" aria-label="Mon 30 Nov, 0 min"><span>0</span></li>
+        <li style="--height: 46.67%" aria-label="Tue 1 Dec, 7 min"><span>7</span></li>
+        <li style="--height: 40%" aria-label="Wed 2 Dec, 6 min"><span>6</span></li>
+        <li class="ir-zero" aria-label="Thu 3 Dec so far, 0 min"><span>0</span></li>
+      </ol>
+    </div>
+    <p class="ir-key"><span class="ir-gap-swatch" aria-hidden="true"></span> No observation in memory</p>
+
+    <details class="ir-trends">
+      <summary>EV queue history for all taps</summary>
+      <p class="ir-trend-key">Dashed line at zero · Green above, red below</p>
+      <div class="ir-week-row">
+        <div></div>
+        <div class="ir-days" aria-hidden="true">
+          <span>Fri <b>27</b></span><span>Sat <b>28</b></span><span>Sun <b>29</b></span><span>Mon <b>30</b></span><span>Tue <b>1</b></span><span>Wed <b>2</b></span><span>Thu <b>3</b></span>
+        </div>
+      </div>
+      <div class="ir-week-row ir-trend">
+        <h3>Tap 1</h3>
+        <svg viewBox="0 0 700 100" preserveAspectRatio="none" role="img" aria-label="Tap 1 EV queue, Saturday through Thursday: minus 1350, minus 1490, minus 1380, minus 710, minus 795, minus 917">
+          <defs>
+            <linearGradient id="irrigation-preview-queue-color" x1="0" x2="0" y1="0" y2="100" gradientUnits="userSpaceOnUse">
+              <stop offset="50%" class="ir-surplus-stop" /><stop offset="50%" class="ir-deficit-stop" />
+            </linearGradient>
+          </defs>
+          <line x1="0" y1="50" x2="700" y2="50" />
+          <polyline points="150,87.50 250,91.39 350,88.33 450,69.72 550,72.08 650,75.47" />
+        </svg>
+      </div>
+      <div class="ir-week-row ir-trend">
+        <h3>Tap 2</h3>
+        <svg viewBox="0 0 700 100" preserveAspectRatio="none" role="img" aria-label="Tap 2 EV queue, Saturday through Thursday: minus 242, minus 330, plus 66, plus 770, plus 594, plus 420">
+          <line x1="0" y1="50" x2="700" y2="50" />
+          <polyline points="150,56.72 250,59.17 350,48.17 450,28.61 550,33.50 650,38.33" />
+        </svg>
+      </div>
+      <div class="ir-week-row ir-trend">
+        <h3>Tap 3</h3>
+        <svg viewBox="0 0 700 100" preserveAspectRatio="none" role="img" aria-label="Tap 3 EV queue, Saturday through Thursday: minus 330, minus 380, minus 250, plus 230, plus 120, minus 10">
+          <line x1="0" y1="50" x2="700" y2="50" />
+          <polyline points="150,59.17 250,60.56 350,56.94 450,43.61 550,46.67 650,50.28" />
+        </svg>
+      </div>
+    </details>
+  </section>
+</section>
+
+<style>
+  #irrigation-dashboard-preview {
+    color-scheme: light dark;
+    --ir-surface: light-dark(#fff, #202a32);
+    --ir-page: light-dark(#f4f7f8, #151d25);
+    --ir-ink: light-dark(#182933, #eaf3f7);
+    --ir-muted: light-dark(#4a6270, #afc1cb);
+    --ir-border: light-dark(#dce5e9, #374753);
+    --ir-rain: light-dark(#438bad, #6bb5d6);
+    --ir-water: light-dark(#397e77, #66b9ad);
+    --ir-surplus: light-dark(#20704a, #7bdca7);
+    --ir-deficit: light-dark(#aa3542, #ff969a);
+    --ir-gap: repeating-linear-gradient(135deg, var(--ir-border) 0 2px, transparent 2px 4px);
+    background: var(--ir-page);
+    border: 1px solid var(--ir-border);
+    border-radius: 14px;
+    color: var(--ir-ink);
+    font: 14px/1.45 system-ui, sans-serif;
+    padding: clamp(12px, 3vw, 24px);
+  }
+  #irrigation-dashboard-preview :is(h1, h2, h3, p, ul, ol) { margin: 0; }
+  #irrigation-dashboard-preview h1 { font-size: 24px; font-weight: 650; }
+  #irrigation-dashboard-preview h2 { font-size: 16px; font-weight: 650; }
+  #irrigation-dashboard-preview h3 { font-size: 13px; font-weight: 650; }
+  #irrigation-dashboard-preview p { color: var(--ir-muted); }
+  #irrigation-dashboard-preview .ir-header {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 8px 20px;
+    margin-bottom: 14px;
+  }
+  #irrigation-dashboard-preview .ir-rate strong { font-size: 20px; font-variant-numeric: tabular-nums; }
+  #irrigation-dashboard-preview .ir-rate span { font-size: 12px; font-weight: 500; color: var(--ir-muted); }
+  #irrigation-dashboard-preview .ir-panel { background: var(--ir-surface); border: 1px solid var(--ir-border); border-radius: 10px; }
+  #irrigation-dashboard-preview .ir-taps { list-style: none; padding: 0; }
+  #irrigation-dashboard-preview .ir-tap-grid {
+    display: grid;
+    grid-template-columns: minmax(46px, .7fr) minmax(100px, 1fr) minmax(0, 3fr);
+    align-items: baseline;
+    gap: 6px 12px;
+    padding: 10px 14px;
+    border-top: 1px solid var(--ir-border);
+  }
+  #irrigation-dashboard-preview .ir-tap-header { border-top: 0; color: var(--ir-muted); font-size: 12px; }
+  #irrigation-dashboard-preview .ir-queue { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
+  #irrigation-dashboard-preview .ir-queue strong { font-size: 17px; font-variant-numeric: tabular-nums; }
+  #irrigation-dashboard-preview .ir-queue span { font-size: 12px; }
+  #irrigation-dashboard-preview .ir-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #irrigation-dashboard-preview .ir-surplus { color: var(--ir-surplus); }
+  #irrigation-dashboard-preview .ir-deficit { color: var(--ir-deficit); }
+  #irrigation-dashboard-preview .ir-plan p { font-size: 12px; margin-top: 2px; }
+  #irrigation-dashboard-preview .ir-week { margin-top: 12px; padding: 14px; }
+  #irrigation-dashboard-preview .ir-week-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    margin-bottom: 8px;
+  }
+  #irrigation-dashboard-preview .ir-week p { font-size: 12px; }
+  #irrigation-dashboard-preview .ir-week-row {
+    display: grid;
+    grid-template-columns: minmax(155px, .36fr) minmax(0, 1fr);
+    column-gap: 12px;
+    align-items: end;
+  }
+  #irrigation-dashboard-preview .ir-days,
+  #irrigation-dashboard-preview .ir-bars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  #irrigation-dashboard-preview .ir-days { text-align: center; color: var(--ir-muted); font-size: 11px; }
+  #irrigation-dashboard-preview .ir-days b { font-weight: 550; }
+  #irrigation-dashboard-preview .ir-days span:last-child { color: var(--ir-ink); }
+  #irrigation-dashboard-preview .ir-bars {
+    height: 27px;
+    margin-top: 15px;
+    border-bottom: 1px solid var(--ir-border);
+    list-style: none;
+    padding: 0;
+  }
+  #irrigation-dashboard-preview .ir-bars li { position: relative; --height: 0%; }
+  #irrigation-dashboard-preview .ir-bars li::before {
+    content: "";
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(52%, 28px);
+    height: var(--height);
+    background: var(--bar-color);
+    border-radius: 3px 3px 0 0;
+  }
+  #irrigation-dashboard-preview .ir-bars span {
+    position: absolute;
+    inset-inline: 0;
+    bottom: calc(var(--height) + 2px);
+    text-align: center;
+    font-size: 11px;
+    line-height: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+  #irrigation-dashboard-preview .ir-bars .ir-gap { --height: 35%; }
+  #irrigation-dashboard-preview .ir-bars .ir-gap::before { background: var(--ir-gap); }
+  #irrigation-dashboard-preview .ir-bars :is(.ir-zero, .ir-gap) span { color: var(--ir-muted); }
+  #irrigation-dashboard-preview .ir-rain { --bar-color: var(--ir-rain); }
+  #irrigation-dashboard-preview .ir-watering { --bar-color: var(--ir-water); margin-top: 2px; }
+  #irrigation-dashboard-preview .ir-section-label { margin-top: 12px; }
+  #irrigation-dashboard-preview .ir-section-label span { color: var(--ir-muted); font-weight: 400; }
+  #irrigation-dashboard-preview .ir-key { display: flex; align-items: center; gap: 6px; margin-top: 9px; }
+  #irrigation-dashboard-preview .ir-gap-swatch { width: 14px; height: 9px; background: var(--ir-gap); }
+  #irrigation-dashboard-preview .ir-trends { margin-top: 10px; border-top: 1px solid var(--ir-border); }
+  #irrigation-dashboard-preview summary { padding-top: 8px; font-size: 12px; font-weight: 600; }
+  #irrigation-dashboard-preview .ir-trend-key { margin: 5px 0; }
+  #irrigation-dashboard-preview .ir-trend { align-items: center; }
+  #irrigation-dashboard-preview .ir-trend svg { display: block; width: 100%; height: 34px; }
+  #irrigation-dashboard-preview .ir-trend line { stroke: var(--ir-muted); stroke-dasharray: 4 4; opacity: .7; }
+  #irrigation-dashboard-preview .ir-trend polyline { fill: none; stroke: url(#irrigation-preview-queue-color); stroke-width: 2px; }
+  #irrigation-dashboard-preview .ir-trend :is(line, polyline) { vector-effect: non-scaling-stroke; }
+  #irrigation-dashboard-preview .ir-surplus-stop { stop-color: var(--ir-surplus); }
+  #irrigation-dashboard-preview .ir-deficit-stop { stop-color: var(--ir-deficit); }
+  @media (max-width: 490px) {
+    #irrigation-dashboard-preview .ir-tap-grid { grid-template-columns: minmax(46px, .7fr) minmax(0, 1fr); align-items: center; }
+    #irrigation-dashboard-preview .ir-tap-header span:last-child { display: none; }
+    #irrigation-dashboard-preview .ir-plan { grid-column: 1 / -1; }
+    #irrigation-dashboard-preview .ir-week-row { grid-template-columns: minmax(0, 1fr); }
+    #irrigation-dashboard-preview .ir-week-row header { margin-top: 6px; }
+    #irrigation-dashboard-preview .ir-watering header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 7px; }
+  }
+  @media (pointer: coarse) {
+    #irrigation-dashboard-preview summary { min-height: 44px; align-content: center; }
+  }
+</style>

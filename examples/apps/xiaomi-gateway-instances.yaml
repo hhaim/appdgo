@@ -1,0 +1,50 @@
+# Replace the sample MAC addresses before enabling these instances.
+instances:
+  - id: shabbat-gateway-announcements
+    name: Shabbat gateway announcements
+    type: event-action
+    enabled: false
+    schema_version: 1
+    config:
+      event_type: hebcal.event
+      entity_id: hebcal.hebcal
+      match_field: state
+      rules:
+        - value: pre
+          actions:
+            - domain: xiaomi_aqara
+              service: play_ringtone
+              data: {gw_mac: "02:00:00:00:00:01", ringtone_id: 20}
+        - value: "on"
+          actions:
+            - domain: xiaomi_aqara
+              service: play_ringtone
+              data: {gw_mac: "02:00:00:00:00:01", ringtone_id: 26}
+        - value: "off"
+          actions:
+            - domain: xiaomi_aqara
+              service: play_ringtone
+              data: {gw_mac: "02:00:00:00:00:01", ringtone_id: 21}
+
+  - id: manual-gateway-ringtone
+    name: Manual gateway ringtone
+    type: gateway-ringtone
+    enabled: false
+    schema_version: 1
+    config:
+      mode: manual
+      xiaomi_gateway_mac: "02:00:00:00:00:01"
+      manual_trigger: input_boolean.gateway_sound_enable
+      manual_ringtone: input_number.gateway_sound_id
+
+  - id: gateway-wakeup
+    name: Gateway wake-up
+    type: gateway-ringtone
+    enabled: false
+    schema_version: 1
+    config:
+      mode: wakeup
+      xiaomi_gateway_mac: "02:00:00:00:00:01"
+      wake_time: "06:00"
+      wake_days: [1, 2, 3, 4, 5] # Sunday through Thursday
+      wake_ringtone_id: 20

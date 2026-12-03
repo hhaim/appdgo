@@ -29,7 +29,15 @@ func TestSimulatorRoundTripAndSavedProfile(t *testing.T) {
 	testsupport.WaitFor(t, func() bool {
 		var err error
 		snap, err = r.Snapshot(ctx)
-		return err == nil && snap.Status.Ready && len(snap.Apps) == 2 && snap.Apps[0].Ready && snap.Apps[1].Ready
+		if err != nil || !snap.Status.Ready || len(snap.Apps) != 8 {
+			return false
+		}
+		for _, app := range snap.Apps {
+			if !app.Ready {
+				return false
+			}
+		}
+		return true
 	})
 	if len(snap.Entities) != len(hasssim.SeedStates()) {
 		t.Fatal("demo watch list missing")

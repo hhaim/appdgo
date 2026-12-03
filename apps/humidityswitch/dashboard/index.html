@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Humidity switch dashboard</title>
+  <link rel="stylesheet" href="app.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+<main id="humidity-dashboard" aria-labelledby="hs-title">
+  <header class="hs-heading">
+    <div>
+      <h1 id="hs-title">Humidity switch</h1>
+      <p id="hs-connection" role="status">Waiting for live readings…</p>
+      <time id="hs-updated" hidden></time>
+    </div>
+    <div id="hs-status" hidden><strong id="hs-fan"></strong><span id="hs-phase"></span></div>
+  </header>
+
+  <div id="hs-body" hidden>
+    <dl class="hs-readings">
+      <div><dt>Humidity now</dt><dd id="hs-now"></dd><dd id="hs-baseline" class="hs-context"></dd></div>
+      <div><dt>24h high</dt><dd id="hs-high"></dd><dd id="hs-high-time" class="hs-context"></dd></div>
+      <div><dt>24h low</dt><dd id="hs-low"></dd><dd id="hs-low-time" class="hs-context"></dd></div>
+    </dl>
+
+    <section class="hs-history" aria-labelledby="hs-history-title">
+      <header class="hs-history-heading">
+        <h2 id="hs-history-title">Last 24 hours</h2>
+        <span id="hs-run-summary"></span>
+      </header>
+      <div class="hs-legend">
+        <span class="hs-humidity-key">Humidity</span><span class="hs-baseline-key">Baseline</span>
+        <span id="hs-limits" class="hs-limits-key"></span>
+      </div>
+      <svg id="hs-chart" role="img" aria-label="Humidity and baseline, with the current humidity limits and reported fan state along the same timeline." aria-describedby="hs-history-coverage"></svg>
+      <p id="hs-history-coverage" class="hs-context" hidden></p>
+      <div id="hs-runs" aria-label="Recent fan runs"></div>
+      <label id="hs-older" hidden>Older runs <select id="hs-older-runs"></select></label>
+      <p id="hs-run-detail" class="hs-context"></p>
+    </section>
+  </div>
+</main>
+</body>
+</html>

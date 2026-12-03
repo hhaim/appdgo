@@ -2,30 +2,37 @@ package watermonitor
 
 import (
 	"appdgo"
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"fmt"
+	"io/fs"
+	"net"
+	"strings"
 )
 
 //go:embed config.meta.yaml
 var metadata []byte
 
+//go:embed dashboard/*
+var dashboardAssets embed.FS
+
 const sunEntity = "sun.sun"
 
 type config struct {
-	Meter           string   `json:"sensor_water_total"`
-	LeakOutput      string   `json:"sensor_water_leak_detector"`
-	BurstOutput     string   `json:"sensor_water_bursts"`
-	Presence        string   `json:"presence_entity"`
-	Taps            []string `json:"taps_switchs"`
-	DailyLimit      int64    `json:"max_day"`
-	BurstLimit      int64    `json:"max_burst_l0"`
-	IrrigationLimit int64    `json:"max_burst_l1"`
-	AwayLimit       int64    `json:"max_away_burst_liters"`
-	DurationMinutes int      `json:"watchdog_duration_min"`
-	LeakageBursts   int      `json:"watchdog_leakage_ticks"`
-	QuietSeconds    int      `json:"flow_quiet_seconds"`
-	TapGraceSeconds int      `json:"tap_grace_seconds"`
+	Meter            string   `json:"sensor_water_total"`
+	LeakOutput       string   `json:"sensor_water_leak_detector"`
+	BurstOutput      string   `json:"sensor_water_bursts"`
+	Presence         string   `json:"presence_entity"`
+	Taps             []string `json:"taps_switchs"`
+	XiaomiGatewayMAC string   `json:"xiaomi_gateway_mac,omitempty"`
+	DailyLimit       int64    `json:"max_day"`
+	BurstLimit       int64    `json:"max_burst_l0"`
+	IrrigationLimit  int64    `json:"max_burst_l1"`
+	AwayLimit        int64    `json:"max_away_burst_liters"`
+	DurationMinutes  int      `json:"watchdog_duration_min"`
+	LeakageBursts    int      `json:"watchdog_leakage_ticks"`
+	QuietSeconds     int      `json:"flow_quiet_seconds"`
+	TapGraceSeconds  int      `json:"tap_grace_seconds"`
 }
 
 func Type() appdgo.AppType {
@@ -38,9 +45,16 @@ func Type() appdgo.AppType {
 		dependencies := append([]string{cfg.Meter, cfg.Presence, sunEntity}, cfg.Taps...)
 		return appdgo.AppSpec{
 			ID: id, Title: "Water monitor", ReadDependencies: dependencies,
-			ObserveUnavailable: true, Initialize: a.initialize, PrepareConfig: a.prepareConfig,
+			ObserveUnavailable: true, Initialize: a.initialize, PrepareConfig: a.prepareConfig, HTTP: a.handleHTTP,
+			DashboardHistory: &appdgo.DashboardHistory{
+				Version: 1, Source: cfg.Meter, Snapshot: a.history.snapshot, Restore: a.history.restore,
+			},
 		}, nil
 	})
+	if err != nil {
+		panic(err)
+	}
+	typ.Dashboard, err = fs.Sub(dashboardAssets, "dashboard")
 	if err != nil {
 		panic(err)
 	}
@@ -54,6 +68,14 @@ func decode(raw json.RawMessage) (config, error) {
 	}
 	if cfg.LeakOutput == cfg.BurstOutput {
 		return config{}, fmt.Errorf("burst and leak outputs must be different variables")
+	}
+	cfg.XiaomiGatewayMAC = strings.TrimSpace(cfg.XiaomiGatewayMAC)
+	if cfg.XiaomiGatewayMAC != "" {
+		mac, err := net.ParseMAC(cfg.XiaomiGatewayMAC)
+		if err != nil || len(mac) != 6 {
+			return config{}, fmt.Errorf("xiaomi_gateway_mac must be a six-byte MAC address")
+		}
+		cfg.XiaomiGatewayMAC = mac.String()
 	}
 	if cfg.DailyLimit < 1 || cfg.BurstLimit < 1 || cfg.AwayLimit < 1 || cfg.LeakageBursts < 0 {
 		return config{}, fmt.Errorf("water limits must be positive and leakage tolerance must be nonnegative")

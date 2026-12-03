@@ -206,31 +206,7 @@ func (a *app) runAction(c *appdgo.AppContext) {
 		return
 	}
 
-	target := map[string]any(nil)
-	if action.TargetEntity != "" {
-		target = map[string]any{"entity_id": action.TargetEntity}
-	}
-	_, err := c.CallService(appdgo.ServiceCall{
-		Domain: action.Domain, Service: action.Service, Target: target, Data: action.Data,
-	}, func(c *appdgo.AppContext, result appdgo.OperationResult) {
-		if result.Status == "completed" {
-			return
-		}
-		if incErr := c.Inc("actions_failed_total", 1); incErr != nil {
-			c.LogError("cannot increment failed action counter", incErr)
-		}
-		c.LogError(fmt.Sprintf("event action %s.%s result=%s", action.Domain, action.Service, result.Status), fmt.Errorf("%s", result.Error))
-	})
-	if err != nil {
-		if incErr := c.Inc("actions_failed_total", 1); incErr != nil {
-			c.LogError("cannot increment failed action counter", incErr)
-		}
-		c.LogError("event action service admission failed", err)
-	} else {
-		if incErr := c.Inc("actions_requested_total", 1); incErr != nil {
-			c.LogError("cannot increment requested action counter", incErr)
-		}
-	}
+	requestAction(c, action)
 
 	a.repeated++
 	repeat := action.Repeat
@@ -256,4 +232,43 @@ func (a *app) advanceAction(c *appdgo.AppContext) {
 	a.repeated = 0
 	a.delayApplied = false
 	a.runAction(c)
+}
+
+func requestAction(c *appdgo.AppContext, action Action) {
+	message, hasMessage := action.Data["message"].(string)
+	useHANotify := action.Domain == "notify" && action.Service == "notify" &&
+		action.TargetEntity == "" && len(action.Data) == 1 && hasMessage
+	done := func(c *appdgo.AppContext, result appdgo.OperationResult) {
+		if result.Status == "acknowledged" {
+			return
+		}
+		if err := c.Inc("actions_failed_total", 1); err != nil {
+			c.LogError("cannot increment failed action counter", err)
+		}
+		if !useHANotify {
+			c.LogError(fmt.Sprintf("event action %s.%s result=%s", action.Domain, action.Service, result.Status), fmt.Errorf("%s", result.Error))
+		}
+	}
+	var err error
+	if useHANotify {
+		_, err = c.HANotify(message, done)
+	} else {
+		call := appdgo.ServiceCall{Domain: action.Domain, Service: action.Service, Data: action.Data}
+		if action.TargetEntity != "" {
+			call.Target = map[string]any{"entity_id": action.TargetEntity}
+		}
+		_, err = c.CallService(call, done)
+	}
+	if err != nil {
+		if incErr := c.Inc("actions_failed_total", 1); incErr != nil {
+			c.LogError("cannot increment failed action counter", incErr)
+		}
+		if !useHANotify {
+			c.LogError("event action service admission failed", err)
+		}
+		return
+	}
+	if err := c.Inc("actions_requested_total", 1); err != nil {
+		c.LogError("cannot increment requested action counter", err)
+	}
 }

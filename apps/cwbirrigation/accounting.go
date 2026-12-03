@@ -34,12 +34,15 @@ func (a *app) waterBaseline(c *appdgo.AppContext, i int) *float64 {
 
 func (a *app) recordRun(c *appdgo.AppContext, i int) {
 	cfg, tap := a.config.Taps[i], &a.taps[i]
-	if cfg.TimeTotal != "" && !tap.openedAt.IsZero() {
+	if !tap.openedAt.IsZero() {
 		now, err := c.Now()
 		if err != nil {
 			c.LogError("irrigation tap="+cfg.Name+" runtime accounting", err)
 		} else {
-			a.addTotal(c, cfg.TimeTotal, now.Sub(tap.openedAt).Minutes())
+			a.history[i].recordRun(tap, now)
+			if cfg.TimeTotal != "" {
+				a.addTotal(c, cfg.TimeTotal, now.Sub(tap.openedAt).Minutes())
+			}
 		}
 	}
 	if tap.waterStart == nil {

@@ -49,7 +49,7 @@ instances:
     - id: enter_lamp
       name: Entrance lamp
       type: outdoor-lamp-with-pir
-      enabled: false
+      enabled: true
       schema_version: 1
       config:
         output: group.garden_i0
@@ -69,7 +69,7 @@ instances:
     - id: garden_lamp
       name: Garden lamp
       type: outdoor-lamp-with-pir
-      enabled: false
+      enabled: true
       schema_version: 1
       config:
         output: group.garden_i1
@@ -83,7 +83,7 @@ instances:
     - id: room0
       name: Room 0 lamps
       type: outdoor-lamp-with-pir
-      enabled: false
+      enabled: true
       schema_version: 1
       config:
         output: group.lamps_r0
@@ -97,7 +97,7 @@ instances:
     - id: acroom0off
       name: Room 0 AC shutoff
       type: outdoor-lamp-with-pir
-      enabled: false
+      enabled: true
       schema_version: 1
       config:
         output: switch.ac1
@@ -111,7 +111,7 @@ instances:
     - id: acroom0off1
       name: Room 0 AC input shutoff
       type: outdoor-lamp-with-pir
-      enabled: false
+      enabled: true
       schema_version: 1
       config:
         output: input_boolean.ac1_input
@@ -125,7 +125,7 @@ instances:
     - id: bath_lamp
       name: Bathroom lamp
       type: outdoor-lamp-with-pir
-      enabled: false
+      enabled: true
       schema_version: 1
       config:
         output: light.bath_led_01
@@ -141,7 +141,7 @@ instances:
     - id: boiler_automation
       name: Boiler automation
       type: boiler-automation
-      enabled: false
+      enabled: true
       schema_version: 1
       config:
         switch: switch.b0
@@ -158,7 +158,7 @@ instances:
     - id: doorbell_button
       name: Doorbell button
       type: event-action
-      enabled: false
+      enabled: true
       schema_version: 1
       config:
         event_type: xiaomi_aqara.click
@@ -188,7 +188,7 @@ instances:
     - id: room0_button
       name: Room 0 button
       type: event-action
-      enabled: false
+      enabled: true
       schema_version: 1
       config:
         event_type: xiaomi_aqara.click
@@ -220,7 +220,7 @@ instances:
     - id: calc_sensor_inside1
       name: Heat index first floor
       type: heat-index
-      enabled: false
+      enabled: true
       schema_version: 1
       config:
         temp: sensor.temperature
@@ -230,7 +230,7 @@ instances:
     - id: calc_sensor_inside2
       name: Heat index second floor
       type: heat-index
-      enabled: false
+      enabled: true
       schema_version: 1
       config:
         temp: sensor.bedroom_weather_temperature
@@ -240,7 +240,7 @@ instances:
     - id: calc_sensor_inside3
       name: Heat index basement
       type: heat-index
-      enabled: false
+      enabled: true
       schema_version: 1
       config:
         temp: sensor.base_weather_temperature
@@ -250,7 +250,7 @@ instances:
     - id: calc_sensor_outside
       name: Heat index outside
       type: heat-index
-      enabled: false
+      enabled: true
       schema_version: 1
       config:
         temp: sensor.openweathermap_temperature
@@ -261,7 +261,7 @@ instances:
     - id: bath_room1_parent_auto_off
       name: Parents bathroom auto-off
       type: simple-timer-off-v2
-      enabled: false
+      enabled: true
       schema_version: 1
       config:
         switch: switch.bath_switch
@@ -270,7 +270,7 @@ instances:
     - id: bath_kids_switch_auto_off
       name: Kids bathroom auto-off
       type: simple-timer-off-v2
-      enabled: false
+      enabled: true
       schema_version: 1
       config:
         switch: switch.bath_kid_switch
@@ -280,7 +280,7 @@ instances:
     - id: water-monitor
       name: Water monitor
       type: water-monitor
-      enabled: false
+      enabled: true
       schema_version: 1
       config:
         sensor_water_total: sensor.water_total
@@ -303,7 +303,7 @@ instances:
     - id: wb-irrigation
       name: Weather-based irrigation
       type: cwb-irrigation
-      enabled: false
+      enabled: true
       schema_version: 1
       config:
         enabled: input_boolean.wbi_enabled
@@ -356,7 +356,7 @@ instances:
     - id: heater_ac1
       name: HeatApp AC1
       type: heat-app
-      enabled: false
+      enabled: true
       schema_version: 1
       config:
         switch: switch.ac1
@@ -383,14 +383,14 @@ instances:
     - id: sabbath_manager
       name: Shabbat notices
       type: shabbat-notices
-      enabled: false
+      enabled: true
       schema_version: 1
       config: {}
 
     - id: bt1_listener
       name: Bathroom button
       type: event-action
-      enabled: false
+      enabled: true
       schema_version: 1
       config:
         trigger: state
@@ -423,7 +423,7 @@ instances:
     - id: base_button_listener
       name: Basement button
       type: base-button-listener
-      enabled: false
+      enabled: true
       schema_version: 1
       config:
         button_entity: sensor.base_button_enter_action
@@ -438,7 +438,7 @@ instances:
     - id: neta_button_listener
       name: Neta room button
       type: event-action
-      enabled: false
+      enabled: true
       schema_version: 1
       config:
         trigger: state
@@ -458,7 +458,7 @@ instances:
     - id: bathroom-dehumidifier
       name: Bathroom dehumidifier
       type: humidity-switch
-      enabled: false
+      enabled: true
       schema_version: 1
       config:
         switch: switch.bathroom_vent_switch
@@ -477,7 +477,7 @@ instances:
     - id: inverter_ac_base_room
       name: Basement inverter AC
       type: inverter-ac-app
-      enabled: false
+      enabled: true
       schema_version: 1
       config:
         climate_entity: climate.150633095226767_climate
@@ -509,7 +509,7 @@ instances:
     - id: shutter_auto_off
       name: Shutter auto off
       type: shutter-auto-off
-      enabled: false
+      enabled: true
       schema_version: 1
       config:
         output: group.shutter_r0
@@ -521,7 +521,7 @@ instances:
     - id: light_automation
       name: Scheduled room light control
       type: light-app
-      enabled: false
+      enabled: true
       schema_version: 1
       config:
         lux_sensor: sensor.illumination_158d0002b75423
@@ -533,3 +533,52 @@ instances:
           - {start: {d: 0, t: "07:00:00"}, end: {d: 0, t: "15:07:00"}, mode: a}
         turn_on_below_lux: 700
         turn_off_above_lux: 950
+
+    - id: shabbat-gateway-announcements
+      name: Shabbat gateway announcements
+      type: event-action
+      enabled: true
+      schema_version: 1
+      config:
+        event_type: hebcal.event
+        entity_id: hebcal.hebcal
+        match_field: state
+        rules:
+          - value: pre
+            actions:
+              - domain: xiaomi_aqara
+                service: play_ringtone
+                data: {gw_mac: "7C:49:EB:19:3B:55", ringtone_id: 20}
+          - value: "on"
+            actions:
+              - domain: xiaomi_aqara
+                service: play_ringtone
+                data: {gw_mac: "7C:49:EB:19:3B:55", ringtone_id: 26}
+          - value: "off"
+            actions:
+              - domain: xiaomi_aqara
+                service: play_ringtone
+                data: {gw_mac: "7C:49:EB:19:3B:55", ringtone_id: 21}
+
+    - id: manual-gateway-ringtone
+      name: Manual gateway ringtone
+      type: gateway-ringtone
+      enabled: true
+      schema_version: 1
+      config:
+        mode: manual
+        xiaomi_gateway_mac: "7C:49:EB:19:3B:55"
+        manual_trigger: input_boolean.gateway_sound_enable
+        manual_ringtone: input_number.gateway_sound_id
+
+    - id: gateway-wakeup
+      name: Gateway wake-up
+      type: gateway-ringtone
+      enabled: true
+      schema_version: 1
+      config:
+        mode: wakeup
+        xiaomi_gateway_mac: "7C:49:EB:19:3B:55"
+        wake_time: "06:00"
+        wake_days: [1, 2, 3, 4, 5] # Sunday through Thursday
+        wake_ringtone_id: 20

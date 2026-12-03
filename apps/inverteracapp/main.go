@@ -34,6 +34,7 @@ type app struct {
 	scheduleRule     int
 	manualOn         bool
 	held             bool
+	history          dashboardHistory
 }
 
 func (a *app) initialize(c *appdgo.AppContext) error {
@@ -68,8 +69,20 @@ func (a *app) initialize(c *appdgo.AppContext) error {
 	}
 	a.inside = heatIndex{entity: a.config.SensorInside, sources: a.config.SensorInsideSources}
 	a.outside = heatIndex{entity: a.config.SensorOutside, sources: a.config.SensorOutsideSources}
-	for _, sensor := range []*heatIndex{&a.inside, &a.outside} {
-		if err := sensor.listen(c, a.evaluate); err != nil {
+	now, err := c.Now()
+	if err != nil {
+		return err
+	}
+	for _, sensor := range []struct {
+		index   *heatIndex
+		history *heatHistory
+	}{
+		{&a.inside, &a.history.inside},
+		{&a.outside, &a.history.outside},
+	} {
+		state, _ := c.GetState(sensor.index.entity)
+		sensor.history.observe(now, state)
+		if err := sensor.index.listen(c, a.evaluate, sensor.history); err != nil {
 			return err
 		}
 	}
@@ -82,6 +95,7 @@ func (a *app) initialize(c *appdgo.AppContext) error {
 		}
 	}
 	climate, _ := c.GetState(a.config.ClimateEntity)
+	a.history.observeClimate(now, climate, a.phase)
 	c.Log("Inverter AC initialized entity=%s observed=%s manual_on=%t", a.config.ClimateEntity, climate.Value, a.manualOn)
 	if appdgo.PowerState(climate) == appdgo.PowerOn {
 		a.beginRun(c, climate.Value, true)
@@ -168,49 +182,70 @@ func (a *app) tuningContext(c *appdgo.AppContext, request appdgo.AppRequest) (ap
 }
 
 func (a *app) evaluate(c *appdgo.AppContext) {
-	if a.phase != idle {
-		return
+	if a.phase == idle {
+		a.checkDemand(c)
 	}
+}
+
+func (a *app) checkDemand(c *appdgo.AppContext) demandCheck {
 	now, err := c.Now()
 	if err != nil {
 		c.LogError("Inverter AC read current time", err)
-		return
+		return demandCheck{Outcome: "clock_error"}
 	}
+	check := demandCheck{At: now, Outcome: "no_request"}
 	name := a.requestedProfile(c, now)
 	if name == "" {
-		return
+		return check
 	}
+	p := a.profile(name)
+	limits := p.limits()
+	check.Limits = &limits
 	climate, _ := c.GetState(a.config.ClimateEntity)
 	if appdgo.PowerState(climate) != appdgo.PowerOff {
-		return
+		check.Outcome = "not_off"
+		return check
 	}
 	maxAge := minutes(a.config.SensorMaxAgeMinutes)
 	inside, insideOK := a.inside.read(c, now, maxAge)
 	outside, outsideOK := a.outside.read(c, now, maxAge)
+	if insideOK {
+		check.Indoor = &inside
+	}
+	if outsideOK {
+		check.Outdoor = &outside
+	}
 	if !insideOK || !outsideOK {
-		return
+		check.Outcome = "readings_unavailable"
+		return check
 	}
-	for _, p := range a.config.Profiles {
-		if p.Name != name {
-			continue
-		}
-		const epsilon = 1e-9
-		coolAbove := p.Cool.Midpoint + p.Cool.HalfBand
-		heatBelow := p.Heat.Midpoint - p.Heat.HalfBand
-		switch {
-		case inside-coolAbove > epsilon && outside-coolAbove > epsilon:
-			a.requestStart(c, "cool", p.Cool.Setpoint, name, inside, outside)
-		case heatBelow-inside > epsilon && heatBelow-outside > epsilon:
-			a.requestStart(c, "heat", p.Heat.Setpoint, name, inside, outside)
-		}
-		return
+	if p.Name == "" {
+		check.Outcome = "profile_unavailable"
+		return check
 	}
+	const epsilon = 1e-9
+	var setpoint float64
+	switch {
+	case inside-limits.CoolAbove > epsilon && outside-limits.CoolAbove > epsilon:
+		check.Outcome, setpoint = "cool", p.Cool.Setpoint
+	case limits.HeatBelow-inside > epsilon && limits.HeatBelow-outside > epsilon:
+		check.Outcome, setpoint = "heat", p.Heat.Setpoint
+	default:
+		check.Outcome = "thresholds_unmet"
+		return check
+	}
+	if !a.requestStart(c, check.Outcome, setpoint, name, inside, outside) {
+		check.Outcome = "command_error"
+		return check
+	}
+	a.history.startRequested = &check
+	return check
 }
 
-func (a *app) requestStart(c *appdgo.AppContext, mode string, setpoint float64, profile string, inside, outside float64) {
+func (a *app) requestStart(c *appdgo.AppContext, mode string, setpoint float64, profile string, inside, outside float64) bool {
 	if err := a.timer.Start(c, startTimeout, a.startUnconfirmed); err != nil {
 		c.LogError("Inverter AC arm start verification", err)
-		return
+		return false
 	}
 	a.phase, a.startMode = starting, mode
 	_, err := c.CallService(appdgo.ServiceCall{
@@ -222,9 +257,10 @@ func (a *app) requestStart(c *appdgo.AppContext, mode string, setpoint float64, 
 		a.cancelTimer(c)
 		a.phase = idle
 		c.LogError("Inverter AC request start", err)
-		return
+		return false
 	}
 	c.Log("Inverter AC requested %s entity=%s profile=%s setpoint=%.1f inside=%.1f outside=%.1f", mode, a.config.ClimateEntity, profile, setpoint, inside, outside)
+	return true
 }
 
 func (a *app) startUnconfirmed(c *appdgo.AppContext) {
@@ -235,6 +271,7 @@ func (a *app) startUnconfirmed(c *appdgo.AppContext) {
 }
 
 func (a *app) climateChanged(c *appdgo.AppContext, event appdgo.StateChange) {
+	a.history.observeClimate(event.New.ReceivedAt, event.New, a.phase)
 	observed := appdgo.PowerState(event.New)
 	switch a.phase {
 	case idle:
@@ -298,6 +335,7 @@ func (a *app) stop(c *appdgo.AppContext, reason string) {
 	}
 	force := a.phase == starting
 	a.cancelTimer(c)
+	a.history.stop(reason)
 	c.Log("Inverter AC %s -> stopping entity=%s reason=%s", a.phase, a.config.ClimateEntity, reason)
 	a.phase = stopping
 	turnOff := a.verification.TurnOff
@@ -336,11 +374,19 @@ func (a *app) offFinished(c *appdgo.AppContext, result appdgo.EnsureOffResult) {
 }
 
 func (a *app) beginPause(c *appdgo.AppContext) {
+	// OFF verification and the climate listener can receive the same observation.
+	climate, _ := c.GetState(a.config.ClimateEntity)
+	a.history.observeClimate(climate.ReceivedAt, climate, a.phase)
+	cycle := a.history.awaitingRecheck
+	a.history.awaitingRecheck = nil
 	a.phase = paused
 	if err := a.timer.Start(c, minutes(a.config.OffPauseMinutes), func(c *appdgo.AppContext) {
 		a.phase = idle
 		c.Log("Inverter AC OFF pause ended entity=%s; checking demand", a.config.ClimateEntity)
-		a.evaluate(c)
+		check := a.checkDemand(c)
+		if cycle != nil {
+			cycle.Recheck = &check
+		}
 	}); err != nil {
 		a.phase = failed
 		c.LogError("Inverter AC arm OFF pause", err)

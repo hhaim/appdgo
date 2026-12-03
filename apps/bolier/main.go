@@ -148,7 +148,7 @@ func (a *app) watchdog(c *appdgo.AppContext, temperature float64) bool {
 		a.ensureOff(c, "overtemperature")
 		if a.lastHighTempNotice.IsZero() || time.Since(a.lastHighTempNotice) >= highTempNoticeEvery {
 			a.lastHighTempNotice = time.Now()
-			a.notify(c, fmt.Sprintf("Boiler ERROR: temperature is high (%.1f°C)", temperature))
+			c.HANotify(fmt.Sprintf("Boiler ERROR: temperature is high (%.1f°C)", temperature))
 		}
 		return true
 	}
@@ -172,7 +172,7 @@ func (a *app) watchdog(c *appdgo.AppContext, temperature float64) bool {
 	if a.onTicks >= watchdogTicks {
 		message := fmt.Sprintf("Boiler watchdog: boiler was on for %d minutes", int(watchdogDuration/time.Minute))
 		c.Log("%s", message)
-		a.notify(c, message)
+		c.HANotify(message)
 		a.watchdogDisabled = true
 		a.forceOff(c, "watchdog run limit")
 		return true
@@ -246,17 +246,7 @@ func (a *app) hebcalEvent(c *appdgo.AppContext, event appdgo.Event) {
 
 func (a *app) notifyTemperature(c *appdgo.AppContext, _ appdgo.TimerEvent) {
 	temperature := a.readFloat(c, a.config.Temp, defaultTemp)
-	a.notify(c, fmt.Sprintf("Boiler at %.1f°C", temperature))
-}
-
-func (a *app) notify(c *appdgo.AppContext, message string) {
-	_, err := c.CallService(appdgo.ServiceCall{
-		Domain: "notify", Service: "notify",
-		Data: map[string]any{"message": message},
-	}, nil)
-	if err != nil {
-		c.LogError("cannot send boiler notification", err)
-	}
+	c.HANotify(fmt.Sprintf("Boiler at %.1f°C", temperature))
 }
 
 func (a *app) enabled(c *appdgo.AppContext) bool {

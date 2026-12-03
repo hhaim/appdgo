@@ -26,6 +26,7 @@ type app struct {
 	quiet           bool
 	quietReady      bool
 	runLimitMinutes int
+	history         dashboardHistory
 }
 
 func (a *app) initialize(c *appdgo.AppContext) error {
@@ -66,6 +67,15 @@ func (a *app) initialize(c *appdgo.AppContext) error {
 		}
 	}
 	state, _ := c.GetState(a.config.Switch)
+	now, err := c.Now()
+	if err != nil {
+		return err
+	}
+	humidity, _ := c.GetState(a.config.Sensor)
+	baseline, _ := c.GetState(a.config.BaseSensor)
+	a.history.humidity.observe(now, humidityValue(humidity), stopUnknown, humidityHistoryLimit)
+	a.history.baseline.observe(now, humidityValue(baseline), stopUnknown, humidityHistoryLimit)
+	a.history.observeFan(now, state)
 	c.Log("Humidity switch initialized switch=%s observed=%s; waiting for quiet-hours startup state and reconciling retained Shabbat state", a.config.Switch, state.Value)
 	return nil
 }
@@ -85,13 +95,19 @@ func (a *app) hebcalChanged(c *appdgo.AppContext, _ appdgo.StateChange) {
 	a.reconcile(c, "Hebcal state")
 }
 
-func (a *app) sensorChanged(c *appdgo.AppContext, _ appdgo.StateChange) {
+func (a *app) sensorChanged(c *appdgo.AppContext, event appdgo.StateChange) {
+	history := &a.history.humidity
+	if event.EntityID == a.config.BaseSensor {
+		history = &a.history.baseline
+	}
+	history.observe(event.New.ReceivedAt, humidityValue(event.New), stopUnknown, humidityHistoryLimit)
 	if a.phase == monitoring || a.phase == running {
 		a.reconcile(c, "humidity input")
 	}
 }
 
 func (a *app) switchChanged(c *appdgo.AppContext, event appdgo.StateChange) {
+	a.history.observeFan(event.New.ReceivedAt, event.New)
 	if event.New.Usable {
 		if event.Old.Usable && event.New.Value == "off" {
 			c.Log("Humidity switch OFF observed switch=%s phase=%s", a.config.Switch, a.phase)
@@ -144,7 +160,7 @@ func (a *app) evaluate(c *appdgo.AppContext) {
 	baseline, baselineOK := readHumidity(c, a.config.BaseSensor)
 	if !sensorOK || !baselineOK {
 		if a.phase == monitoring {
-			a.requestSwitch(c, "turn_off")
+			a.requestOff(c, stopHumidityUnavailable)
 		}
 		c.Log("Humidity switch waiting for usable humidity readings switch=%s sensor_ok=%t base_ok=%t phase=%s", a.config.Switch, sensorOK, baselineOK, a.phase)
 		return
@@ -163,11 +179,11 @@ func (a *app) evaluate(c *appdgo.AppContext) {
 			a.runLimitMinutes = a.config.MaxTimeMinutes
 			if err := a.timer.Start(c, time.Duration(a.runLimitMinutes)*time.Minute, a.maxRuntimeElapsed); err != nil {
 				a.phase = disabled
-				a.requestSwitch(c, "turn_off")
+				a.requestOff(c, stopTimerError)
 				c.LogError("Humidity switch arm maximum-runtime timer", err)
 			}
 		} else {
-			a.requestSwitch(c, "turn_off")
+			a.requestOff(c, stopBelowStart)
 		}
 	case running:
 		if stop {
@@ -179,7 +195,7 @@ func (a *app) evaluate(c *appdgo.AppContext) {
 			if err := c.Inc("runs_stopped_total", 1); err != nil {
 				c.LogError("Humidity switch increment stop counter", err)
 			}
-			a.requestSwitch(c, "turn_off")
+			a.requestOff(c, stopHumidity)
 		} else {
 			state, err := c.GetState(a.config.Switch)
 			if err == nil && state.Usable && state.Value != "on" {
@@ -198,7 +214,7 @@ func (a *app) maxRuntimeElapsed(c *appdgo.AppContext) {
 	if err := c.Inc("max_runtime_stops_total", 1); err != nil {
 		c.LogError("Humidity switch increment max-runtime counter", err)
 	}
-	a.requestSwitch(c, "turn_off")
+	a.requestOff(c, stopMaxRuntime)
 	if a.config.NotifyService != "" {
 		a.sendMaxRuntimeNotice(c)
 	}
@@ -234,21 +250,28 @@ func (a *app) enterDisabled(c *appdgo.AppContext, reason string, count bool) {
 			c.LogError("Humidity switch increment gate-stop counter", err)
 		}
 	}
-	a.requestSwitch(c, "turn_off")
+	a.requestOff(c, stopGated)
 }
 
-func (a *app) requestSwitch(c *appdgo.AppContext, service string) {
+func (a *app) requestOff(c *appdgo.AppContext, reason stopReason) {
+	if a.requestSwitch(c, "turn_off") {
+		a.history.stopRequestedAt, _ = c.Now()
+		a.history.stopRequested = reason
+	}
+}
+
+func (a *app) requestSwitch(c *appdgo.AppContext, service string) bool {
 	state, err := c.GetState(a.config.Switch)
 	if err != nil || !state.Usable {
 		c.Log("Humidity switch cannot request %s; output state unusable switch=%s", service, a.config.Switch)
-		return
+		return false
 	}
 	want := "on"
 	if service == "turn_off" {
 		want = "off"
 	}
 	if state.Value == want {
-		return
+		return false
 	}
 	if _, err := c.CallEntityService(a.config.Switch, service, func(c *appdgo.AppContext, result appdgo.OperationResult) {
 		if result.Status != "completed" {
@@ -258,9 +281,10 @@ func (a *app) requestSwitch(c *appdgo.AppContext, service string) {
 		c.Log("Humidity switch service accepted service=%s switch=%s; awaiting observed state", service, a.config.Switch)
 	}); err != nil {
 		c.LogError("Humidity switch request "+service, err)
-		return
+		return false
 	}
 	c.Log("Humidity switch requested service=%s switch=%s", service, a.config.Switch)
+	return true
 }
 
 func (a *app) sendMaxRuntimeNotice(c *appdgo.AppContext) {
@@ -269,9 +293,14 @@ func (a *app) sendMaxRuntimeNotice(c *appdgo.AppContext) {
 		c.Log("Humidity switch notification service must be domain/service; skipping configured value")
 		return
 	}
-	if _, err := c.CallService(appdgo.ServiceCall{Domain: domain, Service: service, Data: map[string]any{
-		"message": fmt.Sprintf("Humidity control stopped %s after reaching its %d minute maximum runtime.", a.config.Switch, a.runLimitMinutes),
-	}}, nil); err != nil {
+	message := fmt.Sprintf("Humidity control stopped %s after reaching its %d minute maximum runtime.", a.config.Switch, a.runLimitMinutes)
+	if domain == "notify" && service == "notify" {
+		c.HANotify(message)
+		return
+	}
+	if _, err := c.CallService(appdgo.ServiceCall{
+		Domain: domain, Service: service, Data: map[string]any{"message": message},
+	}, nil); err != nil {
 		c.LogError("Humidity switch send max-runtime notification", err)
 	}
 }
@@ -287,9 +316,20 @@ func splitService(value string) (string, string, bool) {
 
 func readHumidity(c *appdgo.AppContext, entity string) (float64, bool) {
 	state, err := c.GetState(entity)
-	if err != nil || !state.Usable {
+	if err != nil {
 		return 0, false
 	}
+	value := humidityValue(state)
+	return value, value != unobserved
+}
+
+func humidityValue(state appdgo.StateSnapshot) float64 {
+	if !state.Usable {
+		return unobserved
+	}
 	value, err := strconv.ParseFloat(state.Value, 64)
-	return value, err == nil && !math.IsNaN(value) && !math.IsInf(value, 0) && value >= 0 && value <= 100
+	if err != nil || math.IsNaN(value) || value < 0 || value > 100 {
+		return unobserved
+	}
+	return value
 }

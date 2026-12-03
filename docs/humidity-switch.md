@@ -39,9 +39,15 @@ The start and stop comparisons preserve the legacy strictness: start values must
 - The configured sensor-age limit was never enforced, and the AppDaemon helper did not reject stale data. The setting is omitted; AppDGo's cache has no source update timestamp for implementing that promise.
 - If the baseline sensor could not be read at startup, the legacy helper silently substituted 50%. The port waits for usable readings from both sensors before starting, stopping, or resuming based on humidity.
 
-The maximum-runtime notification service accepts `domain/service`, such as `notify/telegram`. Requests and Home Assistant operation results are logged separately from observed switch state. The app does not retry a failed service request; a later humidity or gate transition can issue a new request. Counters expose run starts/stops, max-runtime stops, completed cooldowns and gate-triggered stops.
+The maximum-runtime notification service accepts `domain/service`. Use `notify/notify` for the default Home Assistant destination, which AppDGo calls through `HANotify`, or specify another service such as `notify/telegram`. Requests and Home Assistant operation results are logged separately from observed switch state. The app does not retry a failed service request; a later humidity or gate transition can issue a new request. Counters expose run starts/stops, max-runtime stops, completed cooldowns and gate-triggered stops.
 
 The clock inputs are tunable in the instance editor but require restart when changed because the runtime schedule owns the registered boundaries. Threshold and baseline-ratio changes take effect on the next sensor, switch, enable or calendar callback. Maximum-run and cooldown changes apply live to the next timer of that type. Existing timer deadlines are retained.
+
+## Dashboard
+
+Open **Dashboards** for an enabled Humidity switch instance. The panel refreshes every five seconds and shows current humidity, the baseline, and the high and low over the observed portion of the last 24 hours. The chart aligns both humidity readings and the current configured limits with the fan's reported ON and OFF intervals. Select a run to see its observed times, duration, and any recent OFF request from the automation.
+
+The dashboard resumes recent history from hourly SQLite checkpoints after AppDGo restarts and carries forward in-memory history on reconnect. Unobserved periods and unavailable readings appear as gaps. The fan timeline uses Home Assistant switch states, including externally initiated changes. Very frequent changes can fill the per-entity history buffer before 24 hours, in which case the oldest portion is shown as unobserved.
 
 ## Example instance
 

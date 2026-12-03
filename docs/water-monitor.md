@@ -1,6 +1,12 @@
 # Water monitor
 
-Use the [disabled instance manifest](examples/water-monitor-instance.json) to import the `CWaterMonitor` instance into AppDGo. Replace the sample entity IDs and review the limits before enabling it. Enable PageFire in AppDGo settings before enabling the instance.
+Use the [disabled instance manifest](examples/water-monitor-instance.json) to import the `CWaterMonitor` instance into AppDGo. Replace the sample entity IDs and review the limits before enabling it. Enable PageFire in AppDGo settings and configure `notify.notify` in Home Assistant for direct notices.
+
+## Live dashboard
+
+Open an enabled water monitor instance in **Dashboards**. The dashboard refreshes every two seconds and uses the applied instance limits. The duration bar shows elapsed time while the meter is reporting. A fresh positive reading must confirm the threshold before a sustained-flow issue opens. The dashboard holds locally detected issues open until a fresh reading confirms quiet, and shows the last observed values during a meter outage.
+
+The **Today** and **Last 7 days** counts use calendar days in the timezone configured when the instance started. A volume issue counts once per burst whether the normal, irrigation, or away limit triggered it. Start attempts and retries share one history entry per issue. Confirmed quiet records a separate all-clear for an alerted burst. The notification feed shows the latest 50 entries within the seven-day window and reports each channel's submission or acknowledgement status. An acknowledgement means the service accepted the request. The dashboard resumes counts and notifications from hourly SQLite checkpoints after AppDGo restarts, carries forward in-memory history on reconnect, and shows the latest observation gap. PageFire keeps its own incident and delivery history.
 
 | Input | How the app uses it |
 | --- | --- |
@@ -18,18 +24,26 @@ Use the [disabled instance manifest](examples/water-monitor-instance.json) to im
 | Positive change while observing | Add the full difference to the burst and sunset usage, rearm the quiet timer, and check volume and elapsed continuous flow thresholds. |
 | Quiet timer expires | Wait for a fresh meter update. An unchanged reading completes the burst and resolves any open PageFire incidents. A positive change keeps the burst open and restarts continuous-duration measurement. |
 | Meter is invalid or unavailable | Cancel the quiet check and hold the burst open. Start a fresh quiet interval on recovery. A positive difference across the gap is counted only toward usage. |
-| Meter decreases | Log the decrease and rebase. Keep the already measured burst volume and restart the quiet interval and duration measurement. |
-| Sunset | Log one usage report, flag usage above the daily limit, and reset the usage accumulator. Flow can span sunset. |
+| Meter decreases | Log and send an HA notice, rebase, and restart the quiet interval and duration measurement. Keep the already measured burst volume. |
+| Sunset | Log and send one HA usage report, flag usage above the daily limit, and reset the usage accumulator. Flow can span sunset. |
 
-At burst completion, the app publishes the measured volume. An entirely unexplained one-liter burst while away also pulses the leak variable. The default tolerance is three such bursts in one away period. The fourth logs a warning and resets the count. The app also logs larger unexplained away bursts. Returning home or losing usable presence resets the one-liter count.
+At burst completion, the app publishes the measured volume. An entirely unexplained one-liter burst while away also pulses the leak variable. The default tolerance is three such bursts in one away period. The fourth sends an HA warning and resets the count. The app also sends an HA notice for larger unexplained away bursts. Returning home or losing usable presence resets the one-liter count.
 
 ## PageFire
 
 `water` is a high-severity incident for threshold-crossing volume. The app measures the volume outside irrigation separately, so switching a tap off does not retroactively apply the lower limit to the water already attributed to irrigation. `water-total` is a separate high-severity incident for sustained flow. A positive reading at or beyond the duration threshold provides the evidence for starting it.
 
-AppDGo prefixes these keys with the instance ID. Each triggered key gets a high-severity `start` with the measured value, configured limit, meter, and burst totals. When a fresh reading confirms quiet, the app submits a `stop` for each incident it opened or may have opened. The start and stop share the incident key and use distinct event IDs. PageFire handles notification delivery, reminders, acknowledgement, and resolution. The app logs usage, meter decreases, and completed away bursts locally.
+AppDGo prefixes these keys with the instance ID. Each triggered key gets a high-severity `start` with the measured value, configured limit, meter, and burst totals. When a fresh reading confirms quiet, the app submits a `stop` for each incident it opened or may have opened. The start and stop share the incident key and use distinct event IDs. PageFire handles notification delivery, reminders, acknowledgement, and resolution.
 
 The first confirmed quiet interval after app startup also reconciles both keys in case PageFire still holds an incident from an earlier run. PageFire ignores reconciliation stops for inactive keys. AppDGo logs submission and ingestion failures. If a stop fails, the app waits for another confirmed quiet interval and retries with the same stop event ID. Flow, usage and leak counts restart from a new meter baseline on app recreation.
+
+## Home Assistant notices
+
+The app also submits one direct HA start notice per triggered incident key in a burst and one all-clear when that burst ends. The all-clear requires at least one queued HA start for the burst. These notices use the recipient configured for `notify.notify` in Home Assistant and are submitted independently of PageFire.
+
+## Xiaomi all-clear ringtone
+
+Set **Xiaomi gateway MAC** (`xiaomi_gateway_mac`) in the instance's Connections settings to enable the ringtone. Leave the field blank to disable it. The setting applies live and uses the configured gateway when the burst completes. After a burst crosses a volume or duration alert threshold, a fresh unchanged meter reading after the quiet interval triggers one Home Assistant `xiaomi_aqara.play_ringtone` call with ringtone ID `23`. A burst that crosses both thresholds still rings once. The request is independent of HA notification and PageFire delivery.
 
 ## Live tunables
 

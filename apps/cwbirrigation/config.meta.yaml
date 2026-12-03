@@ -16,6 +16,18 @@ fields:
     label: Shared water meter
     help: Optional cumulative water sensor. Usage is attributed only when one configured tap is running and all other taps are observed OFF.
     ui: {widget: entity_picker, domains: [sensor]}
+  ev_rate_sensor:
+    type: entity
+    label: Daily evaporation sensor
+    help: Optional dashboard source in EV per day. Defaults to sensor.wb_irrigation_fao56.
+    apply: restart
+    ui: {widget: entity_picker, domains: [sensor]}
+  rain_total_sensor:
+    type: entity
+    label: Rain total sensor
+    help: Optional dashboard source for accumulated rainfall in mm. Defaults to sensor.wb_irrigation_rain_day. Counter resets are supported.
+    apply: restart
+    ui: {widget: entity_picker, domains: [sensor]}
   taps:
     type: array
     required: true

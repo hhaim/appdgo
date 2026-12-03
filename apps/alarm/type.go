@@ -7,6 +7,7 @@ import (
 	"embed"
 	"encoding/json"
 	"io/fs"
+	"strings"
 )
 
 //go:embed config.meta.yaml
@@ -44,10 +45,18 @@ func newSpec(id string, raw json.RawMessage) (appdgo.AppSpec, error) {
 
 func configuredSpec(id string, cfg configuration) appdgo.AppSpec {
 	a := &alarmApp{cfg: cfg, mode: disarmed, history: map[string][]zoneChange{}}
+	var historySources []string
+	for _, zone := range cfg.zoneIDs {
+		historySources = append(historySources, "", zone)
+		historySources = append(historySources, cfg.Zones[zone].PIRs...)
+	}
 	return appdgo.AppSpec{
 		ID: id, ReadDependencies: cfg.entities,
 		AllowUnavailableInputs: true,
 		Initialize:             a.initialize, HTTP: a.handleHTTP,
+		DashboardHistory: &appdgo.DashboardHistory{
+			Version: 1, Source: strings.Join(historySources, "\x00"), Snapshot: a.snapshotHistory, Restore: a.restoreHistory,
+		},
 		Recreate: func() (appdgo.AppSpec, error) { return configuredSpec(id, cfg), nil },
 	}
 }

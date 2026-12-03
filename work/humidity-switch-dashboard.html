@@ -1,0 +1,235 @@
+<div id="humidity-switch-preview" class="viz-dotted-background">
+  <section class="hs-panel" aria-labelledby="hs-title">
+    <header class="hs-heading">
+      <div>
+        <p class="hs-example">Example readings</p>
+        <h2 id="hs-title">Bathroom dehumidifier</h2>
+      </div>
+      <div class="hs-status"><span>Ventilation off</span><small>Automation monitoring</small></div>
+    </header>
+
+    <dl class="hs-readings">
+      <div><dt>Humidity now</dt><dd id="hs-now"></dd><dd id="hs-baseline" class="hs-context"></dd></div>
+      <div><dt>24h high</dt><dd id="hs-high"></dd><dd id="hs-high-time" class="hs-context"></dd></div>
+      <div><dt>24h low</dt><dd id="hs-low"></dd><dd id="hs-low-time" class="hs-context"></dd></div>
+    </dl>
+
+    <section class="hs-history" aria-labelledby="hs-history-title">
+      <header class="hs-history-heading">
+        <h3 id="hs-history-title">Last 24 hours</h3>
+        <span id="hs-run-summary"></span>
+      </header>
+      <div class="hs-legend">
+        <span class="hs-humidity-key">Bathroom</span><span class="hs-baseline-key">Baseline</span>
+        <span class="hs-threshold-key">Start 75% · Stop 65%</span>
+      </div>
+      <svg class="hs-chart" role="img" aria-label="Bathroom and baseline humidity, with the configured humidity thresholds and a separate row showing when the ventilation switch was on."></svg>
+      <div class="hs-runs" aria-label="Ventilation runs"></div>
+      <p class="hs-run-detail" aria-live="polite"></p>
+    </section>
+  </section>
+</div>
+
+<style>
+  #humidity-switch-preview {
+    --hs-ink: light-dark(#12253b, #eaf1fa);
+    --hs-muted: light-dark(#4e6278, #adbed1);
+    --hs-surface: light-dark(#fff, #162435);
+    --hs-border: light-dark(#dce5ef, #334761);
+    --hs-background: light-dark(#f2f6fa, #0d1827);
+    --hs-blue: light-dark(#096ca4, #83d2ff);
+    --hs-baseline: light-dark(#536c85, #9fb6cf);
+    --hs-threshold: light-dark(#8a580f, #f1bc72);
+    --hs-on: light-dark(#137359, #73ddbb);
+    --hs-selection: light-dark(#dceef8, #163d56);
+    color: var(--hs-ink);
+    font: 14px/1.45 system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    padding: clamp(5px, 2vw, 14px);
+  }
+  #humidity-switch-preview * { box-sizing: border-box; }
+  #humidity-switch-preview :is(h2, h3, p, dl, dd) { margin: 0; }
+  #humidity-switch-preview .hs-panel {
+    overflow: hidden;
+    background: var(--hs-background);
+    border: 1px solid var(--hs-border);
+    border-radius: 12px;
+  }
+  #humidity-switch-preview .hs-heading {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    padding: 14px clamp(12px, 3vw, 20px);
+    background: linear-gradient(115deg, #10243b, #123753);
+    color: #f9fcff;
+  }
+  #humidity-switch-preview h2 { font-size: clamp(18px, 3.5vw, 24px); letter-spacing: -.025em; }
+  #humidity-switch-preview .hs-example { color: #bfd9ef; font-size: 11px; }
+  #humidity-switch-preview .hs-status { font-weight: 650; }
+  #humidity-switch-preview .hs-status small { display: block; color: #bfd9ef; font-weight: 400; }
+  #humidity-switch-preview .hs-readings {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin: 12px;
+    border: 1px solid var(--hs-border);
+    border-radius: 9px;
+    background: var(--hs-surface);
+  }
+  #humidity-switch-preview .hs-readings > div { padding: 9px clamp(7px, 2vw, 14px); }
+  #humidity-switch-preview .hs-readings > div + div { border-inline-start: 1px solid var(--hs-border); }
+  #humidity-switch-preview :is(dt, .hs-context, .hs-history-heading span, .hs-legend, .hs-run-detail) {
+    color: var(--hs-muted);
+    font-size: 12px;
+  }
+  #humidity-switch-preview .hs-readings dd:not(.hs-context) {
+    font-size: clamp(19px, 4vw, 27px);
+    font-weight: 700;
+    letter-spacing: -.035em;
+  }
+  #humidity-switch-preview #hs-now { color: var(--hs-blue); }
+  #humidity-switch-preview .hs-history {
+    margin: 12px;
+    padding: 11px clamp(8px, 2vw, 14px);
+    border: 1px solid var(--hs-border);
+    border-radius: 9px;
+    background: var(--hs-surface);
+  }
+  #humidity-switch-preview .hs-history-heading, #humidity-switch-preview .hs-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 14px;
+  }
+  #humidity-switch-preview .hs-history-heading { justify-content: space-between; }
+  #humidity-switch-preview .hs-history h3 { font-size: 16px; }
+  #humidity-switch-preview .hs-legend { margin-top: 6px; }
+  #humidity-switch-preview .hs-legend span::before {
+    content: "";
+    display: inline-block;
+    width: 15px;
+    margin-right: 5px;
+    vertical-align: middle;
+    border-top: 2px solid currentColor;
+  }
+  #humidity-switch-preview .hs-legend .hs-humidity-key::before { color: var(--hs-blue); }
+  #humidity-switch-preview .hs-legend .hs-baseline-key::before { color: var(--hs-baseline); border-top-style: dashed; }
+  #humidity-switch-preview .hs-legend .hs-threshold-key::before { color: var(--hs-threshold); border-top-style: dotted; }
+  #humidity-switch-preview .hs-chart { display: block; width: 100%; height: 194px; overflow: hidden; }
+  #humidity-switch-preview .hs-chart text { fill: var(--hs-muted); font: 11px system-ui, sans-serif; }
+  #humidity-switch-preview .hs-chart .hs-grid { stroke: var(--hs-border); }
+  #humidity-switch-preview .hs-chart .hs-guide { stroke: var(--hs-threshold); stroke-dasharray: 2 4; }
+  #humidity-switch-preview .hs-chart .hs-humidity-line { fill: none; stroke: var(--hs-blue); stroke-width: 2.4; stroke-linejoin: round; }
+  #humidity-switch-preview .hs-chart .hs-baseline-line { fill: none; stroke: var(--hs-baseline); stroke-width: 1.4; stroke-dasharray: 5 4; }
+  #humidity-switch-preview .hs-chart .hs-band { fill: var(--hs-selection); }
+  #humidity-switch-preview .hs-chart .hs-track { fill: var(--hs-background); }
+  #humidity-switch-preview .hs-chart .hs-on { fill: var(--hs-on); }
+  #humidity-switch-preview .hs-chart .hs-latest { fill: var(--hs-blue); }
+  #humidity-switch-preview .hs-runs { display: flex; flex-wrap: wrap; gap: 6px; }
+  #humidity-switch-preview .hs-runs button {
+    padding: 4px 8px;
+    border: 1px solid var(--hs-border);
+    border-radius: 6px;
+    background: var(--hs-surface);
+    color: var(--hs-ink);
+    font: inherit;
+    font-size: 12px;
+    min-height: 30px;
+  }
+  #humidity-switch-preview .hs-runs button[aria-pressed="true"] { background: var(--hs-selection); border-color: var(--hs-blue); }
+  #humidity-switch-preview .hs-run-detail { margin-top: 7px; }
+  @media (pointer: coarse) {
+    #humidity-switch-preview .hs-runs button { min-height: 44px; }
+  }
+</style>
+
+<script>
+(() => {
+  const root = document.getElementById('humidity-switch-preview');
+  const chart = root.querySelector('.hs-chart');
+  const runControls = root.querySelector('.hs-runs');
+  const runDetail = root.querySelector('.hs-run-detail');
+  const humidity = [
+    [0, 56.4], [85, 57.8], [174, 56.3], [248, 58.2], [306, 60.5], [326, 76.2],
+    [335, 79.4], [345, 71.1], [353, 64.9], [383, 60.4], [468, 59.9], [525, 61.8],
+    [551, 75.6], [562, 80.4], [581, 70.0], [615, 64.8], [720, 59.8], [900, 54.6],
+    [1065, 51.4], [1130, 53.8], [1185, 60.1], [1213, 76.1], [1218, 83.2], [1226, 73.2],
+    [1231, 64.8], [1255, 61.3], [1345, 58.7], [1440, 61.8],
+  ];
+  const baseline = [[0, 55.3], [180, 56.1], [326, 57.3], [551, 56.6], [720, 54.6], [1065, 52.3], [1213, 55.5], [1440, 55.0]];
+  const runs = [
+    { start: 326, end: 353, stopped: 'Humidity reached the stop threshold' },
+    { start: 551, end: 581, stopped: 'Maximum runtime reached' },
+    { start: 1213, end: 1231, stopped: 'Humidity reached the stop threshold' },
+  ];
+  const clock = minute => {
+    const time = (minute + 720) % 1440;
+    return `${String(Math.floor(time / 60)).padStart(2, '0')}:${String(time % 60).padStart(2, '0')}`;
+  };
+  const percent = value => `${value.toFixed(1)}%`;
+  const setText = (selector, value) => { root.querySelector(selector).textContent = value; };
+  const high = humidity.reduce((best, sample) => sample[1] > best[1] ? sample : best);
+  const low = humidity.reduce((best, sample) => sample[1] < best[1] ? sample : best);
+  setText('#hs-now', percent(humidity.at(-1)[1]));
+  setText('#hs-baseline', `${percent(baseline.at(-1)[1])} baseline`);
+  setText('#hs-high', percent(high[1]));
+  setText('#hs-high-time', `at ${clock(high[0])}`);
+  setText('#hs-low', percent(low[1]));
+  setText('#hs-low-time', `at ${clock(low[0])}`);
+  const total = runs.reduce((minutes, run) => minutes + run.end - run.start, 0);
+  setText('#hs-run-summary', `${runs.length} runs · ${Math.floor(total / 60)}h ${total % 60}m on`);
+
+  let selected = runs.at(-1);
+  const buttons = new Map();
+  for (const run of [...runs].reverse()) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = `${run === runs.at(-1) ? 'Last run ' : ''}${clock(run.start)}–${clock(run.end)}`;
+    button.addEventListener('click', () => selectRun(run));
+    runControls.append(button);
+    buttons.set(run, button);
+  }
+
+  function drawChart() {
+    const width = chart.clientWidth;
+    if (width < 100) return;
+    const left = 43;
+    const right = width - 18;
+    const x = minute => left + minute / 1440 * (right - left);
+    const y = value => 9 + (90 - value) * 2.9;
+    const path = series => series.map(([minute, value]) => `${x(minute)},${y(value)}`).join(' ');
+    const tickMinutes = width < 410 ? [0, 720, 1440] : [0, 360, 720, 1080, 1440];
+
+    chart.setAttribute('viewBox', `0 0 ${width} 194`);
+    chart.innerHTML = `
+      <rect class="hs-band" x="${x(selected.start)}" y="9" width="${x(selected.end) - x(selected.start)}" height="136"/>
+      ${[90, 80, 70, 60, 50].map(value => `
+        <line class="hs-grid" x1="${left}" x2="${right}" y1="${y(value)}" y2="${y(value)}"/>
+        <text x="${left - 7}" y="${y(value) + 4}" text-anchor="end">${value}%</text>`).join('')}
+      ${[75, 65].map(value => `<line class="hs-guide" x1="${left}" x2="${right}" y1="${y(value)}" y2="${y(value)}"/>`).join('')}
+      <polyline class="hs-baseline-line" points="${path(baseline)}"/>
+      <polyline class="hs-humidity-line" points="${path(humidity)}"/>
+      <circle class="hs-latest" cx="${right}" cy="${y(humidity.at(-1)[1])}" r="3"/>
+      <text x="${left - 7}" y="158" text-anchor="end">Fan on</text>
+      <rect class="hs-track" x="${left}" y="149" width="${right - left}" height="12" rx="3"/>
+      ${runs.map(run => `<rect class="hs-on" x="${x(run.start)}" y="149" width="${x(run.end) - x(run.start)}" height="12" rx="1"/>`).join('')}
+      ${tickMinutes.map(minute => {
+        const label = minute === 1440 ? 'Now' : clock(minute);
+        const anchor = minute === 0 ? 'start' : minute === 1440 ? 'end' : 'middle';
+        return `<line class="hs-grid" x1="${x(minute)}" x2="${x(minute)}" y1="162" y2="168"/>
+          <text x="${x(minute)}" y="182" text-anchor="${anchor}">${label}</text>`;
+      }).join('')}`;
+  }
+
+  function selectRun(run) {
+    selected = run;
+    for (const [option, button] of buttons) button.setAttribute('aria-pressed', String(option === run));
+    runDetail.textContent = `Fan on ${clock(run.start)}–${clock(run.end)} · ${run.end - run.start} min · ${run.stopped}`;
+    drawChart();
+  }
+
+  selectRun(selected);
+  new ResizeObserver(drawChart).observe(chart);
+})();
+</script>

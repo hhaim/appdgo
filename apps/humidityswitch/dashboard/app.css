@@ -1,0 +1,113 @@
+html { color-scheme: light dark; }
+body { margin: 0; }
+[hidden] { display: none !important; }
+
+#humidity-dashboard {
+  --hs-ink: light-dark(#12253b, #eaf1fa);
+  --hs-muted: light-dark(#4e6278, #adbed1);
+  --hs-surface: light-dark(#fff, #162435);
+  --hs-border: light-dark(#dce5ef, #334761);
+  --hs-background: light-dark(#f2f6fa, #0d1827);
+  --hs-blue: light-dark(#096ca4, #83d2ff);
+  --hs-baseline: light-dark(#536c85, #9fb6cf);
+  --hs-threshold: light-dark(#8a580f, #f1bc72);
+  --hs-on: light-dark(#137359, #73ddbb);
+  --hs-off: light-dark(#e9eff5, #304157);
+  --hs-hatch: light-dark(#a6b8ca, #68809d);
+  --hs-selection: light-dark(#dceef8, #163d56);
+  background: var(--hs-background);
+  color: var(--hs-ink);
+  font: 14px/1.45 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+#humidity-dashboard * { box-sizing: border-box; }
+#humidity-dashboard :is(h1, h2, p, dl, dd) { margin: 0; }
+.hs-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 14px clamp(12px, 3vw, 20px);
+  background: linear-gradient(115deg, #10243b, #123753);
+  color: #f9fcff;
+}
+.hs-heading h1 { font-size: clamp(18px, 3.5vw, 24px); letter-spacing: -.025em; }
+.hs-heading :is(p, time, #hs-phase) { color: #bfd9ef; font-size: 12px; }
+#hs-phase { display: block; }
+#hs-body { display: grid; gap: 12px; padding: 12px; }
+.hs-readings {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid var(--hs-border);
+  border-radius: 9px;
+  background: var(--hs-surface);
+}
+.hs-readings > div { padding: 9px clamp(7px, 2vw, 14px); }
+.hs-readings > div + div { border-inline-start: 1px solid var(--hs-border); }
+#humidity-dashboard :is(dt, .hs-context, .hs-history-heading span, .hs-legend) {
+  color: var(--hs-muted);
+  font-size: 12px;
+}
+.hs-readings dd:not(.hs-context) {
+  font-size: clamp(19px, 4vw, 27px);
+  font-weight: 700;
+  letter-spacing: -.035em;
+}
+#hs-now { color: var(--hs-blue); }
+.hs-history {
+  padding: 11px clamp(8px, 2vw, 14px);
+  border: 1px solid var(--hs-border);
+  border-radius: 9px;
+  background: var(--hs-surface);
+  min-width: 0;
+}
+.hs-history-heading, .hs-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+}
+.hs-history-heading { justify-content: space-between; }
+.hs-history h2 { font-size: 16px; }
+.hs-legend { margin-top: 6px; }
+.hs-legend span::before {
+  content: "";
+  display: inline-block;
+  width: 15px;
+  margin-right: 5px;
+  vertical-align: middle;
+  border-top: 2px solid currentColor;
+}
+.hs-legend .hs-humidity-key::before { color: var(--hs-blue); }
+.hs-legend .hs-baseline-key::before { color: var(--hs-baseline); border-top-style: dashed; }
+.hs-legend .hs-limits-key::before { color: var(--hs-threshold); border-top-style: dotted; }
+#hs-chart { display: block; width: 100%; height: 194px; overflow: hidden; }
+#hs-chart text { fill: var(--hs-muted); font: 11px system-ui, sans-serif; }
+#hs-chart .hs-grid { stroke: var(--hs-border); }
+#hs-chart .hs-guide { stroke: var(--hs-threshold); stroke-dasharray: 2 4; }
+#hs-chart .hs-humidity-line { fill: none; stroke: var(--hs-blue); stroke-width: 2.4; stroke-linejoin: round; }
+#hs-chart .hs-baseline-line { fill: none; stroke: var(--hs-baseline); stroke-width: 1.4; stroke-dasharray: 5 4; }
+#hs-chart .hs-band { fill: var(--hs-selection); }
+#hs-chart .hs-off { fill: var(--hs-off); }
+#hs-chart .hs-hatch { stroke: var(--hs-hatch); }
+#hs-chart .hs-on { fill: var(--hs-on); }
+#hs-chart .hs-latest { fill: var(--hs-blue); }
+#hs-runs { display: flex; flex-wrap: wrap; gap: 6px; }
+#hs-runs button, #hs-older select {
+  padding: 4px 8px;
+  border: 1px solid var(--hs-border);
+  border-radius: 6px;
+  background: var(--hs-surface);
+  color: var(--hs-ink);
+  font: inherit;
+  font-size: 12px;
+  min-height: 30px;
+}
+#hs-runs button[aria-pressed="true"] { background: var(--hs-selection); border-color: var(--hs-blue); }
+#hs-older { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; }
+#humidity-dashboard :is(#hs-run-detail, #hs-history-coverage) { margin: 7px 0 0; }
+#humidity-dashboard #hs-history-coverage { margin: 0 0 7px; }
+@media (pointer: coarse) {
+  #hs-runs button, #hs-older select { min-height: 44px; }
+}

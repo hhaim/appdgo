@@ -4,11 +4,29 @@ package simprofile
 import (
 	"appdgo"
 	"appdgo/internal/hasssim"
+	"bytes"
 	"context"
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"time"
+
+	"gopkg.in/yaml.v3"
 )
+
+//go:embed instances.yaml
+var instanceManifest []byte
+
+type manifest struct {
+	Instances []struct {
+		ID            string         `yaml:"id"`
+		Name          string         `yaml:"name"`
+		Type          string         `yaml:"type"`
+		Enabled       bool           `yaml:"enabled"`
+		SchemaVersion int            `yaml:"schema_version"`
+		Config        map[string]any `yaml:"config"`
+	} `yaml:"instances"`
+}
 
 // Bootstrap seeds only an unconfigured database. Saved settings and configured
 // instances are left alone on later launches, including disabled/deleted demos.
@@ -48,10 +66,21 @@ func Bootstrap(ctx context.Context, r *appdgo.Runtime, url, token, timezone stri
 	for _, a := range instances {
 		known[a.ID] = true
 	}
-	for _, in := range []appdgo.InstanceInput{
-		{ID: "sim-event", Type: "event-service", Name: "Sim event → kitchen light", Enabled: true, Config: json.RawMessage(`{"event_type":"appdgo_activate","entity_id":"light.kitchen","domain":"light","service":"turn_on"}`)},
-		{ID: "sim-timer", Type: "simple-timer-off", Name: "Sim boiler timer", Enabled: true, Config: json.RawMessage(`{"input_start":"input_boolean.start","input_time":"input_number.minutes","switchs":["switch.boiler"]}`)},
-	} {
+	var seed manifest
+	decoder := yaml.NewDecoder(bytes.NewReader(instanceManifest))
+	decoder.KnownFields(true)
+	if err := decoder.Decode(&seed); err != nil {
+		return fmt.Errorf("decode simulator app manifest: %w", err)
+	}
+	for _, entry := range seed.Instances {
+		config, err := json.Marshal(entry.Config)
+		if err != nil {
+			return fmt.Errorf("encode simulator app %s config: %w", entry.ID, err)
+		}
+		in := appdgo.InstanceInput{
+			ID: entry.ID, Type: entry.Type, Name: entry.Name, Enabled: entry.Enabled,
+			SchemaVersion: entry.SchemaVersion, Config: config,
+		}
 		if known[in.ID] {
 			continue
 		}
@@ -62,6 +91,7 @@ func Bootstrap(ctx context.Context, r *appdgo.Runtime, url, token, timezone stri
 		if err := wait(ctx, r, id); err != nil {
 			return err
 		}
+		known[in.ID] = true
 	}
 	id, err := r.SaveSettings(ctx, appdgo.SettingsInput{URL: url, AccessToken: &token, Timezone: timezone})
 	if err != nil {

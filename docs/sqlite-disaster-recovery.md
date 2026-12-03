@@ -1,6 +1,6 @@
 # SQLite disaster recovery
 
-AppDGo exports all committed SQLite state to one backup file. The file includes the Home Assistant URL, token and timezone, the watched entities, the PageFire settings and key, and all app-instance configuration, metadata and revisions. It also captures committed changes still in SQLite's write-ahead log. Running timers, cached HA entity states, in-memory counters and operation history are transient. Deployment settings such as `APPDGO_ADMIN_PASSWORD` and the simulator's separate home data are stored outside AppDGo's SQLite database.
+AppDGo exports all committed SQLite state to one backup file. The file includes the Home Assistant URL, token and timezone, the watched entities, the PageFire settings and key, all app-instance configuration, metadata and revisions, and the latest committed dashboard-history checkpoints. It also captures committed changes still in SQLite's write-ahead log. Running timers, cached HA entity states, in-memory counters and operation history are transient. Deployment settings such as `APPDGO_ADMIN_PASSWORD` and the simulator's separate home data are stored outside AppDGo's SQLite database.
 
 The JSON file contains a format version, a `real` or `sim` profile, a SHA-256 checksum, and a base64-encoded SQLite snapshot. The credentials are recoverable from the file. Keep copies private and store at least one copy off the machine or volume being backed up. AppDGo creates backup and restored database files with owner-only permissions.
 

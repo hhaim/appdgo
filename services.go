@@ -3,6 +3,7 @@ package appdgo
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 
@@ -37,6 +38,37 @@ func (c *AppContext) CallService(call ServiceCall, done Completion) (OperationHa
 		c.runtime.completions[id] = completionRecord{c.owner, c.generation, done}
 	}
 	return OperationHandle(id), err
+}
+
+// HANotify submits a message to Home Assistant's notify.notify service and logs
+// admission and completion failures. An optional callback receives the later
+// Home Assistant result.
+func (c *AppContext) HANotify(message string, callbacks ...Completion) (OperationHandle, error) {
+	const label = "Home Assistant notification"
+	if len(callbacks) > 1 {
+		err := errors.New("HANotify accepts at most one completion callback")
+		c.LogError(label, err)
+		return "", err
+	}
+	var done Completion
+	if len(callbacks) == 1 {
+		done = callbacks[0]
+	}
+	operation, err := c.CallService(ServiceCall{
+		Domain: "notify", Service: "notify",
+		Data: map[string]any{"message": message},
+	}, func(c *AppContext, result OperationResult) {
+		if result.Status != "acknowledged" {
+			c.LogError(label, fmt.Errorf("%s: %s", result.Status, result.Error))
+		}
+		if done != nil {
+			done(c, result)
+		}
+	})
+	if err != nil {
+		c.LogError(label, err)
+	}
+	return operation, err
 }
 
 // CallEntityService calls a service in the entity's own domain. Use CallService

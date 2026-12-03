@@ -1,0 +1,113 @@
+html { color-scheme: light dark; }
+body { margin: 0; }
+[hidden] { display: none !important; }
+
+main {
+  --ink: light-dark(#12253b, #eaf1fa);
+  --muted: light-dark(#4e6278, #adbed1);
+  --surface: light-dark(#fff, #162435);
+  --background: light-dark(#f2f6fa, #0d1827);
+  --border: light-dark(#dce5ef, #334761);
+  --indoor: light-dark(#096ca4, #83d2ff);
+  --outdoor: light-dark(#576884, #afbbd5);
+  --guide: light-dark(#816328, #ceba87);
+  --cool: light-dark(#227fb8, #62b9ee);
+  --heat: light-dark(#a44b1d, #f3a472);
+  --selection: light-dark(#e2f0f8, #224057);
+  --hatch: light-dark(#8fa5bc, #748da6);
+  background: var(--background);
+  color: var(--ink);
+  font: 14px/1.45 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+main * { box-sizing: border-box; }
+main :is(h1, h2, p, dl, dd) { margin: 0; }
+.heading, .history-heading, .legend {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px 14px;
+}
+.heading, .history-heading { justify-content: space-between; }
+.heading {
+  align-items: end;
+  padding: 14px clamp(12px, 3vw, 20px);
+  background: linear-gradient(115deg, #10243b, #123753);
+  color: #f9fcff;
+}
+.heading h1 { font-size: clamp(18px, 3.5vw, 24px); letter-spacing: -.025em; }
+.heading :is(time, small, p) { color: #bfd9ef; font-size: 12px; }
+.heading small { display: block; overflow-wrap: anywhere; }
+#snapshot { display: grid; gap: 12px; padding: 12px; }
+.readings, .history {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+}
+.readings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.readings > div { padding: 9px clamp(7px, 2vw, 14px); }
+.readings > div + div { border-inline-start: 1px solid var(--border); }
+main :is(dt, .context) { color: var(--muted); font-size: 12px; }
+.readings dd:not(.context, .outdoor-value) {
+  font-size: clamp(17px, 4vw, 26px);
+  font-weight: 650;
+  letter-spacing: -.025em;
+  overflow-wrap: anywhere;
+}
+#indoor { color: var(--indoor); }
+.outdoor-label { margin-top: 6px; }
+.outdoor-value { font-weight: 650; }
+.history { min-width: 0; padding: 11px clamp(8px, 2vw, 14px); }
+.history h2 { font-size: 16px; }
+.legend { margin-top: 6px; overflow-wrap: anywhere; }
+.legend span::before {
+  content: "";
+  display: inline-block;
+  width: 14px;
+  margin-inline-end: 4px;
+  vertical-align: middle;
+  border-top: 2px solid currentColor;
+}
+.legend .indoor-key::before { color: var(--indoor); }
+.legend .outdoor-key::before { color: var(--outdoor); border-top-style: dashed; }
+.legend .threshold-key::before { color: var(--guide); border-top-style: dotted; }
+#chart { display: block; width: 100%; height: 224px; }
+#chart text { fill: var(--muted); font: 11px system-ui, sans-serif; }
+#chart .grid { stroke: var(--border); }
+#chart .guide { stroke: var(--guide); stroke-dasharray: 2 4; }
+#chart .indoor { fill: none; stroke: var(--indoor); stroke-width: 2.4; stroke-linejoin: round; }
+#chart .outdoor { fill: none; stroke: var(--outdoor); stroke-width: 1.6; stroke-dasharray: 5 4; }
+#chart .indoor-now { fill: var(--indoor); }
+#chart .outdoor-now { fill: var(--outdoor); }
+#chart .selection { fill: var(--selection); }
+#chart .track { fill: var(--background); }
+#chart .cool { fill: var(--cool); }
+#chart .heat { fill: var(--heat); }
+#chart .hatch { stroke: var(--hatch); }
+#coverage { margin-bottom: 7px; }
+#runs, #older { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+#older { margin-top: 6px; font-size: 12px; }
+#runs button, #older select {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 8px;
+  font: inherit;
+  font-size: 12px;
+}
+#runs button[aria-pressed="true"] { background: var(--selection); border-color: var(--indoor); }
+#run-detail {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px 12px;
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 470px) {
+  #run-detail { grid-template-columns: 1fr; }
+  #run-detail > div { display: grid; grid-template-columns: 64px 1fr; gap: 8px; align-items: baseline; }
+}
+@media (pointer: coarse) {
+  #runs button, #older select { min-height: 44px; }
+}

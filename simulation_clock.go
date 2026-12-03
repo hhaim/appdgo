@@ -58,6 +58,9 @@ func (c *manualClock) Advance(ctx context.Context, duration time.Duration, after
 				return false, nil
 			}
 			next := target
+			if due := c.r.historyDue; due.After(c.current) && due.Before(next) {
+				next = due
+			}
 			for _, timer := range c.r.allTestTimers() {
 				if timer.info.Waiting {
 					continue
@@ -90,6 +93,7 @@ func (c *manualClock) Advance(ctx context.Context, duration time.Duration, after
 			c.r.dispatchDeferred(64)
 			c.r.initializeApps()
 			c.r.reportRecovery()
+			c.r.checkpointDashboardHistory(next)
 			return true, nil
 		})
 		if err != nil {

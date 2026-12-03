@@ -204,6 +204,12 @@ The SDK logs observed confirmation and terminal errors and invokes `done` once p
 ## 9. Notifications
 
 ```go
+c.HANotify("Water usage before sunset: 250 L.")
+```
+
+`HANotify` submits to Home Assistant's `notify.notify` service. It returns an operation handle and submission error, and logs submission and completion failures. Pass an optional callback as `HANotify(message, done)` to receive the HA result. Home Assistant controls the destination. An acknowledgement confirms that HA handled the service call. Use `CallService` to select a different HA notification service.
+
+```go
 operation, err := c.Notify("Water monitor started", done)
 operation, err = c.NotifyHigh("Water shutoff failed", "The valve is still open after three attempts.", done)
 operation, err = c.NotifyPageFire(appdgo.PageFireEvent{

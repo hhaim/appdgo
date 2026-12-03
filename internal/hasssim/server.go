@@ -72,7 +72,7 @@ func SeedStates() []State {
 		{EntityID: "input_boolean.start", State: "off", Attributes: map[string]any{"friendly_name": "Start boiler timer"}},
 		{EntityID: "input_number.minutes", State: "1", Attributes: map[string]any{"friendly_name": "Timer duration", "unit_of_measurement": "min"}},
 		seedHebcal(),
-	}, seedBoilerStates()...)
+	}, append(seedBoilerStates(), seedUXStates()...)...)
 }
 
 func seedBoilerStates() []State {
@@ -90,6 +90,31 @@ func seedBoilerStates() []State {
 
 func seedHebcal() State {
 	return State{EntityID: "hebcal.hebcal", State: "off", Attributes: map[string]any{"friendly_name": "Hebcal", "normal": true, "help": ""}}
+}
+
+func seedUXStates() []State {
+	return []State{
+		{EntityID: "input_boolean.demo_irrigation_enabled", State: "off", Attributes: map[string]any{"friendly_name": "Demo irrigation enabled"}},
+		{EntityID: "sensor.demo_water_meter", State: "1000", Attributes: map[string]any{"friendly_name": "Demo water meter", "unit_of_measurement": "L"}},
+		{EntityID: "sensor.demo_ev_rate", State: "5.2", Attributes: map[string]any{"friendly_name": "Demo daily evaporation", "unit_of_measurement": "mm/day"}},
+		{EntityID: "sensor.demo_rain_total", State: "1.4", Attributes: map[string]any{"friendly_name": "Demo rainfall", "unit_of_measurement": "mm"}},
+		{EntityID: "switch.demo_irrigation_front", State: "off", Attributes: map[string]any{"friendly_name": "Demo front garden tap"}},
+		{EntityID: "sensor.demo_irrigation_front_queue", State: "-12.5", Attributes: map[string]any{"friendly_name": "Demo front garden water queue", "unit_of_measurement": "mm"}},
+		{EntityID: "input_number.demo_irrigation_front_manual", State: "8", Attributes: map[string]any{"friendly_name": "Demo manual irrigation duration", "unit_of_measurement": "min"}},
+		{EntityID: "input_number.demo_irrigation_front_weekly", State: "24", Attributes: map[string]any{"friendly_name": "Demo weekly irrigation duration", "unit_of_measurement": "min"}},
+		{EntityID: "switch.demo_bathroom_fan", State: "off", Attributes: map[string]any{"friendly_name": "Demo bathroom fan"}},
+		{EntityID: "sensor.demo_bathroom_humidity", State: "72", Attributes: map[string]any{"friendly_name": "Demo bathroom humidity", "unit_of_measurement": "%"}},
+		{EntityID: "sensor.demo_house_humidity", State: "48", Attributes: map[string]any{"friendly_name": "Demo house humidity", "unit_of_measurement": "%"}},
+		{EntityID: "input_boolean.demo_humidity_enabled", State: "on", Attributes: map[string]any{"friendly_name": "Demo humidity control enabled"}},
+		{EntityID: "climate.demo_living_room", State: "off", Attributes: map[string]any{"friendly_name": "Demo living room AC", "current_temperature": 24, "temperature": 23, "hvac_modes": []string{"off", "heat", "cool"}}},
+		{EntityID: "input_boolean.demo_ac_request", State: "off", Attributes: map[string]any{"friendly_name": "Demo AC request"}},
+		{EntityID: "input_boolean.demo_ac_enabled", State: "on", Attributes: map[string]any{"friendly_name": "Demo AC enabled"}},
+		{EntityID: "sensor.demo_indoor_heat_index", State: "25.1", Attributes: map[string]any{"friendly_name": "Demo indoor heat index", "unit_of_measurement": "°C"}},
+		{EntityID: "sensor.demo_outdoor_heat_index", State: "28.4", Attributes: map[string]any{"friendly_name": "Demo outdoor heat index", "unit_of_measurement": "°C"}},
+		{EntityID: "variable.demo_water_leak", State: "0", Attributes: map[string]any{"friendly_name": "Demo leak output"}},
+		{EntityID: "variable.demo_water_burst", State: "0", Attributes: map[string]any{"friendly_name": "Demo burst output"}},
+		{EntityID: "person.demo_resident", State: "home", Attributes: map[string]any{"friendly_name": "Demo resident"}},
+	}
 }
 
 // New loads the saved home or seeds a new one. An empty path is in-memory only.
@@ -116,8 +141,8 @@ func New(path, token string) (*Server, error) {
 	if states == nil {
 		states = SeedStates()
 	} else {
-		// Add the newer demo inputs while preserving saved entity values and attributes.
-		for _, seed := range append(seedBoilerStates(), seedHebcal()) {
+		// Add missing demo inputs while preserving saved entity values and attributes.
+		for _, seed := range SeedStates() {
 			if !slices.ContainsFunc(states, func(state State) bool { return state.EntityID == seed.EntityID }) {
 				states = append(states, seed)
 			}

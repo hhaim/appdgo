@@ -1,0 +1,152 @@
+html { color-scheme: light dark; }
+body { margin: 0; }
+
+#water-monitor-dashboard {
+  --wm-bg: light-dark(#f2f6fa, #0d1827);
+  --wm-panel: light-dark(#fff, #162435);
+  --wm-ink: light-dark(#12253b, #eaf1fa);
+  --wm-muted: light-dark(#4e6278, #a9bad0);
+  --wm-border: light-dark(#dce5ef, #2b3c53);
+  --wm-track: light-dark(#e9eff5, #304157);
+  --wm-blue: light-dark(#075c96, #8bd1ff);
+  --wm-blue-pale: light-dark(#edf6fc, #123551);
+  --wm-red: light-dark(#a22130, #ffadb6);
+  --wm-red-pale: light-dark(#fff1f2, #3e212d);
+  --wm-amber: light-dark(#8a4708, #ffd094);
+  --wm-amber-pale: light-dark(#fff4e3, #3e2d20);
+  --wm-green: light-dark(#147257, #72dfb7);
+  --wm-green-pale: light-dark(#e8f7f1, #17392f);
+  background: var(--wm-bg);
+  color: var(--wm-ink);
+  overflow: hidden;
+  font: 14px/1.45 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+}
+#water-monitor-dashboard * { box-sizing: border-box; }
+#water-monitor-dashboard :is(h1, h2, h3, p, ul) { margin: 0; }
+#water-monitor-dashboard ul { list-style: none; padding: 0; }
+#water-monitor-dashboard .wm-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px 20px;
+  padding: 19px 24px;
+  background: linear-gradient(115deg, #10243b, #123753);
+  color: #f9fcff;
+}
+#water-monitor-dashboard .wm-title { display: flex; gap: 12px; align-items: center; }
+#water-monitor-dashboard .wm-title p { color: #a9c5df; font-size: 11px; font-weight: 680; }
+#water-monitor-dashboard h1 { font-size: clamp(22px, 3.2vw, 29px); line-height: 1.15; font-weight: 720; letter-spacing: -.025em; }
+#water-monitor-dashboard .wm-mark {
+  position: relative; display: grid; place-items: center; width: 42px; height: 42px;
+  border-radius: 12px; color: #a6e3ff; background: #255174;
+}
+#water-monitor-dashboard .wm-mark::before {
+  content: ""; width: 13px; height: 13px; border: 2px solid currentColor;
+  border-radius: 0 56% 56% 56%; transform: translateY(2px) rotate(45deg);
+}
+#water-monitor-dashboard select {
+  max-width: 100%; padding: 6px 8px; border: 1px solid var(--wm-border); border-radius: 7px;
+  background: var(--wm-panel); color: var(--wm-ink); font: inherit; font-size: 12px;
+}
+#water-monitor-dashboard .wm-body { padding: clamp(10px, 2.4vw, 22px); }
+#water-monitor-dashboard .wm-status {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 16px;
+  border: 1px solid var(--wm-border); border-radius: 11px; background: var(--wm-panel);
+}
+#water-monitor-dashboard .wm-status > div { display: grid; align-content: start; gap: 2px; padding: 11px 14px; }
+#water-monitor-dashboard .wm-status > div + div { border-inline-start: 1px solid var(--wm-border); }
+#water-monitor-dashboard .wm-caption { color: var(--wm-muted); font-weight: 620; font-size: 11px; }
+#water-monitor-dashboard .wm-status strong { font-size: 15px; }
+#water-monitor-dashboard .wm-detail { color: var(--wm-muted); font-size: 11px; overflow-wrap: anywhere; }
+#water-monitor-dashboard .wm-indicator { display: flex; align-items: baseline; gap: 6px; }
+#water-monitor-dashboard .wm-indicator::before {
+  content: ""; display: inline-block; flex: 0 0 auto; width: 7px; height: 7px;
+  border-radius: 50%; background: var(--wm-green);
+}
+#water-monitor-dashboard .wm-indicator[data-offline]::before { background: var(--wm-amber); }
+#water-monitor-dashboard .wm-columns { display: grid; grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr); gap: 16px; }
+#water-monitor-dashboard .wm-stack { display: grid; min-width: 0; gap: 16px; align-content: start; }
+#water-monitor-dashboard .wm-panel {
+  padding: 13px 15px; min-width: 0; border: 1px solid var(--wm-border);
+  border-radius: 11px; background: var(--wm-panel);
+}
+#water-monitor-dashboard .wm-section {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 5px 8px;
+  min-height: 30px; margin-bottom: 7px;
+}
+#water-monitor-dashboard h2 { font-size: 16px; font-weight: 720; letter-spacing: -.015em; }
+#water-monitor-dashboard .wm-counter {
+  background: var(--wm-track); color: var(--wm-muted); border-radius: 6px;
+  font-size: 12px; line-height: 20px; min-width: 21px; text-align: center;
+}
+#water-monitor-dashboard .wm-counter[data-open] { color: var(--wm-red); background: var(--wm-red-pale); font-weight: 700; }
+#water-monitor-dashboard .wm-open-list { display: grid; gap: 6px; }
+#water-monitor-dashboard .wm-open-list li {
+  display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px;
+  padding: 8px 10px; border-radius: 7px; color: var(--wm-red); background: var(--wm-red-pale);
+}
+#water-monitor-dashboard .wm-open-list li.wm-empty { color: var(--wm-green); background: var(--wm-green-pale); }
+#water-monitor-dashboard .wm-open-list strong { font-size: 13px; }
+#water-monitor-dashboard .wm-open-list span { font-size: 11px; }
+#water-monitor-dashboard .wm-open-list p { width: 100%; font-size: 12px; overflow-wrap: anywhere; }
+#water-monitor-dashboard .wm-metric { padding: 9px 0; }
+#water-monitor-dashboard .wm-metric + .wm-metric { border-top: 1px solid var(--wm-border); }
+#water-monitor-dashboard .wm-metric-label, #water-monitor-dashboard .wm-metric-detail {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 3px 8px; flex-wrap: wrap;
+}
+#water-monitor-dashboard .wm-metric h3 { font-size: 13px; font-weight: 680; }
+#water-monitor-dashboard .wm-readout { font-size: 12px; white-space: nowrap; }
+#water-monitor-dashboard .wm-readout strong { font-size: 15px; }
+#water-monitor-dashboard .wm-percent { margin-inline-start: 5px; font-weight: 730; color: var(--wm-muted); }
+#water-monitor-dashboard [data-tone="near"] .wm-percent { color: var(--wm-amber); }
+#water-monitor-dashboard [data-tone="over"] .wm-percent { color: var(--wm-red); }
+#water-monitor-dashboard .wm-bar { height: 7px; border-radius: 8px; background: var(--wm-track); margin: 5px 0; overflow: hidden; }
+#water-monitor-dashboard .wm-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #1ba978 0%, #48ae66 38%, #d2aa39 62%, #ef882b 80%, #e74758 100%);
+  clip-path: inset(0 calc(100% - var(--wm-progress)) 0 0 round 8px);
+}
+#water-monitor-dashboard [data-paused] .wm-fill { opacity: .48; }
+#water-monitor-dashboard .wm-metric-detail { color: var(--wm-muted); font-size: 11px; }
+#water-monitor-dashboard .wm-metric-state { font-weight: 650; }
+#water-monitor-dashboard [data-tone="over"] .wm-metric-state { color: var(--wm-red); }
+#water-monitor-dashboard [data-tone="near"] .wm-metric-state { color: var(--wm-amber); }
+#water-monitor-dashboard .wm-counts { width: 100%; border-collapse: collapse; text-align: start; }
+#water-monitor-dashboard .wm-counts :is(th, td) { padding: 6px 0; text-align: start; }
+#water-monitor-dashboard .wm-counts thead th { font-size: 11px; color: var(--wm-muted); font-weight: 650; }
+#water-monitor-dashboard .wm-counts tbody :is(th, td) { border-top: 1px solid var(--wm-border); font-size: 12px; }
+#water-monitor-dashboard .wm-counts tbody th { font-weight: 570; }
+#water-monitor-dashboard .wm-counts tr > :last-child { text-align: end; padding-inline-start: 8px; }
+#water-monitor-dashboard .wm-counts td { font-weight: 750; }
+#water-monitor-dashboard .wm-notices li { padding: 8px 0; }
+#water-monitor-dashboard .wm-notices li + li { border-top: 1px solid var(--wm-border); }
+#water-monitor-dashboard .wm-notices strong { display: block; font-size: 12px; font-weight: 670; }
+#water-monitor-dashboard .wm-notice-meta { display: flex; justify-content: space-between; gap: 2px 6px; flex-wrap: wrap; margin-top: 3px; }
+#water-monitor-dashboard .wm-channel { color: var(--wm-blue); background: var(--wm-blue-pale); border-radius: 4px; padding: 1px 5px; font-size: 10px; }
+#water-monitor-dashboard .wm-notices time { color: var(--wm-muted); font-size: 11px; }
+#water-monitor-dashboard .wm-more { border: 0; background: none; color: var(--wm-blue); padding: 5px 0; font: inherit; font-size: 12px; font-weight: 680; }
+@media (max-width: 660px) {
+  #water-monitor-dashboard .wm-columns { grid-template-columns: minmax(0, 1fr); }
+  #water-monitor-dashboard .wm-header { padding: 14px; }
+}
+@media (max-width: 390px) {
+  #water-monitor-dashboard .wm-status > div { padding: 9px 6px; }
+  #water-monitor-dashboard .wm-status strong { font-size: 12px; }
+  #water-monitor-dashboard .wm-panel { padding-inline: 10px; }
+}
+@media (pointer: coarse) {
+  #water-monitor-dashboard :is(select, .wm-more) { min-height: 44px; }
+  #water-monitor-dashboard select { font-size: 16px; }
+}
+
+#water-monitor-dashboard .wm-updated { color: #bfd5e9; font-size: 12px; }
+#water-monitor-dashboard .wm-updated p:not([hidden]) + time:not([hidden]) { display: block; margin-top: 3px; }
+#water-monitor-dashboard .wm-history-since { margin-top: 6px; }
+#water-monitor-dashboard .wm-notices[data-expanded] { max-height: 340px; overflow-y: auto; }
+#water-monitor-dashboard .wm-channel { display: inline-block; margin: 0 3px 3px 0; }
+#water-monitor-dashboard .wm-channel[data-problem] { color: var(--wm-amber); background: var(--wm-amber-pale); }
+#water-monitor-dashboard .wm-notice-text { overflow-wrap: anywhere; }
+#water-monitor-dashboard[data-stale] .wm-fill { opacity: .48; }

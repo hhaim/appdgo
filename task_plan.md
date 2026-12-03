@@ -3,6 +3,10 @@
 ## Goal
 Implement the agreed first Go runtime/backend and entity-control UX. The earlier design review is complete. Track current implementation progress in [implementation phases](docs/implementation-phases.md).
 
+## Follow-up tasks
+
+- [ ] Add a watchdog that reports any operation taking more than 1 second on the G1 event loop. Treat overruns as bugs and split the work into smaller jobs when needed.
+
 ## Phases
 - [x] Phase 1: Plan and setup
 - [x] Phase 2: Inspect dns_monitor and research AppDaemon

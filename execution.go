@@ -90,6 +90,7 @@ func publishEpoch(control chan uint64, epoch uint64) {
 }
 
 func (r *Runtime) replaceExecution() {
+	r.retainDashboardHistory(r.now().In(r.location))
 	oldEpoch := r.epoch
 	r.execution = newExecution(oldEpoch + 1)
 	r.executionLive = false

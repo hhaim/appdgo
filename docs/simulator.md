@@ -24,6 +24,10 @@ The command builds both images, starts both services, and waits for process heal
 7. For the seeded **Sim boiler timer**, turn the boiler on, set **Timer duration** to a whole number of minutes, then toggle **Start boiler timer** off → on. The timer app turns the boiler off at expiry. App controls and status are available under AppDGo's Apps screen.
 8. **Add an entity** creates another simulated entity or replaces an existing entity's state/attributes. Add a new entity ID to AppDGo's Entities watch list or an app's inputs to observe it there.
 
+### Load the app UX examples
+
+The simulator seeds the instances in [`internal/simprofile/instances.yaml`](../internal/simprofile/instances.yaml) on a fresh simulation database. It covers each current app UX: event service, Simple Timer Off, Tunable Playground, Alarm, irrigation, humidity control, inverter AC, and water monitoring. The simulator also seeds the matching `demo_*` Home Assistant entities. To add these examples to an existing simulation, open **Apps → Bulk import YAML**, select that file, review it, and append the instances. The event and timer examples already exist in a fresh simulation, so bulk import skips those IDs and keeps their saved settings. The Alarm example uses its built-in sample dashboard; the other dashboards start with fake sensor readings and build their histories as the simulation runs.
+
 ## Simulate Boiler automation
 
 Open the **Boiler** tab. In the AppDGo simulation, create a **Boiler automation** instance with the [seeded entity IDs](boiler-automation.md#existing-instance-values). It starts by requesting OFF. The separate **Sim boiler timer** demo can control the same switch, so leave its start trigger off when exercising Boiler automation.
@@ -56,7 +60,7 @@ To test **PIR timer off**, configure output `switch.boiler` and interval 1 minut
 
 Both local Compose stacks publish their ports on `127.0.0.1`. For example, `APPDGO_SIM_PORT=8085 HASS_SIM_PORT=8125 ./b run_sim` updates the ports and both browser links. `APPDGO_ADMIN_PASSWORD` enables AppDGo's existing Basic login; the simulator control UI is intended for this local deployment.
 
-The simulator saves entity states and attributes atomically to `/data/home.json`. On first launch, it seeds the standard demo entities, the retained Hebcal state, and the [Boiler simulation entities](boiler-automation.md#existing-instance-values), including `sun.sun`. Older homes gain the missing Boiler and Hebcal inputs without overwriting saved values. Runtime event history is not persisted. AppDGo saves its simulation connection, watch list, and configurable app instances in `/data/appdgo-sim.sqlite`.
+The simulator saves entity states and attributes atomically to `/data/home.json`. On first launch, it seeds the standard demo entities, the retained Hebcal state, the [Boiler simulation entities](boiler-automation.md#existing-instance-values), and fake inputs for the app dashboards, including `sun.sun`. Older homes gain missing demo entities without overwriting saved values. Runtime event history is not persisted. AppDGo saves its simulation connection, watch list, and configurable app instances in `/data/appdgo-sim.sqlite`.
 
 AppDGo seeds a previously unconfigured sim database using its normal runtime APIs. Later launches preserve saved settings and app edits, including deleted or disabled demos. No real configuration or PageFire setup is copied into simulation. Simulated `notify.notify` calls appear as `call_service` events in the local simulator.
 

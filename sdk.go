@@ -55,10 +55,11 @@ type AppSpec struct {
 	Initialize             func(*AppContext) error
 	// PrepareConfig runs in G1 without mutation or I/O. Its returned function
 	// installs an independent typed config after commit, without failure or I/O.
-	PrepareConfig func(json.RawMessage) (func(), error)
-	HTTP          AppHTTPHandler
-	UX            fs.FS // Immutable embedded files, rooted at index.html.
-	Counters      *counters.CounterDbVec
+	PrepareConfig    func(json.RawMessage) (func(), error)
+	HTTP             AppHTTPHandler
+	UX               fs.FS // Immutable embedded files, rooted at index.html.
+	Counters         *counters.CounterDbVec
+	DashboardHistory *DashboardHistory
 }
 type AppInfo struct {
 	Phase           string `json:"phase"`
@@ -77,6 +78,7 @@ type AppInfo struct {
 type appInstance struct {
 	appliedConfig   json.RawMessage
 	appliedRevision int64
+	historySource   string
 	spec            AppSpec
 	generation      uint64
 	initializing    bool
@@ -399,6 +401,7 @@ func (r *Runtime) initializeApps() {
 		a.initialized = true
 		a.initializing = true
 		r.log("app=%s starting app instance name=%q", id, name)
+		r.restoreDashboardHistory(id, a)
 		r.invoke(id, a.generation, func(c *AppContext) {
 			if err := a.spec.Initialize(c); err != nil {
 				r.removeOwned(id)

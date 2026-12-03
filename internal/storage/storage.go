@@ -16,7 +16,7 @@ import (
 
 var ErrConflict = errors.New("settings changed; reload the current revision before saving")
 
-const latestSchemaVersion = 6
+const latestSchemaVersion = 7
 
 type Store struct {
 	DB     *sql.DB
@@ -171,6 +171,27 @@ PRAGMA user_version=4;`)
 instance_id TEXT PRIMARY KEY NOT NULL REFERENCES app_instances(id) ON DELETE CASCADE,
 position INTEGER NOT NULL CHECK(position>=0), hidden INTEGER NOT NULL CHECK(hidden IN (0,1)));
 PRAGMA user_version=6;`)
+		if err == nil {
+			err = tx.Commit()
+		} else {
+			tx.Rollback()
+		}
+		if err != nil {
+			db.Close()
+			return nil, err
+		}
+	}
+	if version < 7 {
+		tx, err := db.Begin()
+		if err != nil {
+			db.Close()
+			return nil, err
+		}
+		_, err = tx.Exec(`CREATE TABLE app_history(
+app_id TEXT PRIMARY KEY NOT NULL REFERENCES app_instances(id) ON DELETE CASCADE,
+version INTEGER NOT NULL CHECK(version>0), source_key TEXT NOT NULL, captured_at INTEGER NOT NULL,
+payload_json TEXT NOT NULL CHECK(length(CAST(payload_json AS BLOB))<=262144 AND json_valid(payload_json)));
+PRAGMA user_version=7;`)
 		if err == nil {
 			err = tx.Commit()
 		} else {

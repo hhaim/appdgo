@@ -176,12 +176,15 @@ func checkBackupSchema(ctx context.Context, db *sql.DB) error {
 	var tables int
 	err := db.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_schema WHERE type = 'table'
 		AND (name IN ('runtime_settings', 'entities') OR (? >= 2 AND name IN ('app_instances', 'pagefire_settings'))
-		OR (? >= 6 AND name = 'dashboard_layout'))`, version, version).Scan(&tables)
+		OR (? >= 6 AND name = 'dashboard_layout') OR (? >= 7 AND name = 'app_history'))`, version, version, version).Scan(&tables)
 	expected := 2
 	if version >= 2 {
 		expected = 4
 	}
 	if version >= 6 {
+		expected++
+	}
+	if version >= 7 {
 		expected++
 	}
 	if err != nil || tables != expected {

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inverter AC dashboard</title>
+  <link rel="stylesheet" href="app.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+<main aria-labelledby="title">
+  <header class="heading">
+    <div>
+      <h1 id="title">Inverter AC</h1>
+      <p id="connection" role="status">Waiting for live readings…</p>
+      <time id="updated" hidden></time>
+    </div>
+    <div id="status" hidden><strong id="mode"></strong><small id="phase"></small></div>
+  </header>
+
+  <div id="snapshot" hidden>
+    <dl class="readings">
+      <div>
+        <dt>Indoor heat index</dt><dd id="indoor"></dd><dd id="indoor-freshness" class="context" hidden></dd>
+        <dt class="outdoor-label">Outdoor heat index</dt><dd id="outdoor" class="outdoor-value"></dd>
+        <dd id="outdoor-freshness" class="context" hidden></dd>
+      </div>
+      <div><dt>24h indoor high</dt><dd id="high"></dd><dd id="high-time" class="context"></dd></div>
+      <div><dt>24h indoor low</dt><dd id="low"></dd><dd id="low-time" class="context"></dd></div>
+    </dl>
+
+    <section class="history" aria-labelledby="history-title">
+      <header class="history-heading">
+        <h2 id="history-title">Last 24 hours</h2>
+        <p id="runtime" class="context"></p>
+      </header>
+      <div class="legend context">
+        <span class="indoor-key">Indoor</span><span class="outdoor-key">Outdoor</span>
+        <span id="limits" class="threshold-key"></span>
+      </div>
+      <svg id="chart" role="img" aria-label="Indoor and outdoor heat indexes with current start thresholds and aligned timelines for reported heating and cooling."></svg>
+      <p id="coverage" class="context" hidden></p>
+      <div id="runs" role="group" aria-label="Recent AC runs"></div>
+      <label id="older" hidden>Older runs <select id="older-runs"></select></label>
+      <dl id="run-detail" aria-live="polite" hidden>
+        <div><dt>Started</dt><dd id="started"></dd></div>
+        <div><dt>Stopped</dt><dd id="stopped"></dd></div>
+        <div><dt>Rechecked</dt><dd id="rechecked"></dd></div>
+      </dl>
+    </section>
+  </div>
+</main>
+</body>
+</html>

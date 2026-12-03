@@ -12,7 +12,7 @@ import (
 const humidityConfig = `{
 	"switch":"switch.fan","sensor":"sensor.humidity","base_sensor":"sensor.baseline","enable":"input_boolean.auto",
 	"input_start":65,"input_stop":55,"baseline_start_ratio":1.2,"baseline_stop_ratio":1.1,
-	"max_time_minutes":1,"cooldown_minutes":1,"quiet_start":"00:00","quiet_end":"06:00"
+	"max_time_minutes":1,"cooldown_minutes":1,"quiet_start":"00:00","quiet_end":"06:00","notify_service":"notify/notify"
 }`
 
 func TestConfigRequiresDistinctStartAndStopThresholds(t *testing.T) {
@@ -49,6 +49,10 @@ func TestHumidityRunStopsForShabbatAndAtRuntimeLimit(t *testing.T) {
 		}
 		h.Advance(300*time.Millisecond, true)
 		h.RequireService("switch", "turn_off", "switch.fan")
+		notice := h.RequireService("notify", "notify", "")
+		if notice.Data["message"] != "Humidity control stopped switch.fan after reaching its 1 minute maximum runtime." {
+			t.Fatalf("unexpected max-runtime notification: %+v", notice.Data)
+		}
 		h.WaitForState("switch.fan", "off")
 	})
 }

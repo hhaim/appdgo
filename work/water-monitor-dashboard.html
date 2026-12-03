@@ -1,0 +1,442 @@
+<section id="water-monitor-poc" aria-label="Water monitor dashboard prototype">
+  <header class="wm-header">
+    <div class="wm-title">
+      <div class="wm-mark"><i data-lucide="droplet" aria-hidden="true"></i></div>
+      <div><p>AppDGo</p><h1>Water monitor</h1></div>
+    </div>
+    <label class="wm-picker">
+      <span>Demo scenario</span>
+      <select id="wm-scenario">
+        <option value="flow">Active burst</option>
+        <option value="both">Both alerts open</option>
+        <option value="quiet">Quiet confirmed</option>
+        <option value="offline">Meter unavailable</option>
+        <option value="away">Away from home</option>
+        <option value="irrigation">Irrigation running</option>
+      </select>
+    </label>
+  </header>
+
+  <div class="wm-body">
+    <p class="wm-sr-only" id="wm-summary" role="status"></p>
+    <section class="wm-status" aria-label="Meter and burst status">
+      <div>
+        <span class="wm-caption">Water meter</span>
+        <strong id="wm-meter" class="wm-indicator"></strong>
+        <span class="wm-detail" id="wm-freshness"></span>
+      </div>
+      <div>
+        <span class="wm-caption">Current burst</span>
+        <strong id="wm-burst"></strong>
+        <span class="wm-detail" id="wm-started"></span>
+      </div>
+      <div>
+        <span class="wm-caption">Home status</span>
+        <strong id="wm-home"></strong>
+        <span class="wm-detail" id="wm-taps"></span>
+      </div>
+    </section>
+
+    <div class="wm-columns">
+      <div class="wm-stack">
+        <section class="wm-panel" aria-labelledby="wm-open-title">
+          <div class="wm-section">
+            <h2 id="wm-open-title">Open issues</h2>
+            <span class="wm-counter" id="wm-open-count"></span>
+          </div>
+          <ul class="wm-open-list" id="wm-open"></ul>
+        </section>
+
+        <section class="wm-panel" aria-labelledby="wm-threshold-title">
+          <div class="wm-section"><h2 id="wm-threshold-title">Threshold progress</h2></div>
+          <div id="wm-metrics"></div>
+        </section>
+      </div>
+
+      <div class="wm-stack">
+        <section class="wm-panel" aria-labelledby="wm-counts-title">
+          <div class="wm-section">
+            <h2 id="wm-counts-title">Issues by type</h2>
+            <select id="wm-period" aria-label="Issue history period">
+              <option value="7">Last 7 days</option>
+              <option value="1">Today</option>
+            </select>
+          </div>
+          <table class="wm-counts">
+            <thead><tr><th scope="col">Issue type</th><th scope="col">Events</th></tr></thead>
+            <tbody id="wm-counts"></tbody>
+          </table>
+        </section>
+
+        <section class="wm-panel" aria-labelledby="wm-notice-title">
+          <div class="wm-section"><h2 id="wm-notice-title">Notifications</h2></div>
+          <ul class="wm-notices" id="wm-notices"></ul>
+          <button type="button" class="wm-more" id="wm-more" aria-controls="wm-notices" aria-expanded="false">Show older notifications</button>
+        </section>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  #water-monitor-poc {
+    color-scheme: light dark;
+    --wm-bg: light-dark(#f2f6fa, #0d1827);
+    --wm-panel: light-dark(#fff, #162435);
+    --wm-ink: light-dark(#12253b, #eaf1fa);
+    --wm-muted: light-dark(#4e6278, #a9bad0);
+    --wm-border: light-dark(#dce5ef, #2b3c53);
+    --wm-track: light-dark(#e9eff5, #304157);
+    --wm-blue: light-dark(#075c96, #8bd1ff);
+    --wm-blue-pale: light-dark(#edf6fc, #123551);
+    --wm-red: light-dark(#a22130, #ffadb6);
+    --wm-red-pale: light-dark(#fff1f2, #3e212d);
+    --wm-amber: light-dark(#8a4708, #ffd094);
+    --wm-amber-pale: light-dark(#fff4e3, #3e2d20);
+    --wm-green: light-dark(#147257, #72dfb7);
+    --wm-green-pale: light-dark(#e8f7f1, #17392f);
+    background: var(--wm-bg);
+    color: var(--wm-ink);
+    border-radius: 14px;
+    overflow: hidden;
+    font: 14px/1.45 system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    text-align: start;
+  }
+  #water-monitor-poc * { box-sizing: border-box; }
+  #water-monitor-poc :is(h1, h2, h3, p, ul) { margin: 0; }
+  #water-monitor-poc ul { list-style: none; padding: 0; }
+  #water-monitor-poc .wm-sr-only {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  #water-monitor-poc .wm-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 14px 20px;
+    padding: 19px 24px;
+    background: linear-gradient(115deg, #10243b, #123753);
+    color: #f9fcff;
+  }
+  #water-monitor-poc .wm-title { display: flex; gap: 12px; align-items: center; }
+  #water-monitor-poc .wm-title p { color: #a9c5df; font-size: 11px; font-weight: 680; }
+  #water-monitor-poc h1 { font-size: clamp(22px, 3.2vw, 29px); line-height: 1.15; font-weight: 720; letter-spacing: -.025em; }
+  #water-monitor-poc .wm-mark {
+    position: relative; display: grid; place-items: center; width: 42px; height: 42px;
+    border-radius: 12px; color: #a6e3ff; background: #255174;
+  }
+  #water-monitor-poc .wm-mark::before {
+    content: ""; width: 13px; height: 13px; border: 2px solid currentColor;
+    border-radius: 0 56% 56% 56%; transform: translateY(2px) rotate(45deg);
+  }
+  #water-monitor-poc .wm-mark:has(svg)::before { display: none; }
+  #water-monitor-poc .wm-mark i:empty { display: none; }
+  #water-monitor-poc .wm-picker { display: grid; gap: 4px; font-size: 11px; font-weight: 650; color: #bfd5e9; }
+  #water-monitor-poc select {
+    max-width: 100%; padding: 6px 8px; border: 1px solid var(--wm-border); border-radius: 7px;
+    background: var(--wm-panel); color: var(--wm-ink); font: inherit; font-size: 12px;
+  }
+  #water-monitor-poc .wm-picker select {
+    color-scheme: dark; min-width: 158px; background: #214663; color: #f9fcff; border-color: #476884;
+  }
+  #water-monitor-poc .wm-body { padding: clamp(10px, 2.4vw, 22px); }
+  #water-monitor-poc .wm-status {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 16px;
+    border: 1px solid var(--wm-border); border-radius: 11px; background: var(--wm-panel);
+  }
+  #water-monitor-poc .wm-status > div { display: grid; align-content: start; gap: 2px; padding: 11px 14px; }
+  #water-monitor-poc .wm-status > div + div { border-inline-start: 1px solid var(--wm-border); }
+  #water-monitor-poc .wm-caption { color: var(--wm-muted); font-weight: 620; font-size: 11px; }
+  #water-monitor-poc .wm-status strong { font-size: 15px; }
+  #water-monitor-poc .wm-detail { color: var(--wm-muted); font-size: 11px; }
+  #water-monitor-poc .wm-indicator { display: flex; align-items: baseline; gap: 6px; }
+  #water-monitor-poc .wm-indicator::before {
+    content: ""; display: inline-block; flex: 0 0 auto; width: 7px; height: 7px;
+    border-radius: 50%; background: var(--wm-green);
+  }
+  #water-monitor-poc .wm-indicator[data-offline]::before { background: var(--wm-amber); }
+  #water-monitor-poc .wm-columns { display: grid; grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr); gap: 16px; }
+  #water-monitor-poc .wm-stack { display: grid; min-width: 0; gap: 16px; align-content: start; }
+  #water-monitor-poc .wm-panel {
+    padding: 13px 15px; min-width: 0; border: 1px solid var(--wm-border);
+    border-radius: 11px; background: var(--wm-panel);
+  }
+  #water-monitor-poc .wm-section {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 5px 8px;
+    min-height: 30px; margin-bottom: 7px;
+  }
+  #water-monitor-poc h2 { font-size: 16px; font-weight: 720; letter-spacing: -.015em; }
+  #water-monitor-poc .wm-counter {
+    background: var(--wm-track); color: var(--wm-muted); border-radius: 6px;
+    font-size: 12px; line-height: 20px; min-width: 21px; text-align: center;
+  }
+  #water-monitor-poc .wm-counter[data-open] { color: var(--wm-red); background: var(--wm-red-pale); font-weight: 700; }
+  #water-monitor-poc .wm-open-list { display: grid; gap: 6px; }
+  #water-monitor-poc .wm-open-list li {
+    display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px;
+    padding: 8px 10px; border-radius: 7px; color: var(--wm-red); background: var(--wm-red-pale);
+  }
+  #water-monitor-poc .wm-open-list li.wm-empty { color: var(--wm-green); background: var(--wm-green-pale); }
+  #water-monitor-poc .wm-open-list strong { font-size: 13px; }
+  #water-monitor-poc .wm-open-list span { font-size: 11px; }
+  #water-monitor-poc .wm-metric { padding: 9px 0; }
+  #water-monitor-poc .wm-metric + .wm-metric { border-top: 1px solid var(--wm-border); }
+  #water-monitor-poc .wm-metric-label, #water-monitor-poc .wm-metric-detail {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 3px 8px; flex-wrap: wrap;
+  }
+  #water-monitor-poc .wm-metric h3 { font-size: 13px; font-weight: 680; }
+  #water-monitor-poc .wm-readout { font-size: 12px; white-space: nowrap; }
+  #water-monitor-poc .wm-readout strong { font-size: 15px; }
+  #water-monitor-poc .wm-percent { margin-inline-start: 5px; font-weight: 730; color: var(--wm-muted); }
+  #water-monitor-poc [data-tone="near"] .wm-percent { color: var(--wm-amber); }
+  #water-monitor-poc [data-tone="over"] .wm-percent { color: var(--wm-red); }
+  #water-monitor-poc .wm-bar { height: 7px; border-radius: 8px; background: var(--wm-track); margin: 5px 0; overflow: hidden; }
+  #water-monitor-poc .wm-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #1ba978 0%, #48ae66 38%, #d2aa39 62%, #ef882b 80%, #e74758 100%);
+    clip-path: inset(0 calc(100% - var(--wm-progress)) 0 0 round 8px);
+  }
+  #water-monitor-poc [data-paused] .wm-fill { opacity: .48; }
+  #water-monitor-poc .wm-metric-detail { color: var(--wm-muted); font-size: 11px; }
+  #water-monitor-poc .wm-metric-state { font-weight: 650; }
+  #water-monitor-poc [data-tone="over"] .wm-metric-state { color: var(--wm-red); }
+  #water-monitor-poc [data-tone="near"] .wm-metric-state { color: var(--wm-amber); }
+  #water-monitor-poc .wm-counts { width: 100%; border-collapse: collapse; text-align: start; }
+  #water-monitor-poc .wm-counts :is(th, td) { padding: 6px 0; text-align: start; }
+  #water-monitor-poc .wm-counts thead th { font-size: 11px; color: var(--wm-muted); font-weight: 650; }
+  #water-monitor-poc .wm-counts tbody :is(th, td) { border-top: 1px solid var(--wm-border); font-size: 12px; }
+  #water-monitor-poc .wm-counts tbody th { font-weight: 570; }
+  #water-monitor-poc .wm-counts tr > :last-child { text-align: end; padding-inline-start: 8px; }
+  #water-monitor-poc .wm-counts td { font-weight: 750; }
+  #water-monitor-poc .wm-notices li { padding: 8px 0; }
+  #water-monitor-poc .wm-notices li[hidden] { display: none; }
+  #water-monitor-poc .wm-notices li + li { border-top: 1px solid var(--wm-border); }
+  #water-monitor-poc .wm-notices strong { display: block; font-size: 12px; font-weight: 670; }
+  #water-monitor-poc .wm-notice-meta { display: flex; justify-content: space-between; gap: 2px 6px; flex-wrap: wrap; margin-top: 3px; }
+  #water-monitor-poc .wm-channel { color: var(--wm-blue); background: var(--wm-blue-pale); border-radius: 4px; padding: 1px 5px; font-size: 10px; }
+  #water-monitor-poc .wm-notices time { color: var(--wm-muted); font-size: 11px; }
+  #water-monitor-poc .wm-more { border: 0; background: none; color: var(--wm-blue); padding: 5px 0; font: inherit; font-size: 12px; font-weight: 680; }
+  @media (max-width: 660px) {
+    #water-monitor-poc .wm-columns { grid-template-columns: minmax(0, 1fr); }
+    #water-monitor-poc .wm-header { padding: 14px; }
+  }
+  @media (max-width: 390px) {
+    #water-monitor-poc .wm-status > div { padding: 9px 6px; }
+    #water-monitor-poc .wm-status strong { font-size: 12px; }
+    #water-monitor-poc .wm-panel { padding-inline: 10px; }
+  }
+  @media (pointer: coarse) {
+    #water-monitor-poc :is(select, .wm-more) { min-height: 44px; }
+    #water-monitor-poc select { font-size: 16px; }
+  }
+</style>
+
+<script>
+(() => {
+  const root = document.getElementById("water-monitor-poc");
+  const byID = (name) => root.querySelector("#wm-" + name);
+  const scenarioSelect = byID("scenario");
+  const periodSelect = byID("period");
+  const more = byID("more");
+  const format = (number) => number.toLocaleString("en-US");
+
+  const issueTypes = {
+    volume: "Burst volume",
+    duration: "Sustained flow",
+    leak: "Possible leak",
+    away: "Unexpected away burst",
+    daily: "Daily limit exceeded",
+    meter: "Meter decrease",
+  };
+  const incidentChannels = "PageFire + Home Assistant";
+  const ha = "Home Assistant";
+  const volumeStart = ["2026-12-03T14:29:00+02:00", "Burst volume alert opened", incidentChannels, "volume"];
+  const durationStart = ["2026-12-03T14:42:00+02:00", "Sustained flow alert opened", incidentChannels, "duration"];
+  const allClear = ["2026-12-03T14:49:00+02:00", "Quiet confirmed · flow ended", incidentChannels];
+  const recent = [
+    ["2026-12-03T09:18:00+02:00", "Possible leak · 4 one-liter bursts", ha, "leak"],
+    ["2026-12-02T16:36:00+02:00", "Daily limit exceeded · 2,180 L", ha, "daily"],
+    ["2026-12-02T11:07:00+02:00", "Sustained flow alert opened", incidentChannels, "duration"],
+    ["2026-12-01T10:52:00+02:00", "Unexpected away burst · 12 L", ha, "away"],
+    ["2026-11-30T14:55:00+02:00", "Burst volume alert opened", incidentChannels, "volume"],
+    ["2026-11-28T07:21:00+02:00", "Burst volume alert opened", incidentChannels, "volume"],
+    ["2026-11-27T18:14:00+02:00", "Sustained flow alert opened", incidentChannels, "duration"],
+  ];
+
+  const flow = {
+    meter: "Reporting",
+    minute: 40,
+    started: "13:52",
+    total: 428,
+    normal: 428,
+    home: "Home",
+    tap: "Irrigation off",
+    away: null,
+    leaks: null,
+    daily: 1248,
+    at: "14:32",
+    open: [volumeStart],
+    events: [volumeStart],
+  };
+  const both = {
+    ...flow, minute: 52, total: 504, normal: 504, daily: 1324, at: "14:44",
+    open: [durationStart, volumeStart], events: [durationStart, volumeStart],
+  };
+  const scenarios = {
+    flow,
+    both,
+    quiet: {
+      ...both, meter: "Quiet", minute: null, started: "", total: null, normal: null, at: "14:49",
+      open: [], events: [allClear, ...both.events],
+    },
+    offline: { ...flow, meter: "Unavailable", paused: true },
+    away: {
+      ...flow, minute: 14, started: "13:06", total: 28, normal: 28, home: "Away", away: 28, leaks: 3,
+      daily: 820, at: "13:20", open: [], events: [],
+    },
+    irrigation: {
+      ...flow, minute: 26, started: "12:04", total: 580, normal: 125, tap: "Irrigation running",
+      irrigation: true, daily: 1086, at: "12:30", open: [], events: [],
+    },
+  };
+
+  const noticeTime = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Jerusalem", hour: "2-digit", minute: "2-digit",
+  });
+  const noticeDate = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Jerusalem", day: "numeric", month: "short",
+  });
+
+  function metric(label, current, limit, unit, hint, state, tone = "", paused = false) {
+    const active = current !== null;
+    const ratio = active ? Math.floor(current / limit * 100) : 0;
+    const percent = Math.min(ratio, 100);
+    const value = active ? format(current) : "—";
+    const limitText = format(limit) + " " + unit;
+    const metricStatus = state || (ratio > 100 ? "Above limit" : ratio === 100 ? "At limit" : ratio >= 75 ? "Near limit" : "Below limit");
+    const metricTone = tone || (ratio > 100 ? "over" : ratio >= 75 ? "near" : "");
+    const barAttributes = active
+      ? `role="progressbar" aria-label="${label}" aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100" aria-valuetext="${value} of ${limitText}, ${ratio}%, ${metricStatus}"`
+      : 'aria-hidden="true"';
+    return `
+      <article class="wm-metric" data-tone="${metricTone}" ${paused ? "data-paused" : ""}>
+        <div class="wm-metric-label">
+          <h3>${label}</h3>
+          <div class="wm-readout"><strong>${value}</strong> / ${limitText}
+            ${active ? `<span class="wm-percent">${ratio}%</span>` : ""}</div>
+        </div>
+        <div class="wm-bar" ${barAttributes}>
+          <div class="wm-fill" style="--wm-progress:${percent}%"></div>
+        </div>
+        <div class="wm-metric-detail"><span>${hint}</span><span class="wm-metric-state">${metricStatus}</span></div>
+      </article>`;
+  }
+
+  function renderThresholds(state) {
+    const { minute, normal, total, daily, away, leaks, paused, irrigation, open } = state;
+    const volumeOpen = open.includes(volumeStart);
+    const durationOpen = open.includes(durationStart);
+    const durationHint = minute === null ? "Starts at the first increase" :
+      (paused ? "Last observed duration" : `Started at ${state.started}`);
+    const rows = [
+      metric("Sustained flow", minute, 50, "min", durationHint,
+        durationOpen ? "Alert open" : paused ? "Paused" : minute === null ? "Idle" : minute >= 50 ? "At limit" : "",
+        durationOpen ? "over" : "", paused),
+      metric("Burst volume", normal, 400, "L", "Outside expected irrigation",
+        volumeOpen ? "Alert open" : normal === null ? "Idle" : paused ? "Last observed" : "",
+        volumeOpen ? "over" : "", paused),
+      metric("Irrigation burst volume", irrigation ? total : null, 800, "L", "Total for a burst that includes irrigation",
+        irrigation ? "" : "Inactive"),
+      metric("Away burst volume", away, 50, "L", "Usage while away with taps off",
+        away === null ? "Inactive" : ""),
+      metric("Possible leak", leaks, 4, "bursts", "One-liter bursts during this away period",
+        leaks === null ? "Inactive" : ""),
+      metric("Daily usage", daily, 2000, "L", "Checked and reset at sunset",
+        paused ? "Last observed" : "", "", paused),
+    ];
+    byID("metrics").innerHTML = rows.join("");
+  }
+
+  function render() {
+    const state = scenarios[scenarioSelect.value];
+    byID("meter").textContent = state.meter;
+    byID("meter").toggleAttribute("data-offline", Boolean(state.paused));
+    byID("freshness").textContent = `${state.paused ? "Last valid reading" : "Sample reading"} · ${state.at}`;
+    byID("burst").textContent = state.total === null ? "No active burst" : `${format(state.total)} L total`;
+    byID("started").textContent = state.total === null ? "Fresh reading confirmed quiet" :
+      (state.paused ? "Awaiting a fresh reading" : `Started ${state.started}`);
+    byID("home").textContent = state.home;
+    byID("taps").textContent = state.tap;
+    byID("open-count").textContent = state.open.length;
+    byID("open-count").toggleAttribute("data-open", state.open.length > 0);
+    byID("open").innerHTML = state.open.length
+      ? state.open.map(([date, , , type]) => `<li><strong>${issueTypes[type]}</strong>
+          <span>Open since ${noticeTime.format(new Date(date))}${state.paused ? " · awaiting telemetry" : ""}</span></li>`).join("")
+      : '<li class="wm-empty"><strong>No open issues</strong></li>';
+
+    renderThresholds(state);
+
+    const events = [...state.events, ...recent];
+    const visibleDays = Number(periodSelect.value);
+    const firstDay = visibleDays === 1 ? "2026-12-03" : "2026-11-27";
+    const counts = Object.fromEntries(Object.keys(issueTypes).map((type) => [type, 0]));
+    for (const [date, , , type] of events) {
+      if (type && date.slice(0, 10) >= firstDay) counts[type]++;
+    }
+    byID("counts").innerHTML = Object.entries(issueTypes).map(([type, label]) =>
+      `<tr><th scope="row">${label}</th><td>${counts[type]}</td></tr>`).join("");
+
+    const expanded = more.getAttribute("aria-expanded") === "true";
+    byID("notices").innerHTML = events.map(([date, label, channel], index) => {
+      const timestamp = new Date(date);
+      const day = date.startsWith("2026-12-03") ? "Today" : noticeDate.format(timestamp);
+      return `<li ${!expanded && index >= 3 ? "hidden" : ""}><strong>${label}</strong>
+        <div class="wm-notice-meta"><span class="wm-channel">${channel}</span>
+          <time datetime="${date}">${day}, ${noticeTime.format(timestamp)}</time></div></li>`;
+    }).join("");
+  }
+
+  function setExpanded(expanded) {
+    more.setAttribute("aria-expanded", String(expanded));
+    more.textContent = expanded ? "Show fewer notifications" : "Show older notifications";
+  }
+
+  function applySaved(saved) {
+    const { scenario, period } = saved?.modelContent ?? {};
+    if (Object.hasOwn(scenarios, scenario)) scenarioSelect.value = scenario;
+    if (period === "7" || period === "1") periodSelect.value = period;
+    setExpanded(saved?.privateContent?.expanded === true);
+    render();
+  }
+
+  function save() {
+    window.openai?.setWidgetState?.({
+      modelContent: { scenario: scenarioSelect.value, period: periodSelect.value },
+      privateContent: { expanded: more.getAttribute("aria-expanded") === "true" },
+    })?.catch(() => {});
+  }
+
+  scenarioSelect.addEventListener("change", () => {
+    render();
+    const state = scenarios[scenarioSelect.value];
+    const labels = state.open.map(([, , , type]) => issueTypes[type]).join(", ");
+    const openSummary = labels ? `Open issues: ${labels}` : "No open issues";
+    byID("summary").textContent = `${scenarioSelect.selectedOptions[0].text}. ${openSummary}.`;
+    save();
+  });
+  periodSelect.addEventListener("change", () => {
+    render();
+    save();
+  });
+  more.addEventListener("click", () => {
+    setExpanded(more.getAttribute("aria-expanded") !== "true");
+    render();
+    save();
+  });
+  window.addEventListener("openai:set_globals", (event) => {
+    if (event.detail?.globals?.widgetState) applySaved(event.detail.globals.widgetState);
+  });
+  applySaved(window.openai?.widgetState);
+})();
+</script>

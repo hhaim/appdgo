@@ -12,6 +12,8 @@ import (
 type burst struct {
 	id        string
 	startedAt time.Time
+	firstAt   time.Time
+	elapsed   time.Duration
 	liters    int64
 	normal    int64
 	away      int64
@@ -29,9 +31,14 @@ type app struct {
 	durationAlert incident
 	dailyLiters   int64
 	leakBursts    int
+	lastMeterAt   time.Time
+	history       dashboardHistory
 }
 
 func (a *app) initialize(c *appdgo.AppContext) error {
+	if a.history.since.IsZero() {
+		a.history.since, _ = c.Now()
+	}
 	// PageFire may still have an incident from before this app instance started.
 	a.volumeAlert = newIncident("water")
 	a.durationAlert = newIncident("water-total")
@@ -85,6 +92,7 @@ func (a *app) observeMeter(c *appdgo.AppContext, state appdgo.StateSnapshot) {
 	}
 	previous, continuous := a.reading, a.observing
 	a.reading, a.observing = reading, true
+	a.lastMeterAt = state.ReceivedAt
 	quietElapsed := a.awaitingQuiet
 	if timer, err := a.quiet.Info(c); err == nil {
 		quietElapsed = !state.ReceivedAt.Before(timer.Deadline)
@@ -92,7 +100,7 @@ func (a *app) observeMeter(c *appdgo.AppContext, state appdgo.StateSnapshot) {
 	if previous >= 0 && reading < previous {
 		a.flow.startedAt = time.Time{}
 		_ = c.Inc("water_meter_discontinuities_total", 1)
-		c.Log("Water meter %s decreased from %d L to %d L. The baseline was reset.", a.config.Meter, previous, reading)
+		a.reportNotice(c, meterIssue, fmt.Sprintf("Water meter %s decreased from %d L to %d L. The baseline was reset.", a.config.Meter, previous, reading))
 		a.armQuiet(c)
 		return
 	}
@@ -131,6 +139,7 @@ func (a *app) observeFlow(c *appdgo.AppContext, delta int64) {
 	}
 	if a.flow.id == "" {
 		a.flow.id = rand.Text()
+		a.flow.firstAt = now
 		c.Log("water burst started meter=%s first_increase=%d L", a.config.Meter, delta)
 	}
 	if a.flow.startedAt.IsZero() {
@@ -144,21 +153,25 @@ func (a *app) observeFlow(c *appdgo.AppContext, delta int64) {
 			a.flow.away += delta
 		}
 	}
-	var summary string
+	var rule, summary string
 	switch {
 	case a.flow.away > a.config.AwayLimit:
+		rule = awayRule
 		summary = fmt.Sprintf("Water use reached %d L while the home was marked as away, exceeding the %d L limit.", a.flow.away, a.config.AwayLimit)
 	case a.flow.normal > a.config.BurstLimit:
+		rule = normalRule
 		summary = fmt.Sprintf("Water use outside expected irrigation reached %d L, exceeding the %d L limit.", a.flow.normal, a.config.BurstLimit)
 	case a.flow.liters > a.flow.normal && a.flow.liters > a.config.IrrigationLimit:
+		rule = irrigationRule
 		summary = fmt.Sprintf("A burst that included irrigation used %d L, exceeding the %d L limit.", a.flow.liters, a.config.IrrigationLimit)
 	}
 	if summary != "" {
-		a.startIncident(c, &a.volumeAlert, summary)
+		a.startIncident(c, &a.volumeAlert, volumeIssue, rule, summary)
 	}
 	flowLimit := time.Duration(a.config.DurationMinutes) * time.Minute
-	if elapsed := now.Sub(a.flow.startedAt); elapsed >= flowLimit {
-		a.startIncident(c, &a.durationAlert, fmt.Sprintf("The water meter reported increasing use over %s, reaching the configured flow limit of %s.", elapsed.Round(time.Second), flowLimit))
+	a.flow.elapsed = now.Sub(a.flow.startedAt)
+	if a.flow.elapsed >= flowLimit {
+		a.startIncident(c, &a.durationAlert, durationIssue, durationRule, fmt.Sprintf("The water meter reported increasing use over %s, reaching the configured flow limit of %s.", a.flow.elapsed.Round(time.Second), flowLimit))
 	}
 }
 
@@ -194,9 +207,8 @@ func (a *app) quietElapsed(c *appdgo.AppContext) {
 
 func (a *app) finishBurst(c *appdgo.AppContext) {
 	a.cancelQuiet(c)
-	a.stopIncident(c, &a.volumeAlert)
-	a.stopIncident(c, &a.durationAlert)
 	finished := a.flow
+	clear := a.finishIncidents(c, finished)
 	a.flow = burst{}
 	if finished.liters == 0 {
 		return
@@ -204,17 +216,20 @@ func (a *app) finishBurst(c *appdgo.AppContext) {
 	c.Log("water burst completed meter=%s volume=%d L away_unexplained=%d L", a.config.Meter, finished.liters, finished.away)
 	_ = c.Inc("water_bursts_completed_total", 1)
 	pulse(c, a.config.BurstOutput, finished.liters)
+	if clear != nil && a.config.XiaomiGatewayMAC != "" {
+		playAllClearRingtone(c, a.config.XiaomiGatewayMAC, clear)
+	}
 	if !a.isAway(c) || finished.away != finished.liters {
 		return
 	}
 	if finished.liters > 1 {
-		c.Log("Water meter %s recorded a %d L burst while away with the irrigation taps off.", a.config.Meter, finished.liters)
+		a.reportNotice(c, awayIssue, fmt.Sprintf("Water meter %s recorded a %d L burst while away with the irrigation taps off.", a.config.Meter, finished.liters))
 		return
 	}
 	pulse(c, a.config.LeakOutput, 1)
 	a.leakBursts++
 	if a.leakBursts > a.config.LeakageBursts {
-		c.Log("Possible water leak at %s. The meter recorded %d one-liter bursts while away, exceeding the tolerance of %d.", a.config.Meter, a.leakBursts, a.config.LeakageBursts)
+		a.reportNotice(c, leakIssue, fmt.Sprintf("Possible water leak at %s. The meter recorded %d one-liter bursts while away, exceeding the tolerance of %d.", a.config.Meter, a.leakBursts, a.config.LeakageBursts))
 		a.leakBursts = 0
 	}
 }

@@ -3,9 +3,11 @@ package cwbirrigation
 import (
 	"appdgo"
 	"appdgo/ada"
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"fmt"
+	"io/fs"
+	"slices"
 	"strings"
 	"time"
 )
@@ -13,9 +15,19 @@ import (
 //go:embed config.meta.yaml
 var metadata []byte
 
+//go:embed dashboard/*
+var dashboardAssets embed.FS
+
+const (
+	defaultEVRateSensor = "sensor.wb_irrigation_fao56"
+	defaultRainSensor   = "sensor.wb_irrigation_rain_day"
+)
+
 type config struct {
 	Enabled       string             `json:"enabled"`
 	WaterMeter    string             `json:"water_meter"`
+	EVRateSensor  string             `json:"ev_rate_sensor"`
+	RainSensor    string             `json:"rain_total_sensor"`
 	Temperature   float64            `json:"m_temp_celsius"`
 	DaylightHours float64            `json:"m_temp_hours"`
 	MinRunMinutes float64            `json:"minimum_run_minutes"`
@@ -51,11 +63,31 @@ func Type() appdgo.AppType {
 			return appdgo.AppSpec{}, err
 		}
 		a := &app{config: cfg, taps: make([]tapState, len(cfg.Taps))}
+		dependencies := cfg.dependencies()
+		var optional []string
+		for _, entity := range []string{cfg.EVRateSensor, cfg.RainSensor} {
+			if !slices.Contains(dependencies, entity) {
+				dependencies = append(dependencies, entity)
+				optional = append(optional, entity)
+			}
+		}
+		historySources := []string{cfg.RainSensor}
+		for _, tap := range cfg.Taps {
+			historySources = append(historySources, tap.Switch, tap.Queue)
+		}
 		return appdgo.AppSpec{
-			ID: id, Title: "Weather-based irrigation", ReadDependencies: cfg.dependencies(),
-			ObserveUnavailable: true, Initialize: a.initialize, PrepareConfig: a.prepareConfig,
+			ID: id, Title: "Weather-based irrigation", ReadDependencies: dependencies,
+			AllowUnavailableReadDependencies: optional, ObserveUnavailable: true,
+			Initialize: a.initialize, PrepareConfig: a.prepareConfig, HTTP: a.handleHTTP,
+			DashboardHistory: &appdgo.DashboardHistory{
+				Version: 1, Source: strings.Join(historySources, "\x00"), Snapshot: a.snapshotHistory, Restore: a.restoreHistory,
+			},
 		}, nil
 	})
+	if err != nil {
+		panic(err)
+	}
+	typ.Dashboard, err = fs.Sub(dashboardAssets, "dashboard")
 	if err != nil {
 		panic(err)
 	}
@@ -66,6 +98,12 @@ func decode(raw json.RawMessage) (config, error) {
 	var cfg config
 	if err := appdgo.DecodeConfig(raw, &cfg); err != nil {
 		return config{}, err
+	}
+	if cfg.EVRateSensor == "" {
+		cfg.EVRateSensor = defaultEVRateSensor
+	}
+	if cfg.RainSensor == "" {
+		cfg.RainSensor = defaultRainSensor
 	}
 	durations := make(map[string]durationOverride, len(cfg.Durations))
 	for _, duration := range cfg.Durations {

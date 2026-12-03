@@ -1,0 +1,118 @@
+instances:
+  # These two IDs and configs match the standard apps seeded by the sim profile.
+  - id: sim-event
+    name: Sim event → kitchen light
+    type: event-service
+    enabled: true
+    schema_version: 1
+    config:
+      event_type: appdgo_activate
+      entity_id: light.kitchen
+      domain: light
+      service: turn_on
+
+  - id: sim-timer
+    name: Sim boiler timer
+    type: simple-timer-off
+    enabled: true
+    schema_version: 1
+    config:
+      input_start: input_boolean.start
+      input_time: input_number.minutes
+      switchs: [switch.boiler]
+
+  - id: sim-tunables
+    name: Sim tunable playground
+    type: tunable-playground
+    enabled: true
+    schema_version: 1
+    config: {}
+
+  - id: sim-alarm-preview
+    name: Sim alarm dashboard preview
+    type: alarm
+    enabled: true
+    schema_version: 1
+    config: {}
+
+  - id: sim-irrigation
+    name: Sim weather-based irrigation
+    type: cwb-irrigation
+    enabled: true
+    schema_version: 1
+    config:
+      enabled: input_boolean.demo_irrigation_enabled
+      water_meter: sensor.demo_water_meter
+      ev_rate_sensor: sensor.demo_ev_rate
+      rain_total_sensor: sensor.demo_rain_total
+      m_temp_celsius: 31
+      m_temp_hours: 13
+      minimum_run_minutes: 0.2
+      notify_on_open: false
+      taps:
+        - name: Front garden
+          switch: switch.demo_irrigation_front
+          start_time: "04:00"
+          days: [1, 2, 3, 4, 5, 6, 7]
+          queue_sensor: sensor.demo_irrigation_front_queue
+          manual_duration_helper: input_number.demo_irrigation_front_manual
+          weekly_duration_helper: input_number.demo_irrigation_front_weekly
+
+  - id: sim-humidity
+    name: Sim bathroom humidity switch
+    type: humidity-switch
+    enabled: true
+    schema_version: 1
+    config:
+      switch: switch.demo_bathroom_fan
+      sensor: sensor.demo_bathroom_humidity
+      base_sensor: sensor.demo_house_humidity
+      enable: input_boolean.demo_humidity_enabled
+      input_start: 75
+      input_stop: 65
+      baseline_start_ratio: 1.15
+      baseline_stop_ratio: 1.1
+      max_time_minutes: 30
+      cooldown_minutes: 10
+      quiet_start: "00:00"
+      quiet_end: "06:00"
+
+  - id: sim-inverter-ac
+    name: Sim inverter AC dashboard
+    type: inverter-ac-app
+    enabled: true
+    schema_version: 1
+    config:
+      climate_entity: climate.demo_living_room
+      input: input_boolean.demo_ac_request
+      enable: input_boolean.demo_ac_enabled
+      sensor_inside: sensor.demo_indoor_heat_index
+      sensor_outside: sensor.demo_outdoor_heat_index
+      default: comfort
+      recheck_minutes: 60
+      off_pause_minutes: 5
+      sensor_max_age_minutes: 10
+      profiles:
+        - name: comfort
+          cool: {midpoint: 23, half_band: 0.5, setpoint: 23}
+          heat: {midpoint: 21, half_band: 0.5, setpoint: 22}
+
+  - id: sim-water-monitor
+    name: Sim water monitor dashboard
+    type: water-monitor
+    enabled: true
+    schema_version: 1
+    config:
+      sensor_water_total: sensor.demo_water_meter
+      sensor_water_leak_detector: variable.demo_water_leak
+      sensor_water_bursts: variable.demo_water_burst
+      presence_entity: person.demo_resident
+      taps_switchs: [switch.demo_irrigation_front]
+      max_day: 2000
+      max_burst_l0: 400
+      max_burst_l1: 800
+      max_away_burst_liters: 50
+      watchdog_duration_min: 50
+      watchdog_leakage_ticks: 3
+      flow_quiet_seconds: 180
+      tap_grace_seconds: 120

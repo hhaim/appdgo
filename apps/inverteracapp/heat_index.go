@@ -13,7 +13,7 @@ type heatIndex struct {
 	needsUpdate bool
 }
 
-func (h *heatIndex) listen(c *appdgo.AppContext, evaluate func(*appdgo.AppContext)) error {
+func (h *heatIndex) listen(c *appdgo.AppContext, evaluate func(*appdgo.AppContext), history *heatHistory) error {
 	h.needsUpdate = !h.sourcesUsable(c)
 	if _, err := c.ListenState(appdgo.StateSpec{Entity: h.entity, Attribute: "all"}, func(c *appdgo.AppContext, event appdgo.StateChange) {
 		_, valid := numericState(event.New)
@@ -23,6 +23,7 @@ func (h *heatIndex) listen(c *appdgo.AppContext, evaluate func(*appdgo.AppContex
 		} else {
 			h.liveUpdate = event.New.ReceivedAt
 		}
+		history.observe(event.New.ReceivedAt, event.New)
 		evaluate(c)
 	}); err != nil {
 		return err
