@@ -13,9 +13,9 @@ Create **PIR timer off** (`pir-timer-off`) from App instances. It turns off one 
 ## Logic
 
 - A genuine OFF-to-active transition starts a full interval and clears the activity bit. Both old and new states must be usable; unknown/unavailable recovery and enabled climate mode changes are ignored.
-- Each individual PIR off-to-on transition sets the bit during a countdown if the positive schedule permits it. Omit the schedule to allow PIR at any time. The shared weekly schedule model checks start-inclusive/end-exclusive windows at the PIR event's time.
+- Each individual PIR off-to-on or on-to-off transition sets the bit during a countdown if the schedule permits it. Omit the schedule to allow PIR at any time. The shared weekly schedule model checks start-inclusive/end-exclusive windows at the PIR event's time.
 - At expiry, the turn-off callback checks `ctx.IsSaturday()` once. During Shabbat it clears the bit, skips OFF and returns without rearming any timer.
-- Otherwise, a set activity bit on an active output starts a fresh interval. When OFF is still needed, the SDK verifier requests it and checks again five seconds later. Only the countdown or the verifier has an armed timer, so they never overlap.
+- For an active output, accepted activity starts a fresh interval even if the schedule closed since the event. A usable PIR that is still ON also starts a fresh interval if the schedule permits PIR at expiry. This protects occupancy pulses that span one or more full countdowns. When OFF is needed, the SDK verifier requests it and checks again five seconds later. Only the countdown or the verifier has an armed timer, so they never overlap.
 - Observed OFF stops the timer immediately. Otherwise retry at five-second intervals, with one initial request and at most three retries. After the last verification, stop and log a latched error. A genuine active-to-OFF transition clears the failure.
 - Startup/reconnect starts a fresh interval if the synchronized output is active. The same Shabbat guard applies when that interval expires. Entering Shabbat never forces the device off.
 

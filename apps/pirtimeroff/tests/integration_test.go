@@ -37,7 +37,7 @@ func waitPIRPhase(t *testing.T, r *appdgo.Runtime, phase string) {
 	testsupport.WaitFor(t, func() bool { return pirStatus(t, r).Phase == phase })
 }
 
-func TestPIRTimerOffActivityBitAndIndividualRisingEdges(t *testing.T) {
+func TestPIRTimerOffActivityBitAndIndividualEdges(t *testing.T) {
 	config := pirtimeroff.Config{Entity: "light.room", DurationMinutes: 15, PIREntities: []string{"binary_sensor.a", "binary_sensor.b"}}
 	h := newPIRTimerHarness(t, time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC), config, "off", "off")
 	h.SetObservedState("binary_sensor.a", "on")
@@ -48,8 +48,8 @@ func TestPIRTimerOffActivityBitAndIndividualRisingEdges(t *testing.T) {
 	waitPIRPhase(t, h.Runtime, "countdown")
 	deadline := pirStatus(t, h.Runtime).Timer.Deadline
 	h.SetObservedState("binary_sensor.a", "off")
-	if pirStatus(t, h.Runtime).Activity {
-		t.Fatal("falling edge set the activity bit")
+	if status := pirStatus(t, h.Runtime); !status.Activity || !status.Timer.Deadline.Equal(deadline) {
+		t.Fatal("falling edge did not latch activity or moved the current deadline", status)
 	}
 	h.Advance(time.Minute, true)
 	h.SetObservedState("binary_sensor.a", "on")
@@ -71,7 +71,12 @@ func TestPIRTimerOffActivityBitAndIndividualRisingEdges(t *testing.T) {
 	if pirStatus(t, h.Runtime).Activity || h.HA.ServiceCount.Load() != 0 {
 		t.Fatal("second sensor did not extend the interval")
 	}
-	// Remaining ON is not a new rising edge; the next idle interval expires.
+	h.SetObservedState("binary_sensor.a", "off")
+	h.SetObservedState("binary_sensor.b", "off")
+	h.Advance(15*time.Minute+200*time.Millisecond, true)
+	if status := pirStatus(t, h.Runtime); status.Activity || status.Phase != "countdown" || h.HA.ServiceCount.Load() != 0 {
+		t.Fatal("falling edges did not extend the countdown", status)
+	}
 	h.Advance(15*time.Minute+200*time.Millisecond, true)
 	waitPIRPhase(t, h.Runtime, "idle")
 	call := <-h.HA.ServiceCalls

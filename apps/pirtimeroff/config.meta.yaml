@@ -15,14 +15,14 @@ fields:
   pir_entities:
     type: entity_list
     label: PIR sensors
-    help: Binary sensors or existing PIR groups. Each individual off-to-on transition sets the activity bit while a countdown is running and the PIR schedule permits it.
+    help: Binary sensors or existing PIR groups. Both ON and OFF transitions count as activity during a countdown when the PIR schedule permits it. An ON sensor at expiry also extends the timer if the schedule permits it then.
     apply: restart
     ui: {widget: entity_multi_picker, section: fixed, domains: [binary_sensor, group]}
   duration_minutes:
     type: integer
     required: true
     label: Turn-off interval
-    help: Motion sets a bit. At expiry the bit is cleared and starts another full interval; otherwise the output is turned off. Changes affect the next interval.
+    help: At expiry, accepted PIR activity or an allowed PIR still ON starts another full interval. Otherwise the output is turned off. Changes affect the next interval.
     default: 15
     minimum: 15
     maximum: 30

@@ -45,7 +45,7 @@ func (a *app) initialize(c *appdgo.AppContext) error {
 		return err
 	}
 	for _, entity := range a.config.PIREntities {
-		if _, err := c.ListenState(appdgo.StateSpec{Entity: entity, Old: "off", New: "on", UsableOnly: true}, a.motion); err != nil {
+		if _, err := c.ListenPower(entity, appdgo.PowerBothEdges, a.motion); err != nil {
 			return err
 		}
 	}
@@ -88,8 +88,29 @@ func (a *app) pirPermitted(c *appdgo.AppContext) bool {
 func (a *app) motion(c *appdgo.AppContext, event appdgo.StateChange) {
 	if a.phase == countdown && a.pirPermitted(c) {
 		a.activity = true
-		c.Log("PIR timer off: PIR activity entity=%s PIR=%s; restart requested at interval expiry", a.config.Entity, event.EntityID)
+		c.Log("PIR timer off: PIR activity entity=%s PIR=%s %s->%s; restart requested at interval expiry", a.config.Entity, event.EntityID, event.Old.Value, event.New.Value)
 	}
+}
+
+func (a *app) shouldExtend(c *appdgo.AppContext) bool {
+	output, _ := c.GetState(a.config.Entity)
+	if appdgo.PowerState(output) != appdgo.PowerOn {
+		return false
+	}
+	if a.activity {
+		c.Log("PIR timer off: timer expired entity=%s; restarting timer due to PIR activity", a.config.Entity)
+		return true
+	}
+	if a.pirPermitted(c) {
+		for _, entity := range a.config.PIREntities {
+			state, err := c.GetState(entity)
+			if err == nil && appdgo.PowerState(state) == appdgo.PowerOn {
+				c.Log("PIR timer off: timer expired entity=%s PIR=%s state=%s; restarting timer", a.config.Entity, entity, state.Value)
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (a *app) startInterval(c *appdgo.AppContext) {
@@ -112,13 +133,9 @@ func (a *app) intervalElapsed(c *appdgo.AppContext) {
 		a.activity, a.phase = false, idle
 		return
 	}
-	if a.activity {
-		state, _ := c.GetState(a.config.Entity)
-		if appdgo.PowerState(state) == appdgo.PowerOn {
-			c.Log("PIR timer off: timer expired entity=%s; restarting timer due to PIR activity", a.config.Entity)
-			a.startInterval(c)
-			return
-		}
+	if a.shouldExtend(c) {
+		a.startInterval(c)
+		return
 	}
 	a.activity, a.phase = false, verifyingOff
 	if err := a.verification.TurnOff(c); err != nil {

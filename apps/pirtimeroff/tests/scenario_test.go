@@ -25,6 +25,16 @@ func TestPIRTimerOffScenarios(t *testing.T) {
 		Entity: "switch.room", PIREntities: []string{"binary_sensor.room_motion"}, DurationMinutes: 15,
 	}
 	motion := config.PIREntities[0]
+	assertRearmed := func(t *testing.T, h *testsupport.SystemHarness, previous time.Time) time.Time {
+		t.Helper()
+		status := pirStatus(t, h.Runtime)
+		earliest := previous.Add(interval)
+		if status.Timer == nil || status.Timer.Deadline.Before(earliest) || status.Timer.Deadline.After(earliest.Add(dispatchWindow)) {
+			t.Fatalf("expected a full interval after %s, got timer %+v", previous, status.Timer)
+		}
+		assertPIRScenarioCountdown(t, h, status.Timer.Deadline, false)
+		return status.Timer.Deadline
+	}
 
 	t.Run("AutoOff", func(t *testing.T) {
 		h := newPIRTimerHarness(t, start, config, "off", "off")
@@ -39,7 +49,7 @@ func TestPIRTimerOffScenarios(t *testing.T) {
 		t.Logf("%s output OFF → ON; observed OFF after the %s deadline and one turn_off request", start.Format(time.TimeOnly), deadline.Format(time.TimeOnly))
 	})
 
-	t.Run("MotionExtendsAtExpiry", func(t *testing.T) {
+	t.Run("LongPulseExtendsThroughItsFallingEdge", func(t *testing.T) {
 		h := newPIRTimerHarness(t, start, config, "off", "off")
 		h.SetObservedState(config.Entity, "on")
 		firstDeadline := start.Add(interval)
@@ -49,13 +59,18 @@ func TestPIRTimerOffScenarios(t *testing.T) {
 		assertPIRScenarioCountdown(t, h, firstDeadline, true)
 
 		h.Advance(interval-motionDelay+dispatchWindow, true)
-		secondDeadline := firstDeadline.Add(interval)
-		assertPIRScenarioCountdown(t, h, secondDeadline, false)
+		secondDeadline := assertRearmed(t, h, firstDeadline)
 		h.Advance(interval-dispatchWindow-tick, true)
 		assertPIRScenarioCountdown(t, h, secondDeadline, false)
 		h.Advance(tick+dispatchWindow, true)
+		thirdDeadline := assertRearmed(t, h, secondDeadline)
+
+		h.SetObservedState(motion, "off")
+		assertPIRScenarioCountdown(t, h, thirdDeadline, true)
+		h.Advance(interval+dispatchWindow, true)
+		assertRearmed(t, h, thirdDeadline)
+		h.Advance(interval+dispatchWindow, true)
 		assertPIRScenarioOff(t, h)
-		t.Logf("%s PIR OFF → ON; countdown extended at the %s deadline; observed output OFF after the %s deadline", start.Add(motionDelay).Format(time.TimeOnly), firstDeadline.Format(time.TimeOnly), secondDeadline.Format(time.TimeOnly))
 	})
 
 	t.Run("CrashRecovery", func(t *testing.T) {
@@ -105,8 +120,12 @@ func TestPIRTimerOffScenarios(t *testing.T) {
 		h.Advance(newDeadline.Sub(oldDeadline)-tick, true)
 		assertPIRScenarioCountdown(t, h, newDeadline, false)
 		h.Advance(tick+dispatchWindow, true)
+		rearmedDeadline := assertRearmed(t, h, newDeadline)
+		h.SetObservedState(motion, "off")
+		h.Advance(interval+dispatchWindow, true)
+		assertRearmed(t, h, rearmedDeadline)
+		h.Advance(interval+dispatchWindow, true)
 		assertPIRScenarioOff(t, h)
-		t.Logf("%s runtime stopped; %s restarted from saved config; output still ON at old deadline %s and observed OFF after the %s deadline", crashAt.Format(time.TimeOnly), restartAt.Format(time.TimeOnly), oldDeadline.Format(time.TimeOnly), newDeadline.Format(time.TimeOnly))
 	})
 }
 
