@@ -23,7 +23,7 @@ func (h *heatIndex) listen(c *appdgo.AppContext, evaluate func(*appdgo.AppContex
 		} else {
 			h.liveUpdate = event.New.ReceivedAt
 		}
-		history.observe(event.New.ReceivedAt, event.New)
+		history.observe(event.New.ReceivedAt, h.reported(c, event.New))
 		evaluate(c)
 	}); err != nil {
 		return err
@@ -33,6 +33,7 @@ func (h *heatIndex) listen(c *appdgo.AppContext, evaluate func(*appdgo.AppContex
 			if _, valid := numericState(event.New); !valid {
 				h.needsUpdate = true
 				h.liveUpdate = time.Time{}
+				history.observe(event.New.ReceivedAt, nil)
 			}
 		}); err != nil {
 			return err
@@ -51,13 +52,20 @@ func (h *heatIndex) sourcesUsable(c *appdgo.AppContext) bool {
 	return true
 }
 
-func (h *heatIndex) read(c *appdgo.AppContext, now time.Time, maxAge time.Duration) (float64, bool) {
-	if h.needsUpdate || !h.sourcesUsable(c) {
-		return 0, false
+func (h *heatIndex) reported(c *appdgo.AppContext, state appdgo.StateSnapshot) *float64 {
+	if h.needsUpdate || !h.sourcesUsable(c) || state.Attributes["sampled_at"] == "" {
+		return nil
 	}
+	if value, valid := numericState(state); valid {
+		return &value
+	}
+	return nil
+}
+
+func (h *heatIndex) read(c *appdgo.AppContext, now time.Time, maxAge time.Duration) (float64, bool) {
 	state, _ := c.GetState(h.entity)
-	value, valid := numericState(state)
-	if !valid {
+	value := h.reported(c, state)
+	if value == nil {
 		return 0, false
 	}
 	// Cache hydration stamps ReceivedAt with the current time, even for restored data.
@@ -72,7 +80,7 @@ func (h *heatIndex) read(c *appdgo.AppContext, now time.Time, maxAge time.Durati
 		}
 	}
 	age := now.Sub(updated)
-	return value, !updated.IsZero() && age >= 0 && age <= maxAge
+	return *value, !updated.IsZero() && age >= 0 && age <= maxAge
 }
 
 func numericState(state appdgo.StateSnapshot) (float64, bool) {

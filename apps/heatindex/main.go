@@ -7,6 +7,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const fallbackSamples = "fallback_samples_total"
@@ -25,15 +26,15 @@ func (a *app) initialize(c *appdgo.AppContext) error {
 		}
 	}
 	c.Log("Heat index: initialized temperature=%s humidity=%s output=%s", a.config.Temp, a.config.Hum, a.config.Out)
-	a.publish(c)
+	a.publish(c, false)
 	return nil
 }
 
 func (a *app) inputChanged(c *appdgo.AppContext, _ appdgo.StateChange) {
-	a.publish(c)
+	a.publish(c, true)
 }
 
-func (a *app) publish(c *appdgo.AppContext) {
+func (a *app) publish(c *appdgo.AppContext, live bool) {
 	temp, tempValid := readNumber(c, a.config.Temp, 25.0)
 	hum, humValid := readNumber(c, a.config.Hum, 50.0)
 	if !tempValid || !humValid {
@@ -46,9 +47,28 @@ func (a *app) publish(c *appdgo.AppContext) {
 		c.LogError("Heat index: calculate "+a.config.Out, fmt.Errorf("result is nonfinite for temperature=%g humidity=%g", temp, hum))
 		return
 	}
-	// AppDaemon sent the destination's existing attributes along with the value.
+	// Retain the destination's attributes. A fallback or newly computed startup
+	// value is unverified until a source sends a live update.
 	output, _ := c.GetState(a.config.Out)
-	write := appdgo.StateWrite{State: strconv.FormatFloat(value, 'f', 1, 64), Attributes: output.Attributes}
+	state := strconv.FormatFloat(value, 'f', 1, 64)
+	attrs := output.Attributes
+	if attrs == nil {
+		attrs = make(map[string]any)
+	}
+	sampledAt, _ := attrs["sampled_at"].(string)
+	if !tempValid || !humValid || !output.Usable || output.Value != state {
+		sampledAt = ""
+	}
+	if live && tempValid && humValid {
+		now, err := c.Now()
+		if err != nil {
+			c.LogError("Heat index: read sample time", err)
+			return
+		}
+		sampledAt = now.UTC().Format(time.RFC3339Nano)
+	}
+	attrs["sampled_at"] = sampledAt
+	write := appdgo.StateWrite{State: state, Attributes: attrs}
 	if _, err := c.SetState(a.config.Out, write, a.writeCompleted); err != nil {
 		c.LogError("Heat index: submit write to "+a.config.Out, err)
 	}

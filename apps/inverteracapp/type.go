@@ -143,14 +143,15 @@ func finite(value float64) bool { return !math.IsNaN(value) && !math.IsInf(value
 
 func newSpec(id string, cfg config) appdgo.AppSpec {
 	a := &app{config: cfg, phase: idle, scheduleRule: -1}
-	dependencies := []string{cfg.ClimateEntity, cfg.Input, cfg.Enable, cfg.SensorInside, cfg.SensorOutside}
+	sensors := []string{cfg.SensorInside, cfg.SensorOutside}
 	for _, source := range append(slices.Clone(cfg.SensorInsideSources), cfg.SensorOutsideSources...) {
-		if !slices.Contains(dependencies, source) {
-			dependencies = append(dependencies, source)
+		if !slices.Contains(sensors, source) {
+			sensors = append(sensors, source)
 		}
 	}
 	return appdgo.AppSpec{
-		ID: id, Title: "Inverter AC", ReadDependencies: dependencies, ObserveUnavailable: true,
+		ID: id, Title: "Inverter AC", ReadDependencies: append([]string{cfg.ClimateEntity, cfg.Input, cfg.Enable}, sensors...),
+		AllowUnavailableReadDependencies: sensors, ObserveUnavailable: true,
 		Initialize: a.initialize, PrepareConfig: a.prepareConfig, HTTP: a.handleHTTP,
 		DashboardHistory: &appdgo.DashboardHistory{
 			Version: 1, Source: strings.Join([]string{cfg.ClimateEntity, cfg.SensorInside, cfg.SensorOutside}, "\x00"),

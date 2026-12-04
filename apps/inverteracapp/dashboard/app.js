@@ -206,9 +206,9 @@
     text("phase", [phases[snapshot.phase], snapshot.requested_profile].filter(Boolean).join(" · "));
     for (const name of ["indoor", "outdoor"]) {
       const reading = snapshot[name];
-      text(name, temperature(reading.current));
-      text(`${name}-freshness`, reading.current === null ? "Unavailable" : "Awaiting fresh reading for control");
-      get(`${name}-freshness`).hidden = reading.fresh;
+      text(name, reading.current === null ? "Unknown" : temperature(reading.current));
+      text(`${name}-freshness`, "Awaiting fresh reading for control");
+      get(`${name}-freshness`).hidden = reading.current === null || reading.fresh;
     }
     for (const extreme of ["high", "low"]) {
       const reading = snapshot.indoor[extreme];

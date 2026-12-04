@@ -3,6 +3,7 @@ package inverteracapp_test
 import (
 	"appdgo"
 	"appdgo/apps/inverteracapp"
+	"appdgo/internal/storage"
 	"appdgo/internal/testsupport"
 	"appdgo/internal/web"
 	"encoding/json"
@@ -50,6 +51,99 @@ type dashboardStatus struct {
 		StopReason string `json:"stop_reason"`
 		Start      *dashboardCheck
 		Recheck    *dashboardCheck
+	}
+}
+
+func TestDashboardRestoresHistoryWhileBasementSensorsRecover(t *testing.T) {
+	const id = "basement-ac"
+	start := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	path := filepath.Join(t.TempDir(), "inverter.sqlite")
+	ha := testsupport.NewHA(t, map[string]string{
+		"climate.ac": "off", "input_boolean.manual": "off", "input_boolean.enabled": "on",
+		"sensor.indoor": "30", "sensor.outdoor": "31", "sensor.temperature": "29", "sensor.humidity": "55",
+	})
+	h, stop := testsupport.StartSystemHarness(t, path, start, ha)
+	ctx := t.Context()
+	if err := h.Runtime.RegisterType(ctx, inverteracapp.Type()); err != nil {
+		t.Fatal(err)
+	}
+	config := strings.Replace(inverterConfig, `"sensor_inside":"sensor.indoor"`,
+		`"sensor_inside":"sensor.indoor","sensor_inside_sources":["sensor.temperature","sensor.humidity"]`, 1)
+	op, err := h.Runtime.SaveInstance(ctx, appdgo.InstanceInput{
+		ID: id, Type: "inverter-ac-app", Name: "Basement AC", Enabled: true, Config: json.RawMessage(config),
+	}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result := testsupport.WaitOperation(t, h.Runtime, op); result.Status != "completed" {
+		t.Fatal(result)
+	}
+	testsupport.Connect(t, h.Runtime, ha, "Asia/Jerusalem")
+	testsupport.WaitAppReady(t, h.Runtime, id)
+	h.SuspendKeepalive()
+	h.Advance(time.Hour-time.Minute, true)
+	h.SetObservedState("sensor.indoor", "32")
+	h.Advance(time.Minute, true)
+	db, err := storage.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	testsupport.WaitFor(t, func() bool {
+		history, err := db.LoadAppHistory()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return history[id].CapturedAt.Equal(start.Add(time.Hour))
+	})
+	stop()
+
+	ha.SetState("sensor.temperature", "unknown")
+	ha.SetState("sensor.humidity", "unknown")
+	ha.SetState("input_boolean.manual", "on")
+	restarted, _ := testsupport.StartSystemHarness(t, path, start.Add(90*time.Minute), ha)
+	if err := restarted.Runtime.RegisterType(ctx, inverteracapp.Type()); err != nil {
+		t.Fatal(err)
+	}
+	testsupport.WaitAppReady(t, restarted.Runtime, id)
+	restarted.SuspendKeepalive()
+	read := func() dashboardStatus {
+		t.Helper()
+		response, err := restarted.Runtime.RequestApp(ctx, id, appdgo.AppRequest{Method: http.MethodGet, Path: "dashboard-status"})
+		var status dashboardStatus
+		if err != nil || response.Status != http.StatusOK || json.Unmarshal(response.Body, &status) != nil {
+			t.Fatalf("dashboard response: %s (%v)", response.Body, err)
+		}
+		return status
+	}
+	status := read()
+	points := status.Indoor.Points
+	if status.Indoor.Current != nil || status.Indoor.Fresh || status.Indoor.High == nil || status.Indoor.High.Value != 32 ||
+		len(points) != 3 || points[2][1] != nil {
+		t.Fatalf("expected an unknown indoor reading with saved history and a gap: %+v", status.Indoor)
+	}
+
+	restarted.SetObservedState("sensor.indoor", "34") // A derived value while its sources are missing.
+	restarted.SetObservedState("sensor.outdoor", "31")
+	restarted.SetObservedState("sensor.temperature", "29")
+	restarted.SetObservedState("sensor.humidity", "55")
+	restarted.Advance(time.Second, true)
+	if status := read(); status.Indoor.Current != nil || status.Indoor.Fresh || !status.Outdoor.Fresh || ha.ServiceCount.Load() != 0 {
+		t.Fatalf("a cached or fallback reading was used before a new indoor sample: %+v", status)
+	}
+	restarted.SetObservedState("sensor.indoor", "34") // The recovered value may round to the same number.
+	restarted.RequireService("climate", "set_temperature", "climate.ac")
+	status = read()
+	if status.Indoor.Current == nil || *status.Indoor.Current != 34 || !status.Indoor.Fresh {
+		t.Fatalf("expected the new indoor reading: %+v", status.Indoor)
+	}
+
+	restarted.Advance(time.Second, true)
+	restarted.SetObservedState("sensor.humidity", "unavailable")
+	status = read()
+	points = status.Indoor.Points
+	if status.Indoor.Current != nil || status.Indoor.Fresh || points[len(points)-1][1] != nil {
+		t.Fatalf("expected a new gap after losing a source: %+v", status.Indoor)
 	}
 }
 

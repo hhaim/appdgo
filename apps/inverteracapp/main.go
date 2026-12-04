@@ -80,11 +80,11 @@ func (a *app) initialize(c *appdgo.AppContext) error {
 		{&a.inside, &a.history.inside},
 		{&a.outside, &a.history.outside},
 	} {
-		state, _ := c.GetState(sensor.index.entity)
-		sensor.history.observe(now, state)
 		if err := sensor.index.listen(c, a.evaluate, sensor.history); err != nil {
 			return err
 		}
+		state, _ := c.GetState(sensor.index.entity)
+		sensor.history.observe(now, sensor.index.reported(c, state))
 	}
 	manual, _ := c.GetState(a.config.Input)
 	a.manualOn = appdgo.PowerState(manual) == appdgo.PowerOn

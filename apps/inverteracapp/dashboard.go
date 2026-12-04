@@ -23,8 +23,7 @@ type heatReading struct {
 
 type heatHistory []heatReading
 
-func (h *heatHistory) observe(at time.Time, state appdgo.StateSnapshot) {
-	value := reportedNumber(state)
+func (h *heatHistory) observe(at time.Time, value *float64) {
 	points := h.window(at.Add(-dashboardWindow))
 	if len(points) > 0 {
 		last := points[len(points)-1].Value
@@ -42,14 +41,6 @@ func (h *heatHistory) observe(at time.Time, state appdgo.StateSnapshot) {
 func (h heatHistory) window(start time.Time) heatHistory {
 	i := sort.Search(len(h), func(i int) bool { return h[i].At.After(start) })
 	return h[max(0, i-1):]
-}
-
-func reportedNumber(state appdgo.StateSnapshot) *float64 {
-	value, valid := numericState(state)
-	if !valid {
-		return nil
-	}
-	return &value
 }
 
 type modeObservation struct {
@@ -112,10 +103,9 @@ func (h *dashboardHistory) restore(now, capturedAt time.Time, payload json.RawMe
 	h.inside, h.outside, h.modes = saved.Inside.window(start), saved.Outside.window(start), saved.Modes
 	h.modes = h.modeWindow(start)
 	if capturedAt.Before(now) {
-		unknown := appdgo.StateSnapshot{}
-		h.inside.observe(capturedAt, unknown)
-		h.outside.observe(capturedAt, unknown)
-		h.observeClimate(capturedAt, unknown, idle)
+		h.inside.observe(capturedAt, nil)
+		h.outside.observe(capturedAt, nil)
+		h.observeClimate(capturedAt, appdgo.StateSnapshot{}, idle)
 	}
 	return nil
 }
@@ -266,8 +256,8 @@ func (a *app) handleHTTP(c *appdgo.AppContext, request appdgo.AppRequest) (appdg
 	}{
 		AsOf: now, WindowStart: start, Timezone: now.Location().String(), Phase: a.phase,
 		Mode: observedMode(climate), Requested: requested, Limits: a.profile(name).limits(),
-		Indoor:  a.history.inside.summary(start, reportedNumber(inside), insideFresh, true),
-		Outdoor: a.history.outside.summary(start, reportedNumber(outside), outsideFresh, false),
+		Indoor:  a.history.inside.summary(start, a.inside.reported(c, inside), insideFresh, true),
+		Outdoor: a.history.outside.summary(start, a.outside.reported(c, outside), outsideFresh, false),
 		Modes:   a.history.modeWindow(start),
 	}
 	for {
