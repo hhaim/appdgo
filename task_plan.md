@@ -6,6 +6,15 @@ Implement the agreed first Go runtime/backend and entity-control UX. The earlier
 ## Follow-up tasks
 
 - [ ] Add a watchdog that reports any operation taking more than 1 second on the G1 event loop. Treat overruns as bugs and split the work into smaller jobs when needed.
+- [ ] Add a Grafana dashboard for app counters with a tab per app type and a consistent view across all its instances; create a skill that builds one Grafana JSON dashboard and pushes it to Grafana.
+- [ ] Add an app that watches water and fire sensors and raises high-severity alerts.
+- [ ] Add an app for local SolarEdge integration.
+- [x] Deliver the [Home Assistant MCP bridge](docs/home-assistant-mcp-bridge-design.md) through AppDGo using its saved HA URL and token.
+  - [x] Add bounded, read-only AppDGo API queries and register the tools in `appdgo-mcp`.
+  - [x] Install the AppDGo Home Assistant skill with browser use as the last resort.
+  - [x] Verify Codex can list the SolarEdge sensor registry and read recorded history through the bridge against a fixture.
+  - [x] Verified live through Codex MCP and the deployed AppDGo server. Queried both SolarEdge integrations, found 50 registered sensors, and checked a 24-hour history window for every sensor.
+- [ ] Create a skill for publishing a new app, using YAML as the source of truth, merging its configuration, adding tunables, and asking the user what changes they want.
 
 ## Phases
 - [x] Phase 1: Plan and setup

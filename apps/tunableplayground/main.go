@@ -5,6 +5,7 @@ package tunableplayground
 import (
 	"appdgo"
 	"appdgo/ada"
+	"appdgo/counters"
 	_ "embed"
 	"encoding/json"
 )
@@ -48,8 +49,14 @@ func Type() appdgo.AppType {
 }
 
 func New(id string, cfg Config) appdgo.AppSpec {
+	var updates uint64
+	db := counters.NewCounterDb("playground")
+	db.Add(counters.NewRec("live_config_updates_total", "Changed tunable configurations applied to a running instance.", "events", &updates))
+	stats := counters.NewCounterDbVec("tunable_playground")
+	stats.Add(db)
 	return appdgo.AppSpec{
 		ID: id, Title: "Tunable playground",
+		Counters:   stats,
 		Initialize: func(*appdgo.AppContext) error { return nil },
 		Recreate:   func() (appdgo.AppSpec, error) { return New(id, cfg), nil },
 		PrepareConfig: func(raw json.RawMessage) (func(), error) {
@@ -57,7 +64,10 @@ func New(id string, cfg Config) appdgo.AppSpec {
 			if err := appdgo.DecodeConfig(raw, &next); err != nil {
 				return nil, err
 			}
-			return func() { cfg = next }, nil
+			return func() {
+				cfg = next
+				updates++
+			}, nil
 		},
 		HTTP: func(_ *appdgo.AppContext, request appdgo.AppRequest) (appdgo.AppResponse, error) {
 			if request.Path != "status" {

@@ -234,3 +234,9 @@ Docker was stopped. Equivalent native one-app/five-entity measurements on M4 Pro
 ## Project handoff and Boiler simulation — 2026-11-20
 
 - See [PROJECT_STATE.md](PROJECT_STATE.md) for the canonical checkout, app decisions, and simulator setup. The Boiler tab and seed entities are integrated with the retained Hebcal state and events used by PIR timer off.
+
+## Grafana dashboard for app counters — 2026-12-06
+
+- The **AppDGo Instances** dashboard has a tab per app type and a consistent view across its instances. Each of the 22 registered types supplies `apps/<app-name>/grafana.json` with counters, totals over the selected range, and a rate for a representative operational metric.
+- The [Grafana publisher skill](.agent/skills/grafana-app-dashboards/SKILL.md) builds one schema v2 dashboard JSON and can push it to the Grafana configured in `.env`. It updates the same `appdgo-instances` dashboard UID on subsequent runs.
+- VictoriaMetrics scrapes the existing authenticated `/metrics` endpoint. The [design](docs/grafana-app-counters-design.md) covers publication, configuration, retention and verification. Use the [scrape job example](examples/monitoring/appdgo-scrape.yml) on VictoriaMetrics or `vmagent`.

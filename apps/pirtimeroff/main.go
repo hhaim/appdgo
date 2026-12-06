@@ -30,6 +30,12 @@ type app struct {
 }
 
 func (a *app) initialize(c *appdgo.AppContext) error {
+	if err := c.AddCount("off_confirmed_total", "PIR timer shutoffs confirmed after an OFF request attempt."); err != nil {
+		return err
+	}
+	if err := c.AddCount("off_verification_failures_total", "PIR timer OFF verification cycles that ended with an error."); err != nil {
+		return err
+	}
 	verification, err := appdgo.NewOffVerification(a.config.Entity, appdgo.EnsureOffOptions{
 		RetryDelay: offRetryDelay, MaxAttempts: maxOffAttempts,
 		BeforeRetry: a.mayTurnOff, Request: a.requestOff,
@@ -169,10 +175,13 @@ func (a *app) requestOff(c *appdgo.AppContext, check appdgo.OffCheck) {
 	}
 }
 
-func (a *app) verificationFinished(_ *appdgo.AppContext, result appdgo.EnsureOffResult) {
+func (a *app) verificationFinished(c *appdgo.AppContext, result appdgo.EnsureOffResult) {
 	a.activity, a.phase, a.lastError = false, idle, ""
 	if result.Err != nil {
 		a.phase, a.lastError = failed, result.Err.Error()
+		_ = c.Inc("off_verification_failures_total", 1)
+	} else if result.Confirmed && result.Attempts > 0 {
+		_ = c.Inc("off_confirmed_total", 1)
 	}
 }
 

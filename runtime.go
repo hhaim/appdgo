@@ -115,6 +115,7 @@ type Runtime struct {
 	done              chan struct{}
 	ctx               context.Context
 	settings          model.Settings
+	hassReads         chan struct{}
 	status            Status
 	entities          map[string]Entity
 	operations        map[string]Operation
@@ -211,6 +212,7 @@ func NewWithBackup(databasePath, backupDir, profile string) (*Runtime, error) {
 	r.notifyResults = make(chan notificationResult, r.commandLimits.MaxOutstanding)
 	r.stateWriteJobs = make(chan hass.StateWriteJob, r.commandLimits.MaxOutstanding)
 	r.stateWriteResults = make(chan hass.StateWriteResult, r.commandLimits.MaxOutstanding)
+	r.hassReads = make(chan struct{}, 4)
 	r.bootID = cryptorand.Text()
 	r.location = time.UTC
 	if s.Revision > 0 {

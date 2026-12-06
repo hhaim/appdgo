@@ -6,6 +6,8 @@ Use the [disabled instance manifest](examples/water-monitor-instance.json) to im
 
 Open an enabled water monitor instance in **Dashboards**. The dashboard refreshes every two seconds and uses the applied instance limits. The duration bar shows elapsed time while the meter is reporting. A fresh positive reading must confirm the threshold before a sustained-flow issue opens. The dashboard holds locally detected issues open until a fresh reading confirms quiet, and shows the last observed values during a meter outage.
 
+![Live Water monitor dashboard showing threshold progress, issue counts, and recent meter notifications](screenshots/water-monitor-dashboard.jpg)
+
 The **Today** and **Last 7 days** counts use calendar days in the timezone configured when the instance started. A volume issue counts once per burst whether the normal, irrigation, or away limit triggered it. Start attempts and retries share one history entry per issue. Confirmed quiet records a separate all-clear for an alerted burst. The notification feed shows the latest 50 entries within the seven-day window and reports each channel's submission or acknowledgement status. An acknowledgement means the service accepted the request. The dashboard resumes counts and notifications from hourly SQLite checkpoints after AppDGo restarts, carries forward in-memory history on reconnect, and shows the latest observation gap. PageFire keeps its own incident and delivery history.
 
 | Input | How the app uses it |

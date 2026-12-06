@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "app_type": "heat-app",
+  "title": "HeatApp",
+  "counters": [
+    {
+      "metric": "appdgo_app_dynamic_heat_output_starts_total",
+      "description": "Observed HeatApp output transitions from OFF to ON."
+    },
+    {
+      "metric": "appdgo_app_dynamic_heat_output_stops_total",
+      "description": "Observed HeatApp output transitions from ON to OFF."
+    },
+    {
+      "metric": "appdgo_app_dynamic_heat_command_exhaustion_total",
+      "description": "HeatApp output targets unconfirmed after exhausting retries."
+    }
+  ],
+  "panels": [
+    {
+      "id": "heat-output-starts-total",
+      "title": "Observed output starts",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_heat_output_starts_total{app_type=\"heat-app\"}[$__range])"
+    },
+    {
+      "id": "heat-output-stops-total",
+      "title": "Observed output stops",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_heat_output_stops_total{app_type=\"heat-app\"}[$__range])"
+    },
+    {
+      "id": "heat-command-exhaustion-total",
+      "title": "Output verification exhausted",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_heat_command_exhaustion_total{app_type=\"heat-app\"}[$__range])"
+    },
+    {
+      "id": "heat-output-starts-rate",
+      "title": "Output cycle start rate",
+      "type": "timeseries",
+      "unit": "suffix: starts/h",
+      "query_mode": "range",
+      "query": "3600 * rate(appdgo_app_dynamic_heat_output_starts_total{app_type=\"heat-app\"}[1h])"
+    }
+  ]
+}

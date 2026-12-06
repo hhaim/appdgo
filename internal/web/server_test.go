@@ -72,13 +72,13 @@ func TestAPIRequiresAuthenticationAndSameOriginMutations(t *testing.T) {
 	}
 
 	remote := (&Server{Runtime: r, ListenPort: "8080", AllowRemoteHosts: true}).Handler()
-	req = httptest.NewRequest(http.MethodGet, "http://hass:8084/", nil)
+	req = httptest.NewRequest(http.MethodGet, "http://appdgo.example.test:18084/", nil)
 	w = httptest.NewRecorder()
 	remote.ServeHTTP(w, req)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "AppDGo") {
 		t.Fatalf("passwordless LAN UI: %d %s", w.Code, w.Body.String())
 	}
-	req = httptest.NewRequest(http.MethodPost, "http://hass:8084/api/entities", strings.NewReader(`{"entity_id":"light.remote"}`))
+	req = httptest.NewRequest(http.MethodPost, "http://appdgo.example.test:18084/api/entities", strings.NewReader(`{"entity_id":"light.remote"}`))
 	req.Header.Set("X-AppdGo", "1")
 	req.Header.Set("Origin", "http://elsewhere.example")
 	w = httptest.NewRecorder()

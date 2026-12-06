@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "app_type": "heat-index",
+  "title": "Heat index",
+  "counters": [
+    {
+      "metric": "appdgo_app_dynamic_fallback_samples_total",
+      "description": "Heat index calculations using a fallback temperature or humidity."
+    },
+    {
+      "metric": "appdgo_app_runtime_state_writes_total",
+      "description": "Admitted HA representation state writes."
+    }
+  ],
+  "panels": [
+    {
+      "id": "fallback-samples-total",
+      "title": "Fallback calculations",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_fallback_samples_total{app_type=\"heat-index\"}[$__range])"
+    },
+    {
+      "id": "state-writes-total",
+      "title": "Admitted sensor writes",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_runtime_state_writes_total{app_type=\"heat-index\"}[$__range])"
+    },
+    {
+      "id": "fallback-samples-rate",
+      "title": "Fallback calculation rate",
+      "type": "timeseries",
+      "unit": "suffix: samples/h",
+      "query_mode": "range",
+      "query": "3600 * rate(appdgo_app_dynamic_fallback_samples_total{app_type=\"heat-index\"}[1h])"
+    }
+  ]
+}

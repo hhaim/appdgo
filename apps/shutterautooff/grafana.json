@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "app_type": "shutter-auto-off",
+  "title": "Shutter auto off",
+  "counters": [
+    {
+      "metric": "appdgo_app_dynamic_open_requests_total",
+      "description": "Shutter group ON requests queued with Home Assistant."
+    },
+    {
+      "metric": "appdgo_app_dynamic_close_requests_total",
+      "description": "Shutter group OFF requests queued with Home Assistant."
+    },
+    {
+      "metric": "appdgo_app_dynamic_actions_skipped_total",
+      "description": "Schedule actions skipped because the app was disabled or an input state was unusable."
+    }
+  ],
+  "panels": [
+    {
+      "id": "open-requests-total",
+      "title": "Open requests",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_open_requests_total{app_type=\"shutter-auto-off\"}[$__range])"
+    },
+    {
+      "id": "close-requests-total",
+      "title": "Close requests",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_close_requests_total{app_type=\"shutter-auto-off\"}[$__range])"
+    },
+    {
+      "id": "actions-skipped-total",
+      "title": "Actions skipped",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_actions_skipped_total{app_type=\"shutter-auto-off\"}[$__range])"
+    },
+    {
+      "id": "close-requests-rate",
+      "title": "Shutter close request rate",
+      "type": "timeseries",
+      "unit": "suffix: requests/day",
+      "query_mode": "range",
+      "query": "86400 * rate(appdgo_app_dynamic_close_requests_total{app_type=\"shutter-auto-off\"}[24h])"
+    }
+  ]
+}

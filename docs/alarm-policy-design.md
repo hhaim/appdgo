@@ -2,6 +2,12 @@
 
 The alarm uses presence, PIR activity, and the night window to arm. Each armed mode has disarm rule trees and zone paths that select alert levels. The AppDGo JSON configuration has four sections, `zones`, `timers`, `levels`, and `policy`.
 
+## Dashboard example
+
+This example uses simulated data. The alarm is armed in Day mode and shows an L3 countdown, the trigger path, and recent activity by zone.
+
+![Alarm dashboard showing an L3 countdown, the trigger path, and zone activity](screenshots/alarm-dashboard.png)
+
 ## Home Assistant inputs
 
 | Zone | Area | PIR count |

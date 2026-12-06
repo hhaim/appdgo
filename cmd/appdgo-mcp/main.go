@@ -111,6 +111,7 @@ func (b *bridge) server() *mcp.Server {
 			"For a request to make an AC automation a bit hotter or colder, preview_tune can resolve the active mode and profile. " +
 			"Apply only when the user has asked for the change, using the exact preview fields. Report the result and its timing.",
 	})
+	b.addHassTools(server)
 	b.addTunableTools(server)
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "list_ac_apps", Description: "Find AppDGo AC automations by name or room.",

@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "app_type": "water-monitor",
+  "title": "Water monitor",
+  "counters": [
+    {
+      "metric": "appdgo_app_dynamic_water_liters_total",
+      "description": "Liters measured from increases in the cumulative meter."
+    },
+    {
+      "metric": "appdgo_app_dynamic_water_bursts_completed_total",
+      "description": "Bursts completed after a quiet meter interval."
+    },
+    {
+      "metric": "appdgo_app_dynamic_water_meter_discontinuities_total",
+      "description": "Meter outages and decreases that broke continuous observation."
+    }
+  ],
+  "panels": [
+    {
+      "id": "water-liters-total",
+      "title": "Water measured",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_water_liters_total{app_type=\"water-monitor\"}[$__range])",
+      "unit": "suffix: L"
+    },
+    {
+      "id": "water-bursts-completed-total",
+      "title": "Water bursts completed",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_water_bursts_completed_total{app_type=\"water-monitor\"}[$__range])"
+    },
+    {
+      "id": "water-meter-discontinuities-total",
+      "title": "Water meter discontinuities",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_water_meter_discontinuities_total{app_type=\"water-monitor\"}[$__range])"
+    },
+    {
+      "id": "water-liters-rate",
+      "title": "Water usage rate",
+      "type": "timeseries",
+      "unit": "suffix: L/h",
+      "query_mode": "range",
+      "query": "3600 * rate(appdgo_app_dynamic_water_liters_total{app_type=\"water-monitor\"}[1h])"
+    }
+  ]
+}

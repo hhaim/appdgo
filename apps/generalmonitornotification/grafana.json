@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "app_type": "general-monitor-notification",
+  "title": "General Monitor Notification",
+  "counters": [
+    {
+      "metric": "appdgo_app_dynamic_issues_detected_total",
+      "description": "Rule and sensor episodes opened."
+    },
+    {
+      "metric": "appdgo_app_dynamic_issues_recovered_total",
+      "description": "Open episodes cleared by a valid observation."
+    },
+    {
+      "metric": "appdgo_app_dynamic_rule_inputs_unavailable_total",
+      "description": "Rule and sensor pairs entering an unavailable state."
+    },
+    {
+      "metric": "appdgo_app_dynamic_notifications_acknowledged_total",
+      "description": "Opening and recovery messages acknowledged per route."
+    },
+    {
+      "metric": "appdgo_app_dynamic_notification_attempt_failures_total",
+      "description": "Notification attempts rejected or left without a confirmed receipt."
+    }
+  ],
+  "panels": [
+    {
+      "id": "issues-detected-total",
+      "title": "Rule episodes opened",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_issues_detected_total{app_type=\"general-monitor-notification\"}[$__range])"
+    },
+    {
+      "id": "issues-recovered-total",
+      "title": "Rule episodes cleared",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_issues_recovered_total{app_type=\"general-monitor-notification\"}[$__range])"
+    },
+    {
+      "id": "rule-inputs-unavailable-total",
+      "title": "Rule inputs becoming unavailable",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_rule_inputs_unavailable_total{app_type=\"general-monitor-notification\"}[$__range])"
+    },
+    {
+      "id": "notifications-acknowledged-total",
+      "title": "Notifications acknowledged",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_notifications_acknowledged_total{app_type=\"general-monitor-notification\"}[$__range])"
+    },
+    {
+      "id": "notification-attempt-failures-total",
+      "title": "Notification attempt failures",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_notification_attempt_failures_total{app_type=\"general-monitor-notification\"}[$__range])"
+    },
+    {
+      "id": "issues-detected-rate",
+      "title": "Rule episode opening rate",
+      "type": "timeseries",
+      "unit": "suffix: episodes/day",
+      "query_mode": "range",
+      "query": "86400 * rate(appdgo_app_dynamic_issues_detected_total{app_type=\"general-monitor-notification\"}[24h])"
+    }
+  ]
+}

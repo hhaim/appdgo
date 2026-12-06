@@ -11,6 +11,7 @@ import (
 	"appdgo/apps/eventaction"
 	"appdgo/apps/eventservice"
 	"appdgo/apps/gatewayringtone"
+	"appdgo/apps/generalmonitornotification"
 	"appdgo/apps/heatapp"
 	"appdgo/apps/heatindex"
 	"appdgo/apps/humidityswitch"
@@ -22,13 +23,14 @@ import (
 	"appdgo/apps/shutterautooff"
 	"appdgo/apps/simpletimeroff"
 	"appdgo/apps/simpletimeroffv2"
+	"appdgo/apps/solaredgemonitor"
 	"appdgo/apps/tunableplayground"
 	"appdgo/apps/watermonitor"
 	"context"
 )
 
 func RegisterTypes(ctx context.Context, runtime *appdgo.Runtime) error {
-	for _, definition := range []appdgo.AppType{simpletimeroff.Type(), simpletimeroffv2.Type(), eventservice.Type(), eventaction.Type(), gatewayringtone.Type(), tunableplayground.Type(), pirtimeroff.Type(), outdoorlampwithpir.Type(), boilerautomation.Type(), cwbirrigation.Type(), watermonitor.Type(), heatapp.Type(), heatindex.Type(), humidityswitch.Type(), inverteracapp.Type(), shabbatnotice.Type(), shutterautooff.Type(), basebuttonlistener.Type(), lightapp.Type(), alarm.Type()} {
+	for _, definition := range []appdgo.AppType{simpletimeroff.Type(), simpletimeroffv2.Type(), eventservice.Type(), eventaction.Type(), gatewayringtone.Type(), tunableplayground.Type(), pirtimeroff.Type(), outdoorlampwithpir.Type(), boilerautomation.Type(), cwbirrigation.Type(), watermonitor.Type(), heatapp.Type(), heatindex.Type(), humidityswitch.Type(), inverteracapp.Type(), shabbatnotice.Type(), shutterautooff.Type(), basebuttonlistener.Type(), lightapp.Type(), alarm.Type(), solaredgemonitor.Type(), generalmonitornotification.Type()} {
 		if err := runtime.RegisterType(ctx, definition); err != nil {
 			return err
 		}

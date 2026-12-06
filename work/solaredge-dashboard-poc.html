@@ -1,0 +1,271 @@
+<div id="solar-dashboard-poc" class="viz-dotted-background">
+  <div class="solar-preview">
+    <p class="sample-label">SolarEdge dashboard POC <span>Sample data · 6 Dec 2026</span></p>
+    <div class="dashboard-states">
+      <section class="dashboard-card" aria-label="All-clear dashboard example">
+        <header class="card-header">
+          <div class="inverter">
+            <span class="device-icon"><i data-lucide="sun" aria-hidden="true"></i></span>
+            <div><h2>SolarEdge Monitor</h2><p>SE15K inverter</p></div>
+          </div>
+          <span class="status clear"><i data-lucide="circle-check" aria-hidden="true"></i>All clear</span>
+        </header>
+        <dl class="counters">
+          <div><dt>Open now</dt><dd>0</dd></div>
+          <div><dt>Issues · 7 days</dt><dd>0</dd></div>
+          <div><dt>Escalated · 7 days</dt><dd>0</dd></div>
+        </dl>
+        <div class="log">
+          <div class="log-header"><h3>Issue log</h3><span>Last 5 · Past 7 days</span></div>
+          <table aria-label="Issue log for the all-clear dashboard">
+            <thead><tr><th scope="col">Time</th><th scope="col">Issue</th><th scope="col">Priority</th></tr></thead>
+            <tbody>
+              <tr><td class="empty" colspan="3">
+                <span class="empty-icon"><i data-lucide="circle-check" aria-hidden="true"></i></span>
+                <strong>No issues in the past 7 days</strong>
+              </td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="dashboard-card" aria-label="Dashboard example with two recent issues">
+        <header class="card-header">
+          <div class="inverter">
+            <span class="device-icon"><i data-lucide="sun" aria-hidden="true"></i></span>
+            <div><h2>SolarEdge Monitor</h2><p>SE15K inverter</p></div>
+          </div>
+          <span class="status attention"><i data-lucide="triangle-alert" aria-hidden="true"></i>1 open issue</span>
+        </header>
+        <dl class="counters">
+          <div><dt>Open now</dt><dd>1</dd></div>
+          <div><dt>Issues · 7 days</dt><dd>2</dd></div>
+          <div><dt>Escalated · 7 days</dt><dd>1</dd></div>
+        </dl>
+        <div class="log">
+          <div class="log-header"><h3>Issue log</h3><span>Last 5 · Past 7 days</span></div>
+          <table aria-label="Issue log for the dashboard with two issues">
+            <thead><tr><th scope="col">Time</th><th scope="col">Issue</th><th scope="col">Priority</th></tr></thead>
+            <tbody>
+              <tr>
+                <td><time datetime="2026-12-06T13:00:00+02:00"><b>13:00</b><span>6 Dec</span></time></td>
+                <td>
+                  <button class="issue" type="button" aria-expanded="false" aria-controls="solar-fault-details">
+                    <span class="issue-icon high"><i data-lucide="zap" aria-hidden="true"></i></span>
+                    <span class="issue-text"><strong>Inverter fault · Grid overvoltage</strong><small>Open · Escalated at 13:15</small></span>
+                    <span class="issue-chevron"><i data-lucide="chevron-down" aria-hidden="true"></i></span>
+                  </button>
+                </td>
+                <td><span class="priority high">High</span></td>
+              </tr>
+              <tr id="solar-fault-details" class="issue-detail" hidden>
+                <td colspan="3">
+                  <div class="issue-detail-content">
+                    <dl class="issue-readings">
+                      <div><dt>Inverter status</dt><dd>Fault · Grid overvoltage</dd></div>
+                      <div><dt>AC output</dt><dd>8.4 kW → 0 W</dd></div>
+                      <div><dt>L1 / L2 / L3 at onset</dt><dd>234 / 257 / 235 V</dd></div>
+                      <div><dt>Last reading</dt><dd>13:25 · L2 256 V</dd></div>
+                    </dl>
+                    <h4>Timeline · 6 Dec</h4>
+                    <ol class="issue-timeline">
+                      <li><time datetime="2026-12-06T13:00:00+02:00">13:00</time><span>Fault opened at mid priority</span></li>
+                      <li><time datetime="2026-12-06T13:15:00+02:00">13:15</time><span>Escalated to high after 15 min</span></li>
+                    </ol>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td><time datetime="2026-12-05T11:24:00+02:00"><b>11:24</b><span>5 Dec</span></time></td>
+                <td>
+                  <button class="issue" type="button" aria-expanded="false" aria-controls="solar-telemetry-details">
+                    <span class="issue-icon mid"><i data-lucide="radio" aria-hidden="true"></i></span>
+                    <span class="issue-text"><strong>Inverter telemetry unavailable</strong><small>Recovered at 11:46</small></span>
+                    <span class="issue-chevron"><i data-lucide="chevron-down" aria-hidden="true"></i></span>
+                  </button>
+                </td>
+                <td><span class="priority mid">Mid</span></td>
+              </tr>
+              <tr id="solar-telemetry-details" class="issue-detail" hidden>
+                <td colspan="3">
+                  <div class="issue-detail-content">
+                    <dl class="issue-readings">
+                      <div><dt>Missing readings</dt><dd>Inverter status and AC power</dd></div>
+                      <div><dt>Telemetry gap</dt><dd>37 min</dd></div>
+                      <div><dt>Production checks</dt><dd>Paused during the gap</dd></div>
+                      <div><dt>Output on recovery</dt><dd>4.1 kW</dd></div>
+                    </dl>
+                    <h4>Timeline · 5 Dec</h4>
+                    <ol class="issue-timeline">
+                      <li><time datetime="2026-12-05T11:09:00+02:00">11:09</time><span>Readings became unavailable</span></li>
+                      <li><time datetime="2026-12-05T11:24:00+02:00">11:24</time><span>Issue opened at mid priority</span></li>
+                      <li><time datetime="2026-12-05T11:46:00+02:00">11:46</time><span>Readings recovered and issue closed</span></li>
+                    </ol>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <section class="notification-settings" aria-labelledby="solar-notification-heading">
+      <header><h2 id="solar-notification-heading">Notifications by issue type</h2><p>Muted issues still appear in the log and counters.</p></header>
+      <div class="notification-grid">
+        <label><span>Inverter fault</span><input type="checkbox" role="switch" checked></label>
+        <label><span>Grid issue</span><input type="checkbox" role="switch" checked></label>
+        <label><span>Missing telemetry</span><input type="checkbox" role="switch" checked></label>
+        <label><span>Low daytime output</span><input type="checkbox" role="switch" checked></label>
+        <label><span>Low daily yield</span><input type="checkbox" role="switch" checked></label>
+        <label><span>Below forecast</span><input type="checkbox" role="switch"></label>
+      </div>
+    </section>
+  </div>
+</div>
+<style>
+  #solar-dashboard-poc {
+    color: light-dark(#202934, #e8edf4);
+    color-scheme: light dark;
+    --solar-surface: light-dark(#fff, #202630);
+    --solar-subtle: light-dark(#f6f8fb, #282f39);
+    --solar-text: light-dark(#202934, #e8edf4);
+    --solar-muted: light-dark(#526173, #a9b5c5);
+    --solar-line: light-dark(#dde4ed, #404a58);
+    --solar-blue: light-dark(#244f98, #9fbfff);
+    --solar-blue-bg: light-dark(#edf3ff, #2d405e);
+    --solar-green: light-dark(#126047, #98dfbd);
+    --solar-green-bg: light-dark(#e9f8ef, #234438);
+    --solar-red: light-dark(#953236, #ffb6ba);
+    --solar-red-bg: light-dark(#fdf0ef, #512e34);
+    --solar-amber: light-dark(#825710, #ffda8b);
+    --solar-amber-bg: light-dark(#fcf3dc, #493c26);
+    font: 14px/1.45 system-ui, sans-serif;
+  }
+  #solar-dashboard-poc * { box-sizing: border-box; }
+  #solar-dashboard-poc h2, #solar-dashboard-poc h3, #solar-dashboard-poc p,
+  #solar-dashboard-poc dl, #solar-dashboard-poc dd { margin: 0; }
+  #solar-dashboard-poc .solar-preview { padding: clamp(9px, 2.4vw, 22px); }
+  #solar-dashboard-poc .sample-label {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px;
+    margin-bottom: 12px; font-size: 15px; font-weight: 650;
+  }
+  #solar-dashboard-poc .sample-label span { color: var(--solar-muted); font-size: 12px; font-weight: 400; }
+  #solar-dashboard-poc .dashboard-states { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #solar-dashboard-poc .dashboard-card, #solar-dashboard-poc .notification-settings {
+    background: var(--solar-surface); border: 1px solid var(--solar-line); border-radius: 12px; min-width: 0;
+  }
+  #solar-dashboard-poc .card-header {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+    gap: 9px; padding: 14px 14px 13px;
+  }
+  #solar-dashboard-poc .inverter { display: flex; gap: 9px; align-items: center; }
+  #solar-dashboard-poc .inverter h2, #solar-dashboard-poc .notification-settings h2 { font-size: 16px; font-weight: 650; }
+  #solar-dashboard-poc .inverter p, #solar-dashboard-poc .notification-settings p { color: var(--solar-muted); font-size: 12px; }
+  #solar-dashboard-poc .device-icon, #solar-dashboard-poc .issue-icon, #solar-dashboard-poc .empty-icon {
+    display: inline-grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 8px;
+  }
+  #solar-dashboard-poc .device-icon { color: var(--solar-blue); background: var(--solar-blue-bg); }
+  #solar-dashboard-poc .status, #solar-dashboard-poc .priority {
+    display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 6px;
+    font-size: 12px; font-weight: 650; white-space: nowrap;
+  }
+  #solar-dashboard-poc .clear, #solar-dashboard-poc .empty-icon { color: var(--solar-green); background: var(--solar-green-bg); }
+  #solar-dashboard-poc .attention, #solar-dashboard-poc .high { color: var(--solar-red); background: var(--solar-red-bg); }
+  #solar-dashboard-poc .mid { color: var(--solar-amber); background: var(--solar-amber-bg); }
+  #solar-dashboard-poc .counters {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 11px 6px;
+    border-block: 1px solid var(--solar-line); background: var(--solar-subtle);
+  }
+  #solar-dashboard-poc .counters div { padding: 0 8px; }
+  #solar-dashboard-poc .counters div + div { border-inline-start: 1px solid var(--solar-line); }
+  #solar-dashboard-poc .counters dt { font-size: 12px; color: var(--solar-muted); }
+  #solar-dashboard-poc .counters dd { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  #solar-dashboard-poc .log { padding: 12px 14px 4px; }
+  #solar-dashboard-poc .log-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 8px; }
+  #solar-dashboard-poc .log h3 { font-size: 14px; font-weight: 650; }
+  #solar-dashboard-poc .log-header span, #solar-dashboard-poc time span,
+  #solar-dashboard-poc .issue small { font-size: 12px; color: var(--solar-muted); }
+  #solar-dashboard-poc table { width: 100%; margin-top: 6px; border-collapse: collapse; }
+  #solar-dashboard-poc th { text-align: start; font-size: 12px; color: var(--solar-muted); font-weight: 500; }
+  #solar-dashboard-poc td, #solar-dashboard-poc th { padding: 7px 5px; }
+  #solar-dashboard-poc td { border-top: 1px solid var(--solar-line); vertical-align: middle; }
+  #solar-dashboard-poc td:first-child, #solar-dashboard-poc th:first-child { padding-inline-start: 0; }
+  #solar-dashboard-poc td:last-child, #solar-dashboard-poc th:last-child { padding-inline-end: 0; }
+  #solar-dashboard-poc time { display: grid; font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #solar-dashboard-poc time b, #solar-dashboard-poc strong { font-weight: 650; }
+  #solar-dashboard-poc .issue {
+    display: flex; align-items: center; gap: 7px; width: 100%; min-height: 44px;
+    padding: 3px 4px; background: transparent; border: 0; border-radius: 6px;
+    color: inherit; font: inherit; text-align: start;
+  }
+  #solar-dashboard-poc .issue:hover, #solar-dashboard-poc .issue[aria-expanded="true"] { background: var(--solar-subtle); }
+  #solar-dashboard-poc .issue-text { flex: 1; min-width: 0; }
+  #solar-dashboard-poc .issue strong { display: block; font-size: 13px; overflow-wrap: anywhere; }
+  #solar-dashboard-poc .issue small { display: block; }
+  #solar-dashboard-poc .issue-icon { width: 24px; height: 24px; border-radius: 6px; }
+  #solar-dashboard-poc .issue-chevron { display: grid; flex: none; place-items: center; color: var(--solar-muted); }
+  #solar-dashboard-poc .issue[aria-expanded="true"] .issue-chevron { transform: rotate(180deg); }
+  #solar-dashboard-poc .issue-detail td { padding: 0 0 8px; border-top: 0; }
+  #solar-dashboard-poc .issue-detail-content {
+    padding: 10px 12px; background: var(--solar-subtle); border-radius: 8px; font-size: 13px;
+  }
+  #solar-dashboard-poc .issue-readings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+  #solar-dashboard-poc .issue-readings dt { color: var(--solar-muted); font-size: 12px; }
+  #solar-dashboard-poc .issue-readings dd { overflow-wrap: anywhere; }
+  #solar-dashboard-poc .issue-detail h4 {
+    margin: 10px 0 4px; padding-top: 8px; border-top: 1px solid var(--solar-line); font-size: 12px;
+  }
+  #solar-dashboard-poc .issue-timeline { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; }
+  #solar-dashboard-poc .issue-timeline li { display: flex; align-items: baseline; gap: 9px; }
+  #solar-dashboard-poc .issue-timeline time { color: var(--solar-muted); font-size: 12px; }
+  #solar-dashboard-poc td.empty { padding: 24px 6px; text-align: center; }
+  #solar-dashboard-poc .empty strong { display: block; margin-top: 7px; font-size: 13px; }
+  #solar-dashboard-poc .notification-settings { margin-top: 14px; padding: 13px 14px; }
+  #solar-dashboard-poc .notification-grid {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 16px; margin-top: 7px;
+  }
+  #solar-dashboard-poc .notification-grid label {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    min-height: 44px; border-top: 1px solid var(--solar-line); font-size: 13px;
+  }
+  #solar-dashboard-poc .notification-grid input { inline-size: 17px; block-size: 17px; margin: 0; accent-color: var(--solar-blue); flex: none; }
+  @media (max-width: 730px) {
+    #solar-dashboard-poc .dashboard-states { grid-template-columns: minmax(0, 1fr); }
+    #solar-dashboard-poc .notification-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 385px) {
+    #solar-dashboard-poc .card-header, #solar-dashboard-poc .log { padding-inline: 9px; }
+    #solar-dashboard-poc .notification-grid { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>
+<script>
+  (() => {
+    const root = document.getElementById("solar-dashboard-poc");
+    const issues = [...root.querySelectorAll("button.issue")];
+
+    function showIssue(id) {
+      for (const button of issues) {
+        const detail = document.getElementById(button.getAttribute("aria-controls"));
+        const expanded = detail.id === id;
+        button.setAttribute("aria-expanded", String(expanded));
+        detail.hidden = !expanded;
+      }
+    }
+
+    showIssue(window.openai?.widgetState?.privateContent?.solarIssueDetails);
+    window.addEventListener("openai:set_globals", (event) => {
+      const state = event.detail?.globals?.widgetState;
+      if (state) showIssue(state.privateContent?.solarIssueDetails);
+    });
+
+    for (const button of issues) {
+      button.addEventListener("click", () => {
+        const expanded = button.getAttribute("aria-expanded") === "true";
+        const id = expanded ? null : button.getAttribute("aria-controls");
+        showIssue(id);
+        window.openai?.setWidgetState?.({ privateContent: { solarIssueDetails: id } })?.catch(() => {});
+      });
+    }
+  })();
+</script>

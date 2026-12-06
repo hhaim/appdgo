@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "app_type": "shabbat-notices",
+  "title": "Shabbat notices",
+  "counters": [
+    {
+      "metric": "appdgo_app_dynamic_started_notices_total",
+      "description": "Shabbat start notifications requested."
+    },
+    {
+      "metric": "appdgo_app_dynamic_ended_notices_total",
+      "description": "Shabbat end notifications requested."
+    }
+  ],
+  "panels": [
+    {
+      "id": "started-notices-total",
+      "title": "Shabbat start notification requests",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_started_notices_total{app_type=\"shabbat-notices\"}[$__range])"
+    },
+    {
+      "id": "ended-notices-total",
+      "title": "Shabbat end notification requests",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_ended_notices_total{app_type=\"shabbat-notices\"}[$__range])"
+    },
+    {
+      "id": "started-notices-rate",
+      "title": "Shabbat start notification rate",
+      "type": "timeseries",
+      "unit": "suffix: requests/week",
+      "query_mode": "range",
+      "query": "604800 * rate(appdgo_app_dynamic_started_notices_total{app_type=\"shabbat-notices\"}[7d])"
+    }
+  ]
+}

@@ -61,3 +61,82 @@ func TestStartupHeatingAndShabbatGate(t *testing.T) {
 		}
 	})
 }
+
+func TestBoilerShutoffWithUnavailableTemperature(t *testing.T) {
+	const check = time.Minute + 200*time.Millisecond
+	testsupport.RunHebcalScenarios(t, boilerautomation.Type(), boilerConfig, map[string]string{
+		"switch.boiler": "on", "sensor.temperature": "unavailable", "input_boolean.auto": "on",
+		"input_number.min": "65", "input_number.max": "75", "sensor.solar": "1000", "sun.sun": "above_horizon",
+		"variable.efficiency": "unset",
+	}, func(t *testing.T, h *testsupport.SystemHarness, hebcal string) {
+		h.RequireService("homeassistant", "turn_off", "switch.boiler")
+		h.WaitForState("switch.boiler", "off")
+		h.Advance(check, true)
+		if n := h.HA.ServiceCount.Load(); n != 1 {
+			t.Fatalf("unexpected heating request with unavailable temperature: got %d service calls, want 1", n)
+		}
+
+		if hebcal == "off" {
+			h.SetObservedState("switch.boiler", "on")
+			h.EmitObservedEvent("hebcal.event", map[string]any{"state": "pre"})
+			h.RequireService("homeassistant", "turn_off", "switch.boiler")
+			h.WaitForState("switch.boiler", "off")
+
+			h.SetObservedState("switch.boiler", "on")
+			h.SetObservedState(appdgo.HebcalEntity, "on")
+			h.EmitObservedEvent("hebcal.event", map[string]any{"state": "on"})
+			h.RequireService("homeassistant", "turn_off", "switch.boiler")
+			h.WaitForState("switch.boiler", "off")
+		}
+
+		h.SetObservedState("switch.boiler", "on")
+		h.Advance(check, true)
+		h.RequireService("homeassistant", "turn_off", "switch.boiler")
+		h.WaitForState("switch.boiler", "off")
+	})
+}
+
+func TestBoilerWatchdogWithUnavailableSwitch(t *testing.T) {
+	const runtimeLimit = 4 * time.Hour
+	for _, tc := range []struct {
+		name         string
+		confirmedOff bool
+	}{
+		{name: "unavailable preserves runtime"},
+		{name: "confirmed off starts a fresh runtime", confirmedOff: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			spec, err := boilerautomation.Type().New("boiler", []byte(boilerConfig))
+			if err != nil {
+				t.Fatal(err)
+			}
+			h := testsupport.NewSystemHarness(t, time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC), "UTC", map[string]string{
+				"switch.boiler": "on", "sensor.temperature": "40", "input_boolean.auto": "off",
+				"input_number.min": "45", "input_number.max": "60", "sensor.solar": "1000", "sun.sun": "above_horizon",
+				"variable.efficiency": "unset", appdgo.HebcalEntity: "off",
+			}, spec)
+			h.SuspendKeepalive()
+			h.RequireService("homeassistant", "turn_off", "switch.boiler")
+			h.WaitForState("switch.boiler", "off")
+			h.SetObservedState("switch.boiler", "on")
+			h.SetObservedState("switch.boiler", "unavailable")
+			h.Advance(runtimeLimit-time.Minute, true)
+			if n := h.HA.ServiceCount.Load(); n != 1 {
+				t.Fatalf("watchdog fired before the limit: got %d service calls, want 1", n)
+			}
+			if tc.confirmedOff {
+				h.SetObservedState("switch.boiler", "off")
+				h.SetObservedState("switch.boiler", "on")
+				h.Advance(runtimeLimit-time.Minute, true)
+				if n := h.HA.ServiceCount.Load(); n != 1 {
+					t.Fatalf("watchdog carried time over after confirmed OFF: got %d service calls, want 1", n)
+				}
+			}
+			// Allow the first periodic check at or after the four-hour limit.
+			h.Advance(2*time.Minute, true)
+			h.RequireService("notify", "notify", "")
+			h.RequireService("homeassistant", "turn_off", "switch.boiler")
+			h.WaitForState("switch.boiler", "off")
+		})
+	}
+}

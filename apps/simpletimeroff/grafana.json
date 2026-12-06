@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "app_type": "simple-timer-off",
+  "title": "Simple timer off",
+  "counters": [
+    {
+      "metric": "appdgo_app_automation_starts_total",
+      "description": "Countdowns started."
+    },
+    {
+      "metric": "appdgo_app_automation_cancels_total",
+      "description": "Countdowns cancelled."
+    },
+    {
+      "metric": "appdgo_app_automation_expirations_total",
+      "description": "Countdowns expired."
+    }
+  ],
+  "panels": [
+    {
+      "id": "starts-total",
+      "title": "Countdowns started",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_automation_starts_total{app_type=\"simple-timer-off\"}[$__range])"
+    },
+    {
+      "id": "cancels-total",
+      "title": "Countdowns cancelled",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_automation_cancels_total{app_type=\"simple-timer-off\"}[$__range])"
+    },
+    {
+      "id": "expirations-total",
+      "title": "Countdowns expired",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_automation_expirations_total{app_type=\"simple-timer-off\"}[$__range])"
+    },
+    {
+      "id": "expirations-rate",
+      "title": "Countdown expiry rate",
+      "type": "timeseries",
+      "unit": "suffix: expirations/h",
+      "query_mode": "range",
+      "query": "3600 * rate(appdgo_app_automation_expirations_total{app_type=\"simple-timer-off\"}[1h])"
+    }
+  ]
+}

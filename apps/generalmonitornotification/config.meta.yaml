@@ -1,0 +1,58 @@
+id: general-monitor-notification
+schema_version: 1
+label: General Monitor Notification
+tags: [water, fire, air-quality, monitoring]
+description: Watch Home Assistant sensors and send alerts and recoveries through PageFire and Telegram.
+config_description: Each sensor has its own qualification timer and issue. Add named notification routes, then select the routes for each rule. Changes apply on restart.
+fields:
+  notification_routes:
+    type: array
+    label: Notification routes
+    help: Named PageFire and Telegram destinations that rules can reference.
+    max_items: 8
+    items:
+      type: object
+      fields:
+        id: {type: string, label: Route ID, required: true, help: Stable ID used in rule route lists.}
+        type: {type: select, label: Destination, required: true, options: [pagefire, telegram], help: Send through PageFire or a Home Assistant Telegram service.}
+        connection: {type: string, label: PageFire connection, help: Use default for the configured PageFire connection.}
+        service: {type: string, label: Telegram service, help: The Home Assistant notify service for this destination.}
+        target:
+          type: entity
+          label: Telegram notify entity
+          help: Required when the Telegram service is notify.send_message.
+          ui: {widget: entity_picker, domains: [notify]}
+  rules:
+    type: array
+    label: Rules
+    help: Each rule evaluates every selected sensor independently.
+    required: true
+    min_items: 1
+    max_items: 32
+    items:
+      type: object
+      fields:
+        id: {type: string, label: Rule ID, required: true, help: Stable ID used to match alerts with recoveries.}
+        label: {type: string, label: Rule name, required: true, help: Name shown on the dashboard.}
+        category: {type: select, label: Category, required: true, options: [water, fire, air_quality], help: Kind of sensor monitored by the rule.}
+        sensors:
+          type: entity_list
+          label: Sensors
+          help: Home Assistant entities to evaluate using this condition.
+          required: true
+          ui: {widget: entity_multi_picker, domains: [binary_sensor, sensor]}
+        operator: {type: select, label: Comparison, required: true, options: [eq, gt, lt], help: Equal to or strictly greater than or less than the threshold.}
+        threshold: {type: json, label: Threshold, required: true, help: Enter a number or a quoted state such as "on".}
+        unit: {type: string, label: Expected unit, help: Optional exact match for the sensor's Home Assistant unit.}
+        for_seconds: {type: integer, label: Hold, default: 0, minimum: 0, maximum: 86400, unit: s, help: Elapsed seconds the condition must remain true. Zero opens immediately.}
+        sample_every_seconds: {type: integer, label: Sampling interval, minimum: 1, maximum: 86400, unit: s, help: Leave empty to evaluate on changes.}
+        priority: {type: select, label: Priority, default: high, options: [high, mid, low], help: High PageFire alerts are incidents. Mid and low alerts are notices.}
+        routes:
+          type: array
+          label: Route IDs
+          help: Enter the IDs of notification routes. An empty list records issues without sending.
+          max_items: 4
+          items: {type: string}
+        notify_recovery: {type: boolean, label: Send recovery notice, default: false, help: Send recovery on Telegram and paired mid or low PageFire notices. High PageFire incidents always close.}
+        message: {type: string, label: Opening message, required: true, help: A single sentence with optional template fields such as the sensor name and value.}
+        recovery_message: {type: string, label: Recovery message, help: Optional one-line template for a confirmed recovery.}

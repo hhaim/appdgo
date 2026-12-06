@@ -47,6 +47,15 @@ type app struct {
 }
 
 func (a *app) initialize(c *appdgo.AppContext) error {
+	for name, help := range map[string]string{
+		"heat_output_starts_total":      "Observed HeatApp output transitions from OFF to ON.",
+		"heat_output_stops_total":       "Observed HeatApp output transitions from ON to OFF.",
+		"heat_command_exhaustion_total": "HeatApp output targets unconfirmed after exhausting retries.",
+	} {
+		if err := c.AddCount(name, help); err != nil {
+			return err
+		}
+	}
 	for _, source := range []struct {
 		entity   string
 		callback appdgo.StateCallback
@@ -145,10 +154,16 @@ func (a *app) resume() {
 }
 
 func (a *app) outputChanged(c *appdgo.AppContext, event appdgo.StateChange) {
-	if a.phase == demanding && a.attempts == 0 &&
-		appdgo.PowerState(event.Old) == appdgo.PowerOn && appdgo.PowerState(event.New) == appdgo.PowerOff {
-		a.held = true
-		c.Log("HeatApp: external OFF ended the current run switch=%s", a.config.Switch)
+	old, next := appdgo.PowerState(event.Old), appdgo.PowerState(event.New)
+	switch {
+	case old == appdgo.PowerOff && next == appdgo.PowerOn:
+		_ = c.Inc("heat_output_starts_total", 1)
+	case old == appdgo.PowerOn && next == appdgo.PowerOff:
+		_ = c.Inc("heat_output_stops_total", 1)
+		if a.phase == demanding && a.attempts == 0 {
+			a.held = true
+			c.Log("HeatApp: external OFF ended the current run switch=%s", a.config.Switch)
+		}
 	}
 	a.reconcile(c, false)
 }
@@ -249,6 +264,7 @@ func (a *app) reconcile(c *appdgo.AppContext, timerElapsed bool) {
 		case a.attempts == 0 || (timerElapsed && a.attempts < maxAttempts):
 			a.request(c, target, false)
 		case timerElapsed && a.attempts == maxAttempts:
+			_ = c.Inc("heat_command_exhaustion_total", 1)
 			c.LogError("HeatApp: switch="+a.config.Switch, fmt.Errorf("%s unconfirmed after %d attempts", powerName(target), maxAttempts))
 			a.attempts++
 		}

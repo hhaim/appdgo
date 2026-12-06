@@ -15,6 +15,15 @@ type app struct {
 }
 
 func (a *app) initialize(c *appdgo.AppContext) error {
+	for name, help := range map[string]string{
+		"room_on_requests_total":      "Basement ON requests from the button or control input.",
+		"room_off_requests_total":     "Basement OFF requests from the button or control input.",
+		"room_service_failures_total": "Basement service calls rejected at submission or not acknowledged by Home Assistant.",
+	} {
+		if err := c.AddCount(name, help); err != nil {
+			return err
+		}
+	}
 	if _, err := c.ListenState(appdgo.StateSpec{Entity: a.config.Button}, a.onClick); err != nil {
 		return err
 	}
@@ -47,6 +56,7 @@ func (a *app) onControl(c *appdgo.AppContext, change appdgo.StateChange) {
 }
 
 func (a *app) turnOn(c *appdgo.AppContext, input string) {
+	_ = c.Inc("room_on_requests_total", 1)
 	c.Log("Basement ON requested by %s", input)
 	a.setRoom(c, "turn_on")
 	tv, err := c.GetState(a.config.TV)
@@ -73,6 +83,7 @@ func (a *app) turnOn(c *appdgo.AppContext, input string) {
 }
 
 func (a *app) turnOff(c *appdgo.AppContext, input string) {
+	_ = c.Inc("room_off_requests_total", 1)
 	c.Log("Basement OFF requested by %s", input)
 	a.cancelHDMI(c)
 	a.setRoom(c, "turn_off")
@@ -109,11 +120,13 @@ func (a *app) cancelHDMI(c *appdgo.AppContext) {
 func (a *app) request(c *appdgo.AppContext, call appdgo.ServiceCall) bool {
 	service := call.Domain + "." + call.Service
 	_, err := c.CallService(call, func(c *appdgo.AppContext, result appdgo.OperationResult) {
-		if result.Status != "completed" {
+		if result.Status != "acknowledged" {
+			_ = c.Inc("room_service_failures_total", 1)
 			c.LogError("basement service "+service, fmt.Errorf("%s: %s", result.Status, result.Error))
 		}
 	})
 	if err != nil {
+		_ = c.Inc("room_service_failures_total", 1)
 		c.LogError("cannot submit basement service "+service, err)
 		return false
 	}

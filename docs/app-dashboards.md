@@ -10,6 +10,18 @@ An app type opts in by providing immutable `AppType.Dashboard` assets rooted at 
 
 The dashboard uses a same-origin frame on the protected AppDGo UI. Dashboard assets have a frame policy allowing that origin. External Home Assistant Webpage card sharing is a separate feature. It will require explicit per-instance opt-in, an allowed Home Assistant origin list, and a credential scoped to the read-only snapshot.
 
+## Examples by app type
+
+| App type | Example |
+| --- | --- |
+| Alarm | [Simulated alert and zone activity](alarm-policy-design.md#dashboard-example) |
+| General Monitor Notification | [Interactive sample with sensor and delivery states](general-monitor-notification.md#dashboard) |
+| Humidity switch | [Live humidity chart and fan runs](humidity-switch.md#dashboard) |
+| Inverter AC | [Live heat index and heating cycle](inverter-ac-app.md#dashboard) |
+| SolarEdge Monitor | [Sample all-clear and inverter fault views](solaredge-monitor-plan.md#dashboard) |
+| Water monitor | [Live flow thresholds, issue counts, and notifications](water-monitor.md#live-dashboard) |
+| Weather-based irrigation | [Live tap plan and rainfall history](cwb-irrigation.md#dashboard) |
+
 ## Alarm preview and runtime state
 
 The **Alarm (mock)** app has a sample snapshot with separate armed and day/night indicators, a named policy step, the current L0–L5 level, a deadline, and the current trigger path and decision. Each zone gets a full-width bar with 1h, 2h, 6h, and 24h views. The settings gear opens that instance's configuration editor. The preview sends no commands.
@@ -27,6 +39,22 @@ The live Alarm dashboard shows up to 24 hours of observed zone transitions. Its 
 Alarm, Humidity Switch, Inverter AC, Weather-based Irrigation, and Water Monitor checkpoint their dashboard history hourly. AppDGo stores one versioned JSON row per opted-in instance in SQLite, capped at 256 KiB. Each batch replaces the previous snapshots in one transaction. Deleting an instance deletes its row.
 
 After AppDGo restarts, the dashboard resumes from the latest compatible committed snapshot. A Home Assistant reconnect within the same process uses the newer history already in memory. Charts and observation totals account for the gap until fresh observations resume. Automation startup uses fresh Home Assistant state and each app's startup policy. A crash can lose up to an hour of history when checkpoints are succeeding.
+
+## Grafana dashboard definition format
+
+Each app package can provide a `grafana.json` file shared by every instance of that app type. The publishing skill will use each file as a tab in the **AppDGo Instances** dashboard. VictoriaMetrics supplies the instance series from AppDGo's `/metrics` endpoint.
+
+| Field | Meaning |
+| --- | --- |
+| `version` | Definition format version. Use `1`. |
+| `app_type` | Registered AppDGo type ID. |
+| `title` | Grafana tab title. |
+| `counters` | Exported metric names and descriptions for this type. |
+| `panels` | Ordered panel definitions. Each has an `id` unique within the app type, a `title`, a Grafana `type`, a `query` and a `query_mode` of `instant` or `range`. The optional `unit` is a Grafana unit ID. |
+
+The skill will use the configured VictoriaMetrics data source and the `{{app}}` legend for every panel. Queries select the file's `app_type` and return a series for each `app` instance. The skill will qualify panel IDs with the app type when merging the files.
+
+The [PIR Timer Off example](../apps/pirtimeroff/grafana.json) shows a total per instance over the selected dashboard time range and a rate per instance in turn-offs per hour, averaged over a rolling hour. It uses `off_confirmed_total`, which increments once when the verifier observes OFF after at least one request attempt. A separate counter tracks verification errors. See the [Grafana design and scrape setup](grafana-app-counters-design.md) to build the full dashboard and configure VictoriaMetrics.
 
 ## Verify the dashboard phase
 

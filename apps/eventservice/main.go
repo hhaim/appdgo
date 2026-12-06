@@ -41,6 +41,9 @@ func (a *app) initialize(c *appdgo.AppContext) error {
 	if err := c.AddCount("invocations_total", "Service invocations attempted by this app."); err != nil {
 		return err
 	}
+	if err := c.AddCount("service_invocation_failures_total", "Service invocations rejected at submission or not acknowledged by Home Assistant."); err != nil {
+		return err
+	}
 	if a.config.Schedule != nil {
 		if _, err := c.RegisterSchedule(*a.config.Schedule, func(c *appdgo.AppContext, event appdgo.ScheduleEvent) {
 			if event.State == "on" {
@@ -74,6 +77,7 @@ func (a *app) call(c *appdgo.AppContext) (appdgo.OperationHandle, error) {
 		Target: map[string]any{"entity_id": a.config.EntityID},
 	}, a.completed)
 	if err != nil {
+		_ = c.Inc("service_invocation_failures_total", 1)
 		c.LogError("service admission failed", err)
 		return "", err
 	}
@@ -83,6 +87,9 @@ func (a *app) call(c *appdgo.AppContext) (appdgo.OperationHandle, error) {
 }
 
 func (a *app) completed(c *appdgo.AppContext, result appdgo.OperationResult) {
+	if result.Status != "acknowledged" {
+		_ = c.Inc("service_invocation_failures_total", 1)
+	}
 	if appdgo.OperationHandle(result.ID) == a.lastOperation {
 		a.lastStatus = result.Status
 	}

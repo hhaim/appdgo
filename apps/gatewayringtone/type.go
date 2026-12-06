@@ -42,12 +42,11 @@ func newSpec(id string, raw json.RawMessage) (appdgo.AppSpec, error) {
 	}
 	cfg.GatewayMAC = mac.String()
 	a := &app{config: cfg}
-	spec := appdgo.AppSpec{ID: id, Title: "Xiaomi gateway ringtone"}
+	spec := appdgo.AppSpec{ID: id, Title: "Xiaomi gateway ringtone", Initialize: a.initialize}
 	switch cfg.Mode {
 	case "manual":
 		spec.ReadDependencies = []string{cfg.ManualTrigger, cfg.ManualRingtone}
 		spec.AllowUnavailableInputs = true
-		spec.Initialize = a.initializeManual
 	case "wakeup":
 		if _, err := ada.ParseClock(cfg.WakeTime); err != nil {
 			return appdgo.AppSpec{}, errors.New("wake_time must be HH:MM or HH:MM:SS")
@@ -62,7 +61,6 @@ func newSpec(id string, raw json.RawMessage) (appdgo.AppSpec, error) {
 			}
 			a.wakeDays = append(a.wakeDays, day)
 		}
-		spec.Initialize = a.initializeWakeup
 	default:
 		return appdgo.AppSpec{}, errors.New("mode must be manual or wakeup")
 	}

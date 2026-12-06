@@ -147,6 +147,7 @@ func TestPIRTimerOffClimateStartupAndModeChanges(t *testing.T) {
 	if h.HA.ServiceCount.Load() != 1 {
 		t.Fatal("manual OFF did not cancel the new interval")
 	}
+	requireOffCounters(t, h, "1", "0")
 }
 
 func TestPIRTimerOffVerifiesAcknowledgementAndBoundsRetries(t *testing.T) {
@@ -175,6 +176,7 @@ func TestPIRTimerOffVerifiesAcknowledgementAndBoundsRetries(t *testing.T) {
 	if h.HA.ServiceCount.Load() != 4 || pirStatus(t, h.Runtime).Timer != nil {
 		t.Fatal("shutdown kept retrying or rearmed a failed countdown")
 	}
+	requireOffCounters(t, h, "0", "1")
 	h.SetObservedState(config.Entity, "off")
 	if status := pirStatus(t, h.Runtime); status.Phase != "idle" || status.LastError != "" {
 		t.Fatal("late observed OFF did not clear failure", status)
@@ -196,6 +198,22 @@ func TestPIRTimerOffLateAsyncOffCancelsRetry(t *testing.T) {
 	h.Advance(30*time.Second, true)
 	if status := pirStatus(t, h.Runtime); status.Phase != "idle" || status.VerificationTimer != nil || h.HA.ServiceCount.Load() != 2 {
 		t.Fatal("late OFF did not stop retry loop", status)
+	}
+	requireOffCounters(t, h, "1", "0")
+}
+
+func requireOffCounters(t *testing.T, h *testsupport.SystemHarness, confirmed, failures string) {
+	t.Helper()
+	metrics, err := h.Runtime.Metrics(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const labels = "{app=\"motion\",app_type=\"compiled\"} "
+	for name, value := range map[string]string{"off_confirmed_total": confirmed, "off_verification_failures_total": failures} {
+		want := "appdgo_app_dynamic_" + name + labels + value + "\n"
+		if !strings.Contains(metrics, want) {
+			t.Fatalf("missing metric %q in:\n%s", want, metrics)
+		}
 	}
 }
 

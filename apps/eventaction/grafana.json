@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "app_type": "event-action",
+  "title": "Event action",
+  "counters": [
+    {
+      "metric": "appdgo_app_dynamic_events_matched_total",
+      "description": "Configured triggers that matched this app instance."
+    },
+    {
+      "metric": "appdgo_app_dynamic_actions_requested_total",
+      "description": "Home Assistant service actions admitted for matching events."
+    },
+    {
+      "metric": "appdgo_app_dynamic_actions_failed_total",
+      "description": "Home Assistant service actions that did not complete successfully."
+    }
+  ],
+  "panels": [
+    {
+      "id": "events-matched-total",
+      "title": "Matched triggers",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_events_matched_total{app_type=\"event-action\"}[$__range])"
+    },
+    {
+      "id": "actions-requested-total",
+      "title": "Admitted action requests",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_actions_requested_total{app_type=\"event-action\"}[$__range])"
+    },
+    {
+      "id": "actions-failed-total",
+      "title": "Action failures",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_actions_failed_total{app_type=\"event-action\"}[$__range])"
+    },
+    {
+      "id": "actions-requested-rate",
+      "title": "Action request rate",
+      "type": "timeseries",
+      "unit": "suffix: requests/h",
+      "query_mode": "range",
+      "query": "3600 * rate(appdgo_app_dynamic_actions_requested_total{app_type=\"event-action\"}[1h])"
+    }
+  ]
+}

@@ -84,10 +84,10 @@ func New(id string, config Config) (appdgo.AppSpec, error) {
 			dependencies = append(dependencies, entity)
 		}
 	}
-	var optional []string
+	optional := []string{config.Temp}
 	if config.InputSensor != "" && !slices.Contains(dependencies, config.InputSensor) {
 		dependencies = append(dependencies, config.InputSensor)
-		optional = []string{config.InputSensor}
+		optional = append(optional, config.InputSensor)
 	}
 	return appdgo.AppSpec{
 		ID: id, Title: "Boiler automation", ReadDependencies: dependencies,

@@ -1,0 +1,359 @@
+<div id="general-monitor-preview" class="viz-dotted-background">
+  <div class="preview-frame">
+    <div class="preview-controls">
+      <span>Dashboard preview · Sample data</span>
+      <label>Scenario
+        <select class="cursor-interaction" data-scenario>
+          <option value="active">Both smoke sensors open</option>
+          <option value="qualifying">Both timers running</option>
+          <option value="recovered">Hallway cleared</option>
+          <option value="clear">All clear</option>
+          <option value="unavailable">Input unavailable</option>
+        </select>
+      </label>
+    </div>
+    <section class="monitor-panel" aria-labelledby="general-monitor-title">
+      <header class="monitor-header">
+        <div>
+          <h2 id="general-monitor-title">General Monitor Notification</h2>
+          <p class="secondary">Home safety monitor · <time data-snapshot></time></p>
+        </div>
+        <span class="pill" data-status role="status"></span>
+      </header>
+      <dl class="counters">
+        <div><dt>Open now</dt><dd data-open></dd></div>
+        <div><dt>Issues · 7 days</dt><dd data-week></dd></div>
+        <div><dt>Unavailable inputs</dt><dd data-unavailable></dd></div>
+      </dl>
+      <div class="issue-log">
+        <div class="section-heading">
+          <h3>Issue log</h3><p class="secondary">Latest 5 · Past 7 days</p>
+        </div>
+        <table aria-label="Issue log">
+          <thead><tr><th scope="col">Opened</th><th scope="col">Issue</th><th scope="col">Priority</th></tr></thead>
+          <tbody data-issues></tbody>
+        </table>
+      </div>
+      <details class="rule-list" data-rules-panel>
+        <summary class="cursor-interaction">Rule status <span class="secondary" data-rules-count></span></summary>
+        <ul class="evaluations" data-evaluations aria-label="Sensor rule evaluations"></ul>
+      </details>
+    </section>
+  </div>
+</div>
+<style>
+  #general-monitor-preview {
+    color-scheme: light dark;
+    --gm-surface: light-dark(#fff, #202630);
+    --gm-subtle: light-dark(#f6f8fb, #282f39);
+    --gm-text: light-dark(#202934, #e8edf4);
+    --gm-muted: light-dark(#516173, #a9b5c5);
+    --gm-line: light-dark(#dce4ed, #404a58);
+    --gm-blue: light-dark(#244f98, #adc8ff);
+    --gm-blue-bg: light-dark(#edf3ff, #2e405e);
+    --gm-green: light-dark(#126047, #a2e1c2);
+    --gm-green-bg: light-dark(#e9f8ef, #234438);
+    --gm-red: light-dark(#973435, #ffb8bb);
+    --gm-red-bg: light-dark(#fdf0ef, #512e34);
+    --gm-amber: light-dark(#79520d, #ffda8b);
+    --gm-amber-bg: light-dark(#fcf3dc, #493c26);
+    font: 14px/1.45 system-ui, sans-serif;
+    color: var(--gm-text);
+  }
+  #general-monitor-preview *, #general-monitor-preview *::before { box-sizing: border-box; }
+  #general-monitor-preview [hidden] { display: none !important; }
+  #general-monitor-preview :is(h2, h3, p, dl, dd) { margin: 0; }
+  #general-monitor-preview .preview-frame { padding: clamp(8px, 2.4vw, 20px); }
+  #general-monitor-preview .preview-controls,
+  #general-monitor-preview .monitor-header,
+  #general-monitor-preview .section-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; }
+  #general-monitor-preview .preview-controls { margin-bottom: 10px; color: var(--gm-muted); font-size: 12px; }
+  #general-monitor-preview select { font: inherit; margin-inline-start: 4px; color: var(--gm-text); background: var(--gm-surface); border: 1px solid var(--gm-line); border-radius: 6px; padding: 5px; }
+  #general-monitor-preview .monitor-panel { background: var(--gm-surface); border: 1px solid var(--gm-line); border-radius: 12px; overflow: hidden; }
+  #general-monitor-preview .monitor-header { padding: 14px; }
+  #general-monitor-preview h2 { font-size: 16px; font-weight: 650; }
+  #general-monitor-preview h3 { font-size: 14px; font-weight: 650; }
+  #general-monitor-preview .secondary, #general-monitor-preview dt, #general-monitor-preview th { color: var(--gm-muted); font-size: 12px; }
+  #general-monitor-preview .pill { display: inline-block; width: fit-content; padding: 3px 7px; border-radius: 6px; font-size: 12px; font-weight: 650; }
+  #general-monitor-preview .high, #general-monitor-preview .open { color: var(--gm-red); background: var(--gm-red-bg); }
+  #general-monitor-preview .low { color: var(--gm-blue); background: var(--gm-blue-bg); }
+  #general-monitor-preview .clear { color: var(--gm-green); background: var(--gm-green-bg); }
+  #general-monitor-preview .qualifying, #general-monitor-preview .unavailable { color: var(--gm-amber); background: var(--gm-amber-bg); }
+  #general-monitor-preview .counters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--gm-subtle); border-block: 1px solid var(--gm-line); padding: 9px 5px; }
+  #general-monitor-preview .counters > div { padding-inline: 8px; }
+  #general-monitor-preview .counters > div + div { border-inline-start: 1px solid var(--gm-line); }
+  #general-monitor-preview .counters dd { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  #general-monitor-preview .issue-log { padding: 12px 14px 4px; }
+  #general-monitor-preview table { width: 100%; margin-top: 5px; border-collapse: collapse; }
+  #general-monitor-preview th { font-weight: 500; text-align: start; }
+  #general-monitor-preview :is(td, th) { padding: 7px 5px; }
+  #general-monitor-preview td { border-top: 1px solid var(--gm-line); }
+  #general-monitor-preview :is(td, th):first-child { padding-inline-start: 0; }
+  #general-monitor-preview :is(td, th):last-child { padding-inline-end: 0; }
+  #general-monitor-preview .opened { width: 70px; }
+  #general-monitor-preview .priority { width: 56px; }
+  #general-monitor-preview time { font-variant-numeric: tabular-nums; }
+  #general-monitor-preview .issue-toggle {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; align-items: center;
+    width: 100%; min-height: 44px; border: 0; padding: 3px 0; color: inherit; background: none; font: inherit; text-align: start;
+  }
+  #general-monitor-preview .issue-toggle .secondary { grid-column: 1; }
+  #general-monitor-preview .chevron { grid-column: 2; grid-row: 1 / 3; color: var(--gm-muted); }
+  #general-monitor-preview [aria-expanded="true"] .chevron { transform: rotate(180deg); }
+  #general-monitor-preview .detail-cell { padding: 10px; background: var(--gm-subtle); overflow-wrap: anywhere; }
+  #general-monitor-preview .evidence { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 14px; }
+  #general-monitor-preview .timeline { margin: 8px 0 0; padding-inline-start: 20px; }
+  #general-monitor-preview .delivery-table { margin-top: 9px; }
+  #general-monitor-preview .delivery-table td { vertical-align: top; }
+  #general-monitor-preview .rule-list { border-top: 1px solid var(--gm-line); }
+  #general-monitor-preview .rule-list summary { padding: 10px 14px; font-weight: 600; }
+  #general-monitor-preview .rule-list summary .secondary { margin-inline-start: 4px; font-weight: 400; }
+  #general-monitor-preview .evaluations { list-style: none; padding: 0; margin: 0 14px 5px; }
+  #general-monitor-preview .evaluation { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 3px 9px; border-top: 1px solid var(--gm-line); padding: 8px 0; }
+  #general-monitor-preview .evaluation :is(span, strong) { display: block; overflow-wrap: anywhere; }
+  @media (max-width: 400px) {
+    #general-monitor-preview .opened { width: 59px; }
+    #general-monitor-preview .priority { width: 46px; }
+    #general-monitor-preview .counters > div { padding-inline: 6px; }
+    #general-monitor-preview .evidence { grid-template-columns: 1fr; }
+  }
+</style>
+<script>
+  (() => {
+    const root = document.getElementById('general-monitor-preview');
+    const scenario = root.querySelector('[data-scenario]');
+    const rulesPanel = root.querySelector('[data-rules-panel]');
+    const issues = root.querySelector('[data-issues]');
+    const pageFire = 'PageFire · Home';
+    const house = 'Telegram · House';
+    const onCall = 'Telegram · On-call';
+    const smokeRoutes = `${pageFire}, ${house}, ${onCall}`;
+    const displayedDay = '2026-12-06';
+
+    const baseline = [
+      { id: 'kitchen', name: 'Kitchen smoke', entity: 'binary_sensor.kitchen_smoke', value: 'off', condition: '= on · 10 s', routes: smokeRoutes },
+      { id: 'hallway', name: 'Hallway smoke', entity: 'binary_sensor.hallway_smoke', value: 'off', condition: '= on · 10 s', routes: smokeRoutes },
+      { id: 'utility', name: 'Utility room leak', entity: 'sensor.utility_leak_flag', value: '0', condition: '= 1 · 10 s', routes: pageFire },
+      { id: 'boiler', name: 'Boiler leak', entity: 'sensor.boiler_leak_flag', value: '0', condition: '= 1 · 10 s', routes: pageFire },
+      { id: 'pressure', name: 'House water pressure', entity: 'sensor.house_water_pressure', value: '2.4 bar', condition: '< 1.5 bar · 5 min · 1 min samples', routes: `${house} · Alert and recovery` },
+      { id: 'office', name: 'Office CO₂', entity: 'sensor.office_co2', value: '980 ppm', condition: '> 1,500 ppm · 10 min · 1 min samples', routes: `${pageFire} · paired INFO` },
+      { id: 'bedroom', name: 'Bedroom CO₂', entity: 'sensor.bedroom_co2', value: '860 ppm', condition: '> 1,500 ppm · 10 min · 1 min samples', routes: `${pageFire} · paired INFO` },
+    ];
+    const freshOpen = {
+      kitchen: { value: 'on', phase: 'Open', detail: 'Opened 15:41:10' },
+      hallway: { value: 'on', phase: 'Open', detail: 'Opened 15:41:14' },
+    };
+    const smokeDeliveries = [
+      [pageFire, 'START / high accepted', 'Pending sensor recovery'],
+      [house, 'HA acknowledged', 'Pending sensor recovery'],
+      [onCall, 'HA acknowledged', 'Pending sensor recovery'],
+    ];
+    const kitchenIssue = {
+      id: 'kitchen', time: '15:41:10', summary: 'Kitchen smoke detected', subtext: 'Open · 3 routes acknowledged', priority: 'High', reading: 'on for 10 s',
+      timeline: ['15:41:00 · Kitchen sensor turned on', '15:41:10 · Kitchen timer elapsed'],
+      deliveries: smokeDeliveries,
+    };
+    const hallwayIssue = {
+      id: 'hallway', time: '15:41:14', summary: 'Hallway smoke detected', subtext: 'Open · 3 routes acknowledged', priority: 'High', reading: 'on for 10 s',
+      timeline: ['15:41:04 · Hallway sensor turned on', '15:41:14 · Hallway timer elapsed'],
+      deliveries: smokeDeliveries,
+    };
+    const recoveredHallway = {
+      ...hallwayIssue, subtext: 'Recovered at 15:42:32',
+      timeline: [...hallwayIssue.timeline, '15:42:32 · Hallway sensor turned off'],
+      deliveries: smokeDeliveries.map(([route, start], index) => [route, start, index === 0 ? 'STOP accepted' : 'HA acknowledged']),
+    };
+    const airIssue = {
+      id: 'office', time: '13:20:00', summary: 'Office CO₂ exceeded 1,500 ppm', subtext: 'Recovered at 13:37 · Paired INFO', priority: 'Low', reading: '1,680 ppm at start · 980 ppm on recovery',
+      timeline: ['13:10 · First above-limit sample', '13:20 · START · Office CO₂ remained above the limit', '13:37 · STOP · Office CO₂ returned within the limit'],
+      deliveries: [[pageFire, 'INFO / low accepted', 'INFO / low accepted']],
+    };
+    const pressureIssue = {
+      id: 'pressure', time: '11:31:00', summary: 'House water pressure fell below 1.5 bar', subtext: 'Recovered at 11:44 · Telegram STOP', priority: 'High', reading: '1.2 bar at opening · 2.1 bar on recovery',
+      timeline: [
+        '11:26 · First sample below 1.5 bar',
+        '11:31 · Telegram alert after six matching samples',
+        '11:44 · STOP · House water pressure recovered to 2.1 bar.',
+      ],
+      deliveries: [[house, 'Alert · HA acknowledged', 'STOP · HA acknowledged']],
+    };
+    const earlierIssues = [airIssue, pressureIssue];
+    const scenes = {
+      active: { time: '15:42:30', rules: freshOpen, log: [hallwayIssue, kitchenIssue, ...earlierIssues] },
+      qualifying: {
+        time: '15:41:06',
+        rules: {
+          kitchen: { value: 'on', phase: 'Qualifying', detail: 'Due 15:41:10' },
+          hallway: { value: 'on', phase: 'Qualifying', detail: 'Due 15:41:14' },
+        },
+        log: earlierIssues,
+      },
+      recovered: {
+        time: '15:42:34', rules: { kitchen: freshOpen.kitchen, hallway: { detail: 'Recovered 15:42:32' } },
+        log: [recoveredHallway, kitchenIssue, ...earlierIssues],
+      },
+      clear: { time: '10:00:00', rules: {}, log: [] },
+      unavailable: {
+        time: '15:42:30', rules: { utility: { value: 'Unknown', phase: 'Unavailable', detail: 'Awaiting a usable reading' } },
+        log: earlierIssues,
+      },
+    };
+
+    function node(tag, value = '', className = '') {
+      const item = document.createElement(tag);
+      item.textContent = value;
+      if (className) item.className = className;
+      return item;
+    }
+
+    function stamp(value) {
+      const time = node('time', value);
+      time.dateTime = `${displayedDay}T${value}+02:00`;
+      return time;
+    }
+
+    function pill(value) {
+      return node('span', value, `pill ${value.toLowerCase()}`);
+    }
+
+    function issueDetails(issue) {
+      const row = node('tr');
+      row.id = `gm-detail-${issue.id}`;
+      row.hidden = true;
+      const content = node('td', '', 'detail-cell');
+      content.colSpan = 3;
+      const evidence = node('dl', '', 'evidence');
+      const sensor = baseline.find(rule => rule.id === issue.id);
+      for (const [label, value] of [['Sensor', sensor.entity], ['Observed', issue.reading]]) {
+        const group = node('div');
+        group.append(node('dt', label), node('dd', value));
+        evidence.append(group);
+      }
+      const timeline = node('ol', '', 'timeline');
+      timeline.setAttribute('aria-label', 'Issue timeline');
+      timeline.append(...issue.timeline.map(event => node('li', event)));
+      const table = node('table', '', 'delivery-table');
+      table.setAttribute('aria-label', 'Notification receipts');
+      const heads = table.createTHead().insertRow();
+      for (const label of ['Route', 'Opening', 'Recovery']) {
+        const head = node('th', label);
+        head.scope = 'col';
+        heads.append(head);
+      }
+      const body = table.createTBody();
+      for (const delivery of issue.deliveries) {
+        body.insertRow().append(...delivery.map(value => node('td', value)));
+      }
+      content.append(evidence, timeline, table);
+      row.append(content);
+      return row;
+    }
+
+    function toggleIssue(id) {
+      for (const button of issues.querySelectorAll('button[data-issue]')) {
+        const expand = button.dataset.issue === id;
+        button.setAttribute('aria-expanded', String(expand));
+        root.querySelector(`#${button.getAttribute('aria-controls')}`).hidden = !expand;
+      }
+    }
+
+    function saveState(issue) {
+      window.openai?.setWidgetState?.({ modelContent: { scenario: scenario.value, issue }, privateContent: { rulesOpen: rulesPanel.open } })?.catch(() => {});
+    }
+
+    function issueRows(issue) {
+      const row = node('tr');
+      const detail = issueDetails(issue);
+      const opened = node('td', '', 'opened');
+      opened.append(stamp(issue.time), node('p', '6 Dec', 'secondary'));
+      const summary = node('td');
+      const button = node('button', '', 'issue-toggle cursor-interaction');
+      button.type = 'button';
+      button.dataset.issue = issue.id;
+      button.setAttribute('aria-expanded', 'false');
+      button.setAttribute('aria-controls', detail.id);
+      const disclosure = node('span', '⌄', 'chevron');
+      disclosure.setAttribute('aria-hidden', 'true');
+      button.append(node('strong', issue.summary), node('span', issue.subtext, 'secondary'), disclosure);
+      button.addEventListener('click', () => {
+        const target = detail.hidden ? issue.id : null;
+        toggleIssue(target);
+        saveState(target);
+      });
+      summary.append(button);
+      const priority = node('td', '', 'priority');
+      priority.append(pill(issue.priority));
+      row.append(opened, summary, priority);
+      return [row, detail];
+    }
+
+    function evaluationRow(rule) {
+      const row = node('li', '', 'evaluation');
+      const sensor = node('div');
+      sensor.append(node('strong', rule.name), node('span', rule.entity, 'secondary'), node('span', rule.routes, 'secondary'));
+      const reading = node('div');
+      reading.append(pill(rule.phase || 'Clear'), node('span', `${rule.value} · ${rule.condition}`), node('span', rule.detail || '', 'secondary'));
+      row.append(sensor, reading);
+      return row;
+    }
+
+    function render() {
+      const scene = scenes[scenario.value];
+      const evaluations = baseline.map(rule => ({ ...rule, ...scene.rules[rule.id] }));
+      const open = evaluations.filter(rule => rule.phase === 'Open').length;
+      const qualifying = evaluations.filter(rule => rule.phase === 'Qualifying').length;
+      const unavailable = evaluations.filter(rule => rule.phase === 'Unavailable').length;
+      const status = root.querySelector('[data-status]');
+      if (open) {
+        status.className = 'pill open';
+        status.textContent = `${open} open ${open === 1 ? 'issue' : 'issues'}`;
+      } else if (unavailable) {
+        status.className = 'pill unavailable';
+        status.textContent = 'Status unknown';
+      } else if (qualifying) {
+        status.className = 'pill qualifying';
+        status.textContent = `${qualifying} qualifying`;
+      } else {
+        status.className = 'pill clear';
+        status.textContent = 'All clear';
+      }
+      const snapshot = root.querySelector('[data-snapshot]');
+      snapshot.dateTime = `${displayedDay}T${scene.time}+02:00`;
+      snapshot.textContent = `6 Dec · ${scene.time}`;
+      root.querySelector('[data-open]').textContent = open;
+      root.querySelector('[data-week]').textContent = scene.log.length;
+      root.querySelector('[data-unavailable]').textContent = unavailable;
+      root.querySelector('[data-rules-count]').textContent = `${evaluations.length} evaluations`;
+      root.querySelector('[data-evaluations]').replaceChildren(...evaluations.map(evaluationRow));
+      issues.replaceChildren(...scene.log.flatMap(issueRows));
+      if (scene.log.length === 0) {
+        const empty = issues.insertRow().insertCell();
+        empty.colSpan = 3;
+        empty.textContent = 'No issues in the past 7 days';
+      }
+    }
+
+    function restore(state) {
+      const saved = state?.modelContent;
+      if (saved && Object.hasOwn(scenes, saved.scenario)) scenario.value = saved.scenario;
+      rulesPanel.open = state?.privateContent?.rulesOpen ?? scenario.value === 'qualifying';
+      render();
+      toggleIssue(saved?.issue);
+    }
+
+    scenario.addEventListener('change', () => {
+      rulesPanel.open = scenario.value === 'qualifying';
+      render();
+      saveState(null);
+    });
+    rulesPanel.addEventListener('click', event => {
+      if (!event.target.closest('summary')) return;
+      setTimeout(() => saveState(issues.querySelector('button[aria-expanded="true"]')?.dataset.issue ?? null));
+    });
+    window.addEventListener('openai:set_globals', event => {
+      const state = event.detail?.globals?.widgetState;
+      if (state) restore(state);
+    });
+    restore(window.openai?.widgetState);
+  })();
+</script>

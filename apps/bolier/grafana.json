@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "app_type": "boiler-automation",
+  "title": "Boiler automation",
+  "counters": [
+    {
+      "metric": "appdgo_app_dynamic_boiler_starts_total",
+      "description": "Observed boiler switch transitions from off to on."
+    },
+    {
+      "metric": "appdgo_app_dynamic_boiler_stops_total",
+      "description": "Observed boiler switch transitions from on to off."
+    }
+  ],
+  "panels": [
+    {
+      "id": "boiler-starts-total",
+      "title": "Boiler starts",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_boiler_starts_total{app_type=\"boiler-automation\"}[$__range])"
+    },
+    {
+      "id": "boiler-stops-total",
+      "title": "Boiler stops",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_boiler_stops_total{app_type=\"boiler-automation\"}[$__range])"
+    },
+    {
+      "id": "boiler-starts-rate",
+      "title": "Boiler start rate",
+      "type": "timeseries",
+      "unit": "suffix: starts/day",
+      "query_mode": "range",
+      "query": "86400 * rate(appdgo_app_dynamic_boiler_starts_total{app_type=\"boiler-automation\"}[24h])"
+    }
+  ]
+}

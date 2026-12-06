@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "app_type": "pir-timer-off",
+  "title": "PIR Timer Off",
+  "counters": [
+    {
+      "metric": "appdgo_app_dynamic_off_confirmed_total",
+      "description": "PIR timer shutoffs confirmed after an OFF request attempt."
+    },
+    {
+      "metric": "appdgo_app_dynamic_off_verification_failures_total",
+      "description": "PIR timer OFF verification cycles that ended with an error."
+    }
+  ],
+  "panels": [
+    {
+      "id": "turnoffs-total",
+      "title": "Confirmed turn-offs",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_off_confirmed_total{app_type=\"pir-timer-off\"}[$__range])"
+    },
+    {
+      "id": "off-verification-failures-total",
+      "title": "OFF verification failures",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_off_verification_failures_total{app_type=\"pir-timer-off\"}[$__range])"
+    },
+    {
+      "id": "turnoffs-rate",
+      "title": "Confirmed turn-off rate",
+      "type": "timeseries",
+      "unit": "suffix: turn-offs/h",
+      "query_mode": "range",
+      "query": "3600 * rate(appdgo_app_dynamic_off_confirmed_total{app_type=\"pir-timer-off\"}[1h])"
+    }
+  ]
+}

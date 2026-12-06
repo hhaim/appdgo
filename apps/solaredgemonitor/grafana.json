@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "app_type": "solaredge-monitor",
+  "title": "SolarEdge Monitor",
+  "counters": [
+    {
+      "metric": "appdgo_app_dynamic_issues_detected_total",
+      "description": "SolarEdge issues and daily findings detected."
+    },
+    {
+      "metric": "appdgo_app_dynamic_faults_escalated_total",
+      "description": "SolarEdge inverter faults that reached the persistence threshold."
+    },
+    {
+      "metric": "appdgo_app_dynamic_issues_recovered_total",
+      "description": "SolarEdge incidents cleared by a usable observation."
+    }
+  ],
+  "panels": [
+    {
+      "id": "issues-detected-total",
+      "title": "Issues and daily findings detected",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_issues_detected_total{app_type=\"solaredge-monitor\"}[$__range])"
+    },
+    {
+      "id": "faults-escalated-total",
+      "title": "Faults escalated",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_faults_escalated_total{app_type=\"solaredge-monitor\"}[$__range])"
+    },
+    {
+      "id": "issues-recovered-total",
+      "title": "Issues recovered",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_issues_recovered_total{app_type=\"solaredge-monitor\"}[$__range])"
+    },
+    {
+      "id": "issues-detected-rate",
+      "title": "Issue detection rate",
+      "type": "timeseries",
+      "unit": "suffix: issues/day",
+      "query_mode": "range",
+      "query": "86400 * rate(appdgo_app_dynamic_issues_detected_total{app_type=\"solaredge-monitor\"}[24h])"
+    }
+  ]
+}

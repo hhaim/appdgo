@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>General Monitor Notification</title>
+  <link rel="stylesheet" href="app.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+<main>
+  <header class="heading">
+    <div><h1>General Monitor Notification</h1><p id="observed" class="secondary"></p></div>
+    <span id="status" class="status unknown" role="status">Status unknown</span>
+  </header>
+  <dl class="counters">
+    <div><dt>Open now</dt><dd id="open">–</dd></div>
+    <div><dt>Issues · 7 days</dt><dd id="weekly">–</dd></div>
+    <div><dt>Unavailable inputs</dt><dd id="unavailable">–</dd></div>
+  </dl>
+  <section class="log" aria-labelledby="log-title">
+    <header><h2 id="log-title">Issue log</h2><span class="secondary">Latest 5 · Past 7 days</span></header>
+    <table>
+      <thead><tr><th scope="col">Opened</th><th scope="col">Issue</th><th scope="col">Priority</th></tr></thead>
+      <tbody id="issues"><tr><td colspan="3">Waiting for observations</td></tr></tbody>
+    </table>
+  </section>
+  <details class="rule-list" id="rule-list">
+    <summary>Rule status <span id="rule-count" class="secondary"></span></summary>
+    <ul id="rules" aria-label="Sensor evaluations"></ul>
+  </details>
+</main>
+</body>
+</html>

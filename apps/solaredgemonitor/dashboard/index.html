@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SolarEdge Monitor</title>
+  <link rel="stylesheet" href="app.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+<main id="solar-dashboard">
+  <header class="heading">
+    <h1>SolarEdge Monitor</h1>
+    <span id="status" class="status" role="status">Status unknown</span>
+  </header>
+
+  <dl class="counters">
+    <div><dt>Open now</dt><dd id="open">–</dd></div>
+    <div><dt>Issues · 7 days</dt><dd id="issues">–</dd></div>
+    <div><dt>Escalated · 7 days</dt><dd id="escalations">–</dd></div>
+  </dl>
+
+  <section class="panel" aria-labelledby="issue-log">
+    <header class="log-heading"><h2 id="issue-log">Issue log</h2><span>Last 5 · Past 7 days</span></header>
+    <p id="gap" hidden></p>
+    <table>
+      <thead><tr><th scope="col">Time</th><th scope="col">Issue</th><th scope="col">Priority</th></tr></thead>
+      <tbody id="log"><tr><td colspan="3" class="empty">Waiting for observations</td></tr></tbody>
+    </table>
+  </section>
+
+  <fieldset class="panel">
+    <legend>Notifications by issue type</legend>
+    <p>Muted issues still appear in the log and counters.</p>
+    <div id="notifications">
+      <label>Inverter fault <input name="inverter_fault" type="checkbox" role="switch" disabled></label>
+      <label>Grid issue <input name="grid_issue" type="checkbox" role="switch" disabled></label>
+      <label>Missing telemetry <input name="missing_telemetry" type="checkbox" role="switch" disabled></label>
+      <label>Low daytime output <input name="low_daytime_output" type="checkbox" role="switch" disabled></label>
+      <label>Low daily yield <input name="low_daily_yield" type="checkbox" role="switch" disabled></label>
+      <label>Below forecast <input name="below_forecast_yield" type="checkbox" role="switch" disabled></label>
+    </div>
+    <p id="save-status" role="status"></p>
+  </fieldset>
+</main>
+</body>
+</html>

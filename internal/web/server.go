@@ -2,6 +2,7 @@ package web
 
 import (
 	"appdgo"
+	"appdgo/internal/hass"
 	"appdgo/internal/storage"
 	"context"
 	"crypto/sha256"
@@ -59,6 +60,7 @@ func (s *Server) Handler() http.Handler {
 			json.NewEncoder(w).Encode(value)
 		}
 	}
+	s.registerHassReads(mux, wrap)
 	snapshot := func(r *http.Request) (appdgo.Snapshot, error) { return s.Runtime.Snapshot(r.Context()) }
 	mux.HandleFunc("GET /api/profile", wrap(200, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		profile := s.profile()
@@ -364,6 +366,8 @@ func (s *Server) writeError(w http.ResponseWriter, err error) {
 		status = 503
 	case errors.Is(err, context.DeadlineExceeded):
 		status = 504
+	case errors.Is(err, hass.ErrReadUpstream):
+		status = 502
 	}
 	writeJSONError(w, status, err.Error())
 }

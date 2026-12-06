@@ -81,6 +81,13 @@ func TestPlaygroundDefaultsLiveValuesAndImmutableDefinition(t *testing.T) {
 	if h.ServiceCount.Load() != 0 || h.FireCount.Load() != 0 || len(testsupport.Snapshot(t, r).Entities) != 0 {
 		t.Fatal("playground generated external work or entity observations")
 	}
+	metrics, err := r.Metrics(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(metrics, "appdgo_app_playground_live_config_updates_total{app=\"playground\",app_type=\"tunable-playground\"} 1\n") {
+		t.Fatalf("expected one applied configuration update, got:\n%s", metrics)
+	}
 	req := httptest.NewRequest("PUT", "http://127.0.0.1:8080/api/app-types", strings.NewReader(`{"description":"changed"}`))
 	req.Header.Set("X-AppdGo", "1")
 	w := httptest.NewRecorder()

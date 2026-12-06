@@ -1,0 +1,292 @@
+id: solaredge-monitor
+schema_version: 1
+label: SolarEdge Monitor
+tags: [solar, energy, monitoring]
+description: Monitor SolarEdge faults, inverter telemetry, and production with weather context.
+config_description: Bind the inverter entities, choose detection limits, and tune notifications without restarting the app.
+fields:
+  entities:
+    type: object
+    required: true
+    label: Home Assistant entities
+    help: Bind the inverter and optional weather and forecast sources.
+    apply: restart
+    ui: {section: fixed}
+    fields:
+      problem:
+        type: entity
+        label: Inverter problem
+        help: Turns on when the inverter reports a fault.
+        ui: {widget: entity_picker, domains: [binary_sensor]}
+        required: true
+      status:
+        type: entity
+        label: Inverter status
+        help: Operating state such as producing, sleeping, or fault.
+        ui: {widget: entity_picker, domains: [sensor]}
+        required: true
+      vendor_status:
+        type: entity
+        label: Vendor error
+        help: Optional SolarEdge vendor code and error details.
+        ui: {widget: entity_picker, domains: [sensor]}
+      grid_status:
+        type: entity
+        label: Grid status
+        help: Inverter grid status with on meaning normal.
+        ui: {widget: entity_picker, domains: [binary_sensor]}
+        required: true
+      ac_power:
+        type: entity
+        label: AC output
+        help: Inverter active power in W or kW.
+        ui: {widget: entity_picker, domains: [sensor]}
+        required: true
+      ac_energy:
+        type: entity
+        label: Lifetime AC energy
+        help: Cumulative AC production in kWh or Wh.
+        ui: {widget: entity_picker, domains: [sensor]}
+        required: true
+      voltage_l1:
+        type: entity
+        label: Phase L1 voltage
+        help: Optional phase-to-neutral voltage in V.
+        ui: {widget: entity_picker, domains: [sensor]}
+      voltage_l2:
+        type: entity
+        label: Phase L2 voltage
+        help: Optional phase-to-neutral voltage in V.
+        ui: {widget: entity_picker, domains: [sensor]}
+      voltage_l3:
+        type: entity
+        label: Phase L3 voltage
+        help: Optional phase-to-neutral voltage in V.
+        ui: {widget: entity_picker, domains: [sensor]}
+      frequency:
+        type: entity
+        label: Grid frequency
+        help: Optional inverter grid frequency in Hz.
+        ui: {widget: entity_picker, domains: [sensor]}
+      temperature:
+        type: entity
+        label: Inverter temperature
+        help: Optional inverter temperature in °C.
+        ui: {widget: entity_picker, domains: [sensor]}
+      cloud_coverage:
+        type: entity
+        label: Cloud coverage
+        help: Optional cloud coverage in percent.
+        ui: {widget: entity_picker, domains: [sensor]}
+      precipitation_kind:
+        type: entity
+        label: Precipitation type
+        help: Optional rain or snow indication from the weather integration.
+        ui: {widget: entity_picker, domains: [sensor]}
+      daily_energy:
+        type: entity
+        label: Daily AC energy
+        help: Optional daily PV production meter in kWh or Wh.
+        ui: {widget: entity_picker, domains: [sensor]}
+      forecast_energy:
+        type: entity
+        label: Expected daily energy
+        help: Optional forecast of this local day’s production in kWh or Wh.
+        ui: {widget: entity_picker, domains: [sensor]}
+  limits:
+    type: object
+    required: true
+    label: Detection limits
+    help: Timing, weather, and production thresholds.
+    apply: restart
+    ui: {section: fixed}
+    fields:
+      fault_escalation_minutes:
+        type: integer
+        label: Fault escalation
+        help: Continuous time observed before one high notification.
+        minimum: 1
+        maximum: 1440
+        unit: "min"
+        default: 15
+      grid_abnormal_minutes:
+        type: integer
+        label: Grid issue delay
+        help: How long the inverter grid flag must stay abnormal.
+        minimum: 1
+        maximum: 120
+        unit: "min"
+        default: 5
+      telemetry_unavailable_minutes:
+        type: integer
+        label: Missing telemetry delay
+        help: Daylight duration before reporting unavailable inverter telemetry.
+        minimum: 1
+        maximum: 120
+        unit: "min"
+        default: 15
+      low_daytime_power_w:
+        type: number
+        label: Low daytime power
+        help: Output below this limit qualifies when daylight and weather are suitable.
+        minimum: 1
+        maximum: 50000
+        unit: "W"
+        default: 100
+      low_daytime_minutes:
+        type: integer
+        label: Low power duration
+        help: Continuous time under the power limit in suitable conditions.
+        minimum: 1
+        maximum: 360
+        unit: "min"
+        default: 45
+      min_sun_elevation_deg:
+        type: number
+        label: Minimum sun elevation
+        help: Ignore low output close to sunrise and sunset.
+        minimum: 0
+        maximum: 90
+        unit: "deg"
+        default: 20
+      max_cloud_coverage_pct:
+        type: number
+        label: Maximum cloud coverage
+        help: Only assess near-zero output in weather at or below this cloud cover.
+        minimum: 0
+        maximum: 100
+        unit: "%"
+        default: 25
+      daily_yield_floor_kwh:
+        type: number
+        label: Daily yield floor
+        help: Report a complete production day falling below this amount.
+        minimum: 0
+        maximum: 1000
+        unit: "kWh"
+        default: 1
+      daily_check_after_sunset_minutes:
+        type: integer
+        label: Sunset check offset
+        help: Delay the daily yield check after sunset.
+        minimum: 0
+        maximum: 120
+        unit: "min"
+        default: 20
+      weather_max_age_minutes:
+        type: integer
+        label: Weather maximum age
+        help: Maximum age of the last verified weather observation.
+        minimum: 1
+        maximum: 360
+        unit: "min"
+        default: 90
+      min_voltage_v:
+        type: number
+        label: Minimum phase voltage
+        help: Optional commissioned lower bound for fresh phase readings.
+        minimum: 0
+        maximum: 1000
+        unit: "V"
+      max_voltage_v:
+        type: number
+        label: Maximum phase voltage
+        help: Optional commissioned upper bound for fresh phase readings.
+        minimum: 0
+        maximum: 1000
+        unit: "V"
+      min_frequency_hz:
+        type: number
+        label: Minimum grid frequency
+        help: Optional commissioned lower bound for fresh frequency readings.
+        minimum: 0
+        maximum: 100
+        unit: "Hz"
+      max_frequency_hz:
+        type: number
+        label: Maximum grid frequency
+        help: Optional commissioned upper bound for fresh frequency readings.
+        minimum: 0
+        maximum: 100
+        unit: "Hz"
+      max_temperature_c:
+        type: number
+        label: Maximum inverter temperature
+        help: Optional commissioned upper bound for fresh inverter temperature.
+        minimum: -50
+        maximum: 200
+        unit: "°C"
+      min_forecast_kwh:
+        type: number
+        label: Minimum forecast
+        help: Minimum expected yield for the forecast to be evaluated.
+        minimum: 0
+        maximum: 10000
+        unit: "kWh"
+        default: 10
+      min_forecast_shortfall_kwh:
+        type: number
+        label: Minimum absolute shortfall
+        help: Required yield shortfall in addition to the percentage limit.
+        minimum: 0
+        maximum: 10000
+        unit: "kWh"
+        default: 5
+      min_forecast_shortfall_pct:
+        type: number
+        label: Minimum relative shortfall
+        help: Required percentage shortfall in addition to the energy limit.
+        minimum: 0
+        maximum: 100
+        unit: "%"
+        default: 40
+  notifications:
+    type: object
+    required: true
+    label: Notifications
+    help: Muted issue types remain in the dashboard log and counters.
+    apply: live
+    ui: {section: tunable}
+    fields:
+      inverter_fault:
+        type: boolean
+        label: Inverter fault
+        help: Send PageFire notifications for inverter fault.
+        default: true
+        apply: live
+        ui: {widget: toggle}
+      grid_issue:
+        type: boolean
+        label: Grid issue
+        help: Send PageFire notifications for grid issue.
+        default: true
+        apply: live
+        ui: {widget: toggle}
+      missing_telemetry:
+        type: boolean
+        label: Missing telemetry
+        help: Send PageFire notifications for missing telemetry.
+        default: true
+        apply: live
+        ui: {widget: toggle}
+      low_daytime_output:
+        type: boolean
+        label: Low daytime output
+        help: Send PageFire notifications for low daytime output.
+        default: false
+        apply: live
+        ui: {widget: toggle}
+      low_daily_yield:
+        type: boolean
+        label: Low daily yield
+        help: Send PageFire notifications for low daily yield.
+        default: false
+        apply: live
+        ui: {widget: toggle}
+      below_forecast_yield:
+        type: boolean
+        label: Below forecast
+        help: Send PageFire notifications for below forecast.
+        default: false
+        apply: live
+        ui: {widget: toggle}

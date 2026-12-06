@@ -35,7 +35,9 @@ The app opts into `AppSpec.ObserveUnavailable` so its verification deadline can 
 
 ## Status and example
 
-The app writes INFO logs for initialization, output activation, timer deadlines, accepted PIR activity, timer restarts at interval expiry, OFF requests/retries, observed OFF and Shabbat skips. Failures use ERROR. Each SDK log includes `app=<instance-id>`; messages include the output entity and the triggering PIR when relevant. Follow the simulation using `./b logs_sim` or `docker logs -f --tail=100 appdgo-sim-appdgo-1`. Changing app log code requires rebuilding the image. No extra counters are needed.
+The app writes INFO logs for initialization, output activation, timer deadlines, accepted PIR activity, timer restarts at interval expiry, OFF requests/retries, observed OFF and Shabbat skips. Failures use ERROR. Each SDK log includes `app=<instance-id>`; messages include the output entity and the triggering PIR when relevant. Follow the simulation using `./b logs_sim` or `docker logs -f --tail=100 appdgo-sim-appdgo-1`. Changing app log code requires rebuilding the image.
+
+The [Grafana tab](../apps/pirtimeroff/grafana.json) shows confirmed timer shutoffs, OFF verification errors, and a rolling shutoff rate for each instance. A shutdown confirmed after retries counts once. An already-off output or an OFF observed while the countdown is still running contributes no confirmed timer shutoff.
 
 `GET /api/apps/{id}/status` returns the config, phase, activity bit, SDK Shabbat state/readiness, schedule gate, countdown or verification deadline, attempts and last error.
 

@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "app_type": "cwb-irrigation",
+  "title": "Weather-based irrigation",
+  "counters": [
+    {
+      "metric": "appdgo_app_dynamic_tap_runs_started_total",
+      "description": "Observed tap openings accepted as irrigation runs."
+    },
+    {
+      "metric": "appdgo_app_dynamic_tap_stops_confirmed_total",
+      "description": "Observed tap closures following watering or an OFF request."
+    },
+    {
+      "metric": "appdgo_app_dynamic_tap_off_retries_total",
+      "description": "Additional OFF attempts after the first request."
+    },
+    {
+      "metric": "appdgo_app_dynamic_tap_failures_total",
+      "description": "Tap start, stop, or timer failures."
+    }
+  ],
+  "panels": [
+    {
+      "id": "tap-runs-started-total",
+      "title": "Tap runs started",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_tap_runs_started_total{app_type=\"cwb-irrigation\"}[$__range])"
+    },
+    {
+      "id": "tap-stops-confirmed-total",
+      "title": "Confirmed tap closures",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_tap_stops_confirmed_total{app_type=\"cwb-irrigation\"}[$__range])"
+    },
+    {
+      "id": "tap-off-retries-total",
+      "title": "Tap OFF retries",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_tap_off_retries_total{app_type=\"cwb-irrigation\"}[$__range])"
+    },
+    {
+      "id": "tap-failures-total",
+      "title": "Tap failures",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_tap_failures_total{app_type=\"cwb-irrigation\"}[$__range])"
+    },
+    {
+      "id": "tap-runs-started-rate",
+      "title": "Irrigation run rate",
+      "type": "timeseries",
+      "unit": "suffix: runs/day",
+      "query_mode": "range",
+      "query": "86400 * rate(appdgo_app_dynamic_tap_runs_started_total{app_type=\"cwb-irrigation\"}[24h])"
+    }
+  ]
+}

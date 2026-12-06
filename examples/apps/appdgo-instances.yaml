@@ -582,3 +582,110 @@ instances:
         wake_time: "06:00"
         wake_days: [1, 2, 3, 4, 5] # Sunday through Thursday
         wake_ringtone_id: 20
+
+    # SolarEdge SE15K monitor for inverter faults, grid issues, telemetry, and weather-aware production.
+    # Faults open at mid priority and escalate after 15 minutes. Production notifications start muted.
+    - id: solaredge-monitor-i1
+      name: SolarEdge Monitor
+      type: solaredge-monitor
+      room_name: base
+      enabled: true
+      schema_version: 1
+      config:
+        entities:
+          problem: binary_sensor.solaredge_i1_problem
+          status: sensor.solaredge_i1_status
+          vendor_status: sensor.solaredge_i1_status_vendor_4
+          grid_status: binary_sensor.solaredge_i1_grid_status
+          ac_power: sensor.solaredge_i1_ac_power
+          ac_energy: sensor.solaredge_i1_ac_energy
+          voltage_l1: sensor.solaredge_i1_ac_voltage_an
+          voltage_l2: sensor.solaredge_i1_ac_voltage_bn
+          voltage_l3: sensor.solaredge_i1_ac_voltage_cn
+          frequency: sensor.solaredge_i1_ac_frequency
+          temperature: sensor.solaredge_i1_temperature
+          cloud_coverage: sensor.openweathermap_cloud_coverage
+          precipitation_kind: sensor.openweathermap_precipitation_kind
+        limits:
+          fault_escalation_minutes: 15
+          grid_abnormal_minutes: 5
+          telemetry_unavailable_minutes: 15
+          low_daytime_power_w: 100
+          low_daytime_minutes: 45
+          min_sun_elevation_deg: 20
+          max_cloud_coverage_pct: 25
+          daily_yield_floor_kwh: 1.0
+          daily_check_after_sunset_minutes: 20
+        notifications:
+          inverter_fault: true
+          grid_issue: true
+          missing_telemetry: true
+          low_daytime_output: false
+          low_daily_yield: false
+          below_forecast_yield: false
+
+    - id: home-safety-monitor
+      name: General Monitor Notification
+      type: general-monitor-notification
+      enabled: true
+      schema_version: 1
+      config:
+        notification_routes:
+            - id: pagefire-home
+              type: pagefire
+              connection: default
+            - id: telegram-house
+              type: telegram
+              service: notify.send_message
+              target: notify.hhaim_hass1_hhaim_smart_home_4731787354
+        rules:
+            - id: water-leak
+              label: Water leak detected
+              category: water
+              sensors:
+                - binary_sensor.water_leak_sensor_158d00023385f2 # water_2
+                - binary_sensor.water_leak_sensor_158d000256cede # water_5
+              operator: eq
+              threshold: "on"
+              for_seconds: 10
+              priority: high
+              routes: [pagefire-home]
+              message: "{sensor} detected water for at least 10 seconds."
+              recovery_message: "{sensor} reports that the leak signal cleared."
+            - id: smoke
+              label: Smoke detected
+              category: fire
+              sensors:
+                - binary_sensor.smoke_sensor_158d000287ae79 # smoke_f2
+              operator: eq
+              threshold: "on"
+              for_seconds: 0
+              priority: high
+              routes: [pagefire-home]
+              message: "{sensor} detected smoke."
+              recovery_message: "{sensor} reports that its smoke alarm cleared."
+            - id: carbon-monoxide
+              label: Carbon monoxide detected
+              category: fire
+              sensors:
+                - binary_sensor.base_carbon_carbon_monoxide
+              operator: eq
+              threshold: "on"
+              for_seconds: 0
+              priority: high
+              routes: [pagefire-home]
+              message: "{sensor} detected carbon monoxide."
+              recovery_message: "{sensor} reports that its carbon monoxide alarm cleared."
+            - id: ac-dust
+              label: AC dust warning
+              category: air_quality
+              sensors:
+                - binary_sensor.151732606823085_full_dust
+              operator: eq
+              threshold: "on"
+              for_seconds: 600
+              priority: low
+              routes: [telegram-house]
+              notify_recovery: true
+              message: "{sensor} has reported a dust warning for 10 minutes."
+              recovery_message: "{sensor} reports that the dust warning cleared."

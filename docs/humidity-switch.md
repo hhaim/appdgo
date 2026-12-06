@@ -47,6 +47,8 @@ The clock inputs are tunable in the instance editor but require restart when cha
 
 Open **Dashboards** for an enabled Humidity switch instance. The panel refreshes every five seconds and shows current humidity, the baseline, and the high and low over the observed portion of the last 24 hours. The chart aligns both humidity readings and the current configured limits with the fan's reported ON and OFF intervals. Select a run to see its observed times, duration, and any recent OFF request from the automation.
 
+![Live Humidity switch dashboard showing current humidity, the baseline, and recent fan runs on a 24-hour chart](screenshots/humidity-switch-dashboard.jpg)
+
 The dashboard resumes recent history from hourly SQLite checkpoints after AppDGo restarts and carries forward in-memory history on reconnect. Unobserved periods and unavailable readings appear as gaps. The fan timeline uses Home Assistant switch states, including externally initiated changes. Very frequent changes can fill the per-entity history buffer before 24 hours, in which case the oldest portion is shown as unobserved.
 
 ## Example instance

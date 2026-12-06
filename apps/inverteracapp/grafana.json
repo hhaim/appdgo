@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "app_type": "inverter-ac-app",
+  "title": "Inverter AC",
+  "counters": [
+    {
+      "metric": "appdgo_app_dynamic_runs_confirmed_total",
+      "description": "New heat or cool cycles confirmed by Home Assistant."
+    },
+    {
+      "metric": "appdgo_app_dynamic_run_limit_stops_total",
+      "description": "Cycles sent to OFF verification when the run timer expired."
+    },
+    {
+      "metric": "appdgo_app_dynamic_off_confirmed_total",
+      "description": "Requested shutdowns confirmed OFF by Home Assistant."
+    },
+    {
+      "metric": "appdgo_app_dynamic_command_failures_total",
+      "description": "Starts or shutdowns that could not be verified."
+    }
+  ],
+  "panels": [
+    {
+      "id": "runs-confirmed-total",
+      "title": "Confirmed heating and cooling cycles",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_runs_confirmed_total{app_type=\"inverter-ac-app\"}[$__range])"
+    },
+    {
+      "id": "run-limit-stops-total",
+      "title": "Run limit stops",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_run_limit_stops_total{app_type=\"inverter-ac-app\"}[$__range])"
+    },
+    {
+      "id": "off-confirmed-total",
+      "title": "Shutdowns confirmed OFF",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_off_confirmed_total{app_type=\"inverter-ac-app\"}[$__range])"
+    },
+    {
+      "id": "command-failures-total",
+      "title": "Command failures",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_command_failures_total{app_type=\"inverter-ac-app\"}[$__range])"
+    },
+    {
+      "id": "runs-confirmed-rate",
+      "title": "Confirmed cycle start rate",
+      "type": "timeseries",
+      "unit": "suffix: cycles/h",
+      "query_mode": "range",
+      "query": "3600 * rate(appdgo_app_dynamic_runs_confirmed_total{app_type=\"inverter-ac-app\"}[1h])"
+    }
+  ]
+}

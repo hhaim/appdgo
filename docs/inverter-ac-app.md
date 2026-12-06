@@ -20,6 +20,8 @@ The defaults are **60 minutes** per run and **5 minutes** minimum OFF. Midpoints
 
 Open the instance in **Dashboards** to see the reported indoor and outdoor heat indexes, the observed indoor high and low over the last 24 hours, and when Home Assistant reported `heat` or `cool`. Readings that are too old or otherwise ineligible for automatic starts are marked. The chart guides follow the current eligible request profile or the configured manual profile. Select a run to see its observed start and end, the app's start readings and stop reason when recorded, and the next OFF-pause recheck with its decision.
 
+![Live Inverter AC dashboard showing an active heating cycle, indoor and outdoor readings, and recent runs](screenshots/inverter-ac-dashboard.jpg)
+
 The dashboard resumes recent history from hourly SQLite checkpoints after AppDGo restarts and carries forward in-memory history on reconnect. It shows **Unknown** for a missing reading or a heat index whose source sensors have yet to recover and produce a valid update. The chart shows gaps for unobserved periods, and the indoor high and low use the available observations. Heating and cooling durations measure the reported HVAC mode. The thermostat may cycle the compressor within either mode.
 
 ## Basement migration

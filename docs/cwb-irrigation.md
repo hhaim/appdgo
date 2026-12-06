@@ -22,6 +22,8 @@ With **Notify on irrigation start** enabled, a scheduled run sends a one-time Pa
 
 Open **Dashboards** in AppDGo to see every configured tap. The EV queue is green for a water surplus and red for a deficit. The dashboard uses the same duration calculation, settings, and schedule as the app. Each tap shows the current estimate or the observed outcome for today's scheduled slot.
 
+![Live Weather-based irrigation dashboard showing the plan for each tap, the water surplus, and seven days of rainfall and watering](screenshots/weather-irrigation-dashboard.jpg)
+
 The optional **Daily evaporation sensor** defaults to `sensor.wb_irrigation_fao56`. With that integration, the `fao56` attribute shows the accumulation so far today, and the entity state supplies the last completed daily rate. A custom sensor can supply today's rate directly in its state in EV per day. The optional **Rain total sensor** defaults to `sensor.wb_irrigation_rain_day`. The app uses its `rain_total` attribute, or the state of a custom sensor reporting an accumulated total in mm. Both sensors can be missing or unavailable while irrigation continues. [Weather-based irrigation sensor reference](https://github.com/hhaim/hass/wiki/Weather-based-irrigation)
 
 The resume estimate uses the daily EV rate and the first scheduled slot expected to meet the tap's minimum run time, assuming no additional rain. The dashboard attributes a surplus to rain when the queue rises after rainfall observed by the app. It displays water surplus when no such rise was observed.

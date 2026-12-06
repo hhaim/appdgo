@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "app_type": "simple-timer-off-v2",
+  "title": "Simple timer off v2",
+  "counters": [
+    {
+      "metric": "appdgo_app_dynamic_countdowns_started_total",
+      "description": "Countdowns armed for an observed ON switch."
+    },
+    {
+      "metric": "appdgo_app_dynamic_countdowns_cancelled_total",
+      "description": "Countdowns cancelled after Home Assistant reported OFF."
+    },
+    {
+      "metric": "appdgo_app_dynamic_off_requests_total",
+      "description": "OFF requests submitted to the runtime, including retries."
+    },
+    {
+      "metric": "appdgo_app_dynamic_off_confirmed_total",
+      "description": "Expired countdowns resolved by an observed OFF state."
+    },
+    {
+      "metric": "appdgo_app_dynamic_off_failures_total",
+      "description": "Shutdown cycles that ended without confirmation of OFF."
+    }
+  ],
+  "panels": [
+    {
+      "id": "countdowns-started-total",
+      "title": "Countdowns started",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_countdowns_started_total{app_type=\"simple-timer-off-v2\"}[$__range])"
+    },
+    {
+      "id": "countdowns-cancelled-total",
+      "title": "Countdowns cancelled",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_countdowns_cancelled_total{app_type=\"simple-timer-off-v2\"}[$__range])"
+    },
+    {
+      "id": "off-requests-total",
+      "title": "OFF requests",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_off_requests_total{app_type=\"simple-timer-off-v2\"}[$__range])"
+    },
+    {
+      "id": "off-confirmed-total",
+      "title": "Expired countdowns resolved OFF",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_off_confirmed_total{app_type=\"simple-timer-off-v2\"}[$__range])"
+    },
+    {
+      "id": "off-failures-total",
+      "title": "OFF failures",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_off_failures_total{app_type=\"simple-timer-off-v2\"}[$__range])"
+    },
+    {
+      "id": "off-confirmed-rate",
+      "title": "OFF resolution rate",
+      "type": "timeseries",
+      "unit": "suffix: confirmations/h",
+      "query_mode": "range",
+      "query": "3600 * rate(appdgo_app_dynamic_off_confirmed_total{app_type=\"simple-timer-off-v2\"}[1h])"
+    }
+  ]
+}

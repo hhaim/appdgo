@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "app_type": "humidity-switch",
+  "title": "Humidity switch",
+  "counters": [
+    {
+      "metric": "appdgo_app_dynamic_runs_started_total",
+      "description": "Humidity-triggered ventilation runs requested."
+    },
+    {
+      "metric": "appdgo_app_dynamic_runs_stopped_total",
+      "description": "Ventilation OFF requests after the humidity stop condition."
+    },
+    {
+      "metric": "appdgo_app_dynamic_max_runtime_stops_total",
+      "description": "Runs stopped at the maximum runtime."
+    },
+    {
+      "metric": "appdgo_app_dynamic_cooldowns_completed_total",
+      "description": "Maximum-runtime cooldown periods completed."
+    },
+    {
+      "metric": "appdgo_app_dynamic_gate_stops_total",
+      "description": "Ventilation runs stopped by disable, quiet-hours, or Shabbat gates."
+    }
+  ],
+  "panels": [
+    {
+      "id": "runs-started-total",
+      "title": "Ventilation start requests",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_runs_started_total{app_type=\"humidity-switch\"}[$__range])"
+    },
+    {
+      "id": "runs-stopped-total",
+      "title": "Humidity-triggered OFF requests",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_runs_stopped_total{app_type=\"humidity-switch\"}[$__range])"
+    },
+    {
+      "id": "max-runtime-stops-total",
+      "title": "Max runtime stops",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_max_runtime_stops_total{app_type=\"humidity-switch\"}[$__range])"
+    },
+    {
+      "id": "cooldowns-completed-total",
+      "title": "Cooldowns completed",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_cooldowns_completed_total{app_type=\"humidity-switch\"}[$__range])"
+    },
+    {
+      "id": "gate-stops-total",
+      "title": "Gate stops",
+      "type": "stat",
+      "query_mode": "instant",
+      "query": "increase(appdgo_app_dynamic_gate_stops_total{app_type=\"humidity-switch\"}[$__range])"
+    },
+    {
+      "id": "runs-started-rate",
+      "title": "Ventilation start request rate",
+      "type": "timeseries",
+      "unit": "suffix: requests/h",
+      "query_mode": "range",
+      "query": "3600 * rate(appdgo_app_dynamic_runs_started_total{app_type=\"humidity-switch\"}[1h])"
+    }
+  ]
+}

@@ -12,7 +12,6 @@ import (
 const (
 	checkInterval       = time.Minute
 	watchdogDuration    = 4 * time.Hour
-	watchdogTicks       = int(watchdogDuration / checkInterval)
 	watchdogMaxTemp     = 100.0
 	defaultTemp         = 60.0
 	defaultTempMin      = 30.0
@@ -37,12 +36,12 @@ type app struct {
 	temp           float64
 	solarGate      solarGate
 
-	startTime          time.Time
-	lastTemp           float64
-	onTicks            int
-	watchdogDisabled   bool
-	sabbathBlock       bool
-	lastHighTempNotice time.Time
+	startTime             time.Time
+	lastTemp              float64
+	watchdogOnSince       time.Time
+	watchdogCooldownUntil time.Time
+	sabbathBlock          bool
+	lastHighTempNotice    time.Time
 }
 
 func (a *app) initialize(c *appdgo.AppContext) error {
@@ -53,7 +52,7 @@ func (a *app) initialize(c *appdgo.AppContext) error {
 	if err := c.AddCount(stopsCounter, "Observed boiler switch transitions from on to off."); err != nil {
 		return err
 	}
-	if _, err := c.ListenPower(a.config.Switch, appdgo.PowerBothEdges, a.powerChanged); err != nil {
+	if _, err := c.ListenState(appdgo.StateSpec{Entity: a.config.Switch}, a.powerChanged); err != nil {
 		return err
 	}
 	if _, err := c.ListenState(appdgo.StateSpec{Entity: a.config.InputAutomation}, a.automationChanged); err != nil {
@@ -67,6 +66,7 @@ func (a *app) initialize(c *appdgo.AppContext) error {
 		a.sabbathBlock = active
 	}
 	a.checkSolarGate(c)
+	a.observeWatchdogPower(c, a.switchPower(c))
 	a.forceOff(c, "startup")
 	if _, err := c.RunIn(checkInterval, a.checkTemperature); err != nil {
 		return err
@@ -85,7 +85,11 @@ func (a *app) checkTemperature(c *appdgo.AppContext, _ appdgo.TimerEvent) {
 		}
 	}()
 
-	a.temp = a.readFloat(c, a.config.Temp, defaultTemp)
+	temperature := a.readFloat(c, a.config.Temp, math.NaN())
+	a.temp = temperature
+	if math.IsNaN(temperature) {
+		a.temp = defaultTemp
+	}
 	gate := a.checkSolarGate(c)
 	shabbat, err := c.IsSaturday()
 	if err != nil {
@@ -109,7 +113,7 @@ func (a *app) checkTemperature(c *appdgo.AppContext, _ appdgo.TimerEvent) {
 	low := a.readFloat(c, a.config.InputTempMin, defaultTempMin)
 	high := a.readFloat(c, a.config.InputTempMax, defaultTempMax)
 	if a.temp < low {
-		if gate != solarBlocksStart {
+		if !math.IsNaN(temperature) && gate != solarBlocksStart {
 			a.start(c)
 		}
 	} else if a.temp > high {
@@ -153,35 +157,45 @@ func (a *app) watchdog(c *appdgo.AppContext, temperature float64) bool {
 		return true
 	}
 
-	if a.watchdogDisabled {
+	now, _ := c.Now()
+	a.observeWatchdogPower(c, a.switchPower(c))
+	if !a.watchdogCooldownUntil.IsZero() {
 		a.ensureOff(c, "watchdog cooldown")
-		if a.onTicks > 0 {
-			a.onTicks--
-		}
-		if a.onTicks == 0 {
-			a.watchdogDisabled = false
+		if !now.Before(a.watchdogCooldownUntil) {
+			a.watchdogCooldownUntil = time.Time{}
 		}
 		return true
 	}
 
-	if a.isOn(c) {
-		a.onTicks++
-	} else {
-		a.onTicks = 0
-	}
-	if a.onTicks >= watchdogTicks {
-		message := fmt.Sprintf("Boiler watchdog: boiler was on for %d minutes", int(watchdogDuration/time.Minute))
+	if !a.watchdogOnSince.IsZero() && now.Sub(a.watchdogOnSince) >= watchdogDuration {
+		message := fmt.Sprintf("Boiler watchdog: maximum run time of %d minutes reached", int(watchdogDuration/time.Minute))
 		c.Log("%s", message)
 		c.HANotify(message)
-		a.watchdogDisabled = true
+		a.watchdogCooldownUntil = now.Add(watchdogDuration)
 		a.forceOff(c, "watchdog run limit")
 		return true
 	}
 	return false
 }
 
+func (a *app) observeWatchdogPower(c *appdgo.AppContext, power appdgo.Power) {
+	switch power {
+	case appdgo.PowerOn:
+		if a.watchdogOnSince.IsZero() {
+			a.watchdogOnSince, _ = c.Now()
+		}
+	case appdgo.PowerOff:
+		a.watchdogOnSince = time.Time{}
+	}
+}
+
 func (a *app) powerChanged(c *appdgo.AppContext, change appdgo.StateChange) {
 	observed := appdgo.PowerState(change.New)
+	a.observeWatchdogPower(c, observed)
+	previous := appdgo.PowerState(change.Old)
+	if observed == appdgo.PowerUnknown || previous == appdgo.PowerUnknown || observed == previous {
+		return
+	}
 	source := "external"
 	if a.requestedPower == observed {
 		source = "app_request"
@@ -226,10 +240,13 @@ func (a *app) updateBoilerStop(c *appdgo.AppContext, source string) {
 	a.startTime = time.Time{}
 }
 
-func (a *app) automationChanged(_ *appdgo.AppContext, change appdgo.StateChange) {
+func (a *app) automationChanged(c *appdgo.AppContext, change appdgo.StateChange) {
 	if change.New.Usable && change.Old.Value != change.New.Value && change.New.Value == "on" {
-		a.onTicks = 0
-		a.watchdogDisabled = false
+		if power := a.switchPower(c); power != appdgo.PowerUnknown {
+			a.watchdogOnSince = time.Time{}
+			a.observeWatchdogPower(c, power)
+		}
+		a.watchdogCooldownUntil = time.Time{}
 	}
 }
 
@@ -254,14 +271,13 @@ func (a *app) enabled(c *appdgo.AppContext) bool {
 	return err == nil && state.Usable && state.Value == "on"
 }
 
-func (a *app) isOn(c *appdgo.AppContext) bool {
-	state, err := c.GetState(a.config.Switch)
-	return err == nil && state.Usable && state.Value == "on"
+func (a *app) switchPower(c *appdgo.AppContext) appdgo.Power {
+	state, _ := c.GetState(a.config.Switch)
+	return appdgo.PowerState(state)
 }
 
 func (a *app) ensureOff(c *appdgo.AppContext, reason string) {
-	state, err := c.GetState(a.config.Switch)
-	if err == nil && state.Usable && state.Value == "off" {
+	if a.switchPower(c) == appdgo.PowerOff {
 		return
 	}
 	a.forceOff(c, reason)
@@ -289,7 +305,7 @@ func (a *app) forceOff(c *appdgo.AppContext, reason string) {
 }
 
 func (a *app) start(c *appdgo.AppContext) {
-	if a.isOn(c) {
+	if a.switchPower(c) == appdgo.PowerOn {
 		return
 	}
 	if _, err := c.TurnOn(a.config.Switch, nil); err != nil {
@@ -301,7 +317,7 @@ func (a *app) start(c *appdgo.AppContext) {
 }
 
 func (a *app) stop(c *appdgo.AppContext) {
-	if !a.isOn(c) {
+	if a.switchPower(c) != appdgo.PowerOn {
 		return
 	}
 	a.forceOff(c, "above maximum temperature")
