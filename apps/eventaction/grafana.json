@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "app_type": "event-action",
   "title": "Event action",
   "counters": [
@@ -18,33 +18,32 @@
   ],
   "panels": [
     {
-      "id": "events-matched-total",
-      "title": "Matched triggers",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_events_matched_total{app_type=\"event-action\"}[$__range])"
+      "id": "event-throughput",
+      "title": "Trigger-to-action activity",
+      "description": "Compare matched triggers with admitted Home Assistant actions. One trigger can request several actions.",
+      "series": [
+        {
+          "metric": "appdgo_app_dynamic_events_matched_total",
+          "label": "Triggers matched"
+        },
+        {
+          "metric": "appdgo_app_dynamic_actions_requested_total",
+          "label": "Actions admitted"
+        }
+      ]
     },
     {
-      "id": "actions-requested-total",
-      "title": "Admitted action requests",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_actions_requested_total{app_type=\"event-action\"}[$__range])"
-    },
-    {
-      "id": "actions-failed-total",
-      "title": "Action failures",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_actions_failed_total{app_type=\"event-action\"}[$__range])"
-    },
-    {
-      "id": "actions-requested-rate",
-      "title": "Action request rate",
-      "type": "timeseries",
-      "unit": "suffix: requests/h",
-      "query_mode": "range",
-      "query": "3600 * rate(appdgo_app_dynamic_actions_requested_total{app_type=\"event-action\"}[1h])"
+      "id": "action-failures",
+      "title": "Action failure events",
+      "description": "Find when service actions failed to complete.",
+      "series": [
+        {
+          "metric": "appdgo_app_dynamic_actions_failed_total",
+          "label": "Action failure"
+        }
+      ],
+      "view": "event-markers",
+      "width": 24
     }
   ]
 }

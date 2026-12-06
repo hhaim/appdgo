@@ -26,11 +26,15 @@ const (
 )
 
 type status struct {
-	Mode     string
-	Phase    string
-	Level    int
-	Trigger  []struct{ Zone string }
-	Deadline *struct{ Time string }
+	Mode        string
+	Phase       string
+	Level       int
+	Trigger     []struct{ Zone string }
+	Deadline    *struct{ Time string }
+	ActivePaths []struct {
+		Steps        [][]string
+		MatchedSteps int `json:"matched_steps"`
+	} `json:"active_paths"`
 }
 
 type scenario struct {
@@ -82,8 +86,18 @@ func newScenario(t *testing.T, start time.Time, edit func(map[string]any)) *scen
 	input.Enabled = true
 	states := map[string]string{
 		appdgo.HebcalEntity: "off", household: "home", resident: "home", remaining: "not_home",
-		bell: "off", siren: "off", mask: "unknown",
-		"input_button.alarm_example_mask_7h": "unknown", state: "{}",
+		state: "{}",
+	}
+	outputs := policy["outputs"].(map[string]any)
+	states[outputs["bell"].(string)] = "off"
+	states[outputs["siren"].(string)] = "off"
+	masks, _ := policy["masks"].([]any)
+	for _, binding := range masks {
+		entity := binding.(map[string]any)["entity"].(string)
+		states[entity] = "off"
+		if strings.HasPrefix(entity, "input_button.") {
+			states[entity] = "unknown"
+		}
 	}
 	for _, zone := range config["zones"].(map[string]any) {
 		for _, entity := range zone.(map[string]any)["pirs"].([]any) {
@@ -215,9 +229,11 @@ func (h *scenario) route(t *testing.T) {
 	h.expect(t, "Armed_day", "idle", 2)
 	h.Advance(5*time.Second, true)
 	h.motion("z3")
+	h.expect(t, "Armed_day", "idle", 0)
+	h.motion("z4")
 	h.expect(t, "Armed_day", "delay", 3)
-	if got := h.status(t).Trigger; len(got) != 3 || got[0].Zone != "z1" || got[1].Zone != "z2" || got[2].Zone != "z3" {
-		t.Fatalf("want z1 → z2 → z3, got %+v", got)
+	if got := h.status(t).Trigger; len(got) != 3 || got[0].Zone != "z1" || got[1].Zone != "z2" || got[2].Zone != "z4" {
+		t.Fatalf("want z1 → z2 → z4, got %+v", got)
 	}
 }
 
@@ -266,7 +282,7 @@ func TestAlarmSimulation(t *testing.T) {
 		h.WaitForState(bell, "off")
 		h.expect(t, "Masked", "masked", 0)
 		testsupport.WaitFor(t, func() bool { return strings.Contains(h.HA.State(state), `"mask":`) })
-		h.motion("z4")
+		h.motion("z5")
 		h.Advance(30*time.Minute, true)
 		h.expect(t, "Masked", "masked", 0)
 		beforeRestart := h.status(t).Deadline.Time
@@ -310,20 +326,118 @@ func TestAlarmSimulation(t *testing.T) {
 	})
 }
 
+func TestParallelNightPathsAndQuietReset(t *testing.T) {
+	h := newScenario(t, date(t, 1, 0, 0), func(config map[string]any) {
+		zones := config["zones"].(map[string]any)
+		for _, zone := range []string{"z6", "z_n"} {
+			zones[zone] = map[string]any{"name": zone, "location": "in", "pirs": []any{"binary_sensor.alarm_example_" + zone + "_1"}}
+		}
+		night := config["policy"].(map[string]any)["Armed_night"].(map[string]any)
+		night["path_quiet_seconds"] = 10
+		step := func(zones ...string) map[string]any { return map[string]any{"zones": zones, "level": "L0"} }
+		night["paths"] = [][]map[string]any{
+			{step("z5"), step("z4", "z6")},
+			{step("z_n"), step("z5"), step("z4", "z6")},
+		}
+	})
+	h.Advance(30*time.Minute+200*time.Millisecond, true)
+	h.expect(t, "Armed_night", "idle", 0)
+	h.motion("z5")
+	h.motion("z_n")
+	h.expect(t, "Armed_night", "idle", 0)
+	if paths := h.status(t).ActivePaths; len(paths) != 2 || paths[0].MatchedSteps != 1 || paths[1].MatchedSteps != 1 {
+		t.Fatalf("want both routes at their second step, got %+v", paths)
+	}
+	h.SetObservedState("binary_sensor.alarm_example_z5_1", "off")
+	h.motion("z5")
+	if paths := h.status(t).ActivePaths; len(paths) != 2 || paths[0].MatchedSteps != 1 || paths[1].MatchedSteps != 2 {
+		t.Fatalf("masked z5 should advance the route from z_n, got %+v", paths)
+	}
+	h.motion("z4")
+	h.motion("z6")
+	h.expect(t, "Armed_night", "idle", 0)
+	if actual := h.status(t); len(actual.ActivePaths) != 0 || len(actual.Trigger) != 3 {
+		t.Fatalf("both paths should finish and z6 should be masked, got %+v", actual)
+	}
+	for _, zone := range []string{"z5", "z_n", "z4"} {
+		h.SetObservedState("binary_sensor.alarm_example_"+zone+"_1", "off")
+	}
+	h.Advance(12*time.Second, true)
+	if len(h.status(t).Trigger) == 0 {
+		t.Fatal("a masked PIR that is still on should block the quiet timer")
+	}
+	h.SetObservedState("binary_sensor.alarm_example_z6_1", "off")
+	h.Advance(8*time.Second, true)
+	h.SetObservedState("binary_sensor.alarm_example_z4_1", "unavailable")
+	h.Advance(5*time.Second, true)
+	if len(h.status(t).Trigger) == 0 {
+		t.Fatal("an unavailable PIR should interrupt the quiet timer")
+	}
+	h.SetObservedState("binary_sensor.alarm_example_z4_1", "off")
+	h.Advance(10*time.Second+200*time.Millisecond, true)
+	if actual := h.status(t); len(actual.Trigger) != 0 || len(actual.ActivePaths) != 0 {
+		t.Fatalf("want a fresh path after all-clear, got %+v", actual)
+	}
+	h.motion("z6")
+	h.expect(t, "Armed_night", "delay", 3)
+}
+
+func TestDayQuietResetUsesItsConfiguredDuration(t *testing.T) {
+	h := newScenario(t, date(t, 8, 0, 0), func(config map[string]any) {
+		config["policy"].(map[string]any)["Armed_day"].(map[string]any)["path_quiet_seconds"] = 5
+	})
+	h.leave()
+	h.motion("z1")
+	h.SetObservedState("binary_sensor.alarm_example_z1_1", "off")
+	h.Advance(4*time.Second, true)
+	h.expect(t, "Armed_day", "idle", 1)
+	h.Advance(1200*time.Millisecond, true)
+	h.expect(t, "Armed_day", "idle", 0)
+	h.motion("z1")
+	h.expect(t, "Armed_day", "idle", 1)
+}
+
+func TestAlarmBooleanTestControls(t *testing.T) {
+	const testMask = "input_boolean.alarm_test_mask"
+	const testSiren = "input_boolean.alarm_test_siren"
+	h := newScenario(t, date(t, 8, 0, 0), func(config map[string]any) {
+		policy := config["policy"].(map[string]any)
+		policy["outputs"].(map[string]any)["siren"] = testSiren
+		policy["masks"] = []any{map[string]any{"entity": testMask, "duration_timer": "mask_7h_seconds"}}
+	})
+	h.leave()
+	h.motion("z4")
+	h.Advance(30*time.Second+200*time.Millisecond, true)
+	h.Advance(60*time.Second+200*time.Millisecond, true)
+	h.WaitForState(testSiren, "on")
+	h.SetObservedState(testMask, "on")
+	h.expect(t, "Masked", "masked", 0)
+	h.WaitForState(testSiren, "off")
+}
+
 func TestIncidentStopsAfterSirenOFFAndModeInfoCanBeDisabled(t *testing.T) {
 	h := newScenario(t, date(t, 8, 0, 0), func(config map[string]any) {
 		policy := config["policy"].(map[string]any)
 		policy["pagefire_on_state_change"] = false
 		day := policy["Armed_day"].(map[string]any)
+		day["path_quiet_seconds"] = 5
 		day["disarm_trees"] = []any{
 			map[string]any{"reason": "First matching rule", "when": map[string]any{"event": "household_arrived"}},
 			map[string]any{"reason": "Second matching rule", "when": map[string]any{"event": "household_arrived"}},
 		}
 	})
 	h.leave()
+	h.motion("z1")
+	h.Advance(200*time.Millisecond, true)
+	h.nextNotice(t, "info", "low", "z1")
 	h.motion("z4")
+	h.SetObservedState("binary_sensor.alarm_example_z1_1", "off")
+	h.SetObservedState("binary_sensor.alarm_example_z4_1", "off")
 	h.Advance(30*time.Second+200*time.Millisecond, true)
 	h.WaitForState(bell, "on")
+	if actual := h.status(t); len(actual.ActivePaths) != 0 || len(actual.Trigger) != 2 {
+		t.Fatalf("quiet reset should clear active paths and preserve the alert trigger, got %+v", actual)
+	}
 	h.Advance(60*time.Second+200*time.Millisecond, true)
 	h.WaitForState(siren, "on")
 	start := h.nextNotice(t, "start", "high", "z4")

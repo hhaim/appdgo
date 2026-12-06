@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "app_type": "boiler-automation",
   "title": "Boiler automation",
   "counters": [
@@ -14,26 +14,21 @@
   ],
   "panels": [
     {
-      "id": "boiler-starts-total",
-      "title": "Boiler starts",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_boiler_starts_total{app_type=\"boiler-automation\"}[$__range])"
-    },
-    {
-      "id": "boiler-stops-total",
-      "title": "Boiler stops",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_boiler_stops_total{app_type=\"boiler-automation\"}[$__range])"
-    },
-    {
-      "id": "boiler-starts-rate",
-      "title": "Boiler start rate",
-      "type": "timeseries",
-      "unit": "suffix: starts/day",
-      "query_mode": "range",
-      "query": "86400 * rate(appdgo_app_dynamic_boiler_starts_total{app_type=\"boiler-automation\"}[24h])"
+      "id": "boiler-cycles",
+      "title": "Observed boiler starts and stops",
+      "description": "Compare observed boiler power transitions over time, including external changes.",
+      "series": [
+        {
+          "metric": "appdgo_app_dynamic_boiler_starts_total",
+          "label": "Start observed"
+        },
+        {
+          "metric": "appdgo_app_dynamic_boiler_stops_total",
+          "label": "Stop observed"
+        }
+      ],
+      "width": 24,
+      "view": "event-markers"
     }
   ]
 }

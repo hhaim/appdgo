@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "app_type": "heat-app",
   "title": "HeatApp",
   "counters": [
@@ -18,33 +18,25 @@
   ],
   "panels": [
     {
-      "id": "heat-output-starts-total",
-      "title": "Observed output starts",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_heat_output_starts_total{app_type=\"heat-app\"}[$__range])"
-    },
-    {
-      "id": "heat-output-stops-total",
-      "title": "Observed output stops",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_heat_output_stops_total{app_type=\"heat-app\"}[$__range])"
-    },
-    {
-      "id": "heat-command-exhaustion-total",
-      "title": "Output verification exhausted",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_heat_command_exhaustion_total{app_type=\"heat-app\"}[$__range])"
-    },
-    {
-      "id": "heat-output-starts-rate",
-      "title": "Output cycle start rate",
-      "type": "timeseries",
-      "unit": "suffix: starts/h",
-      "query_mode": "range",
-      "query": "3600 * rate(appdgo_app_dynamic_heat_output_starts_total{app_type=\"heat-app\"}[1h])"
+      "id": "output-events",
+      "title": "Observed output changes",
+      "description": "Marks observed ON and OFF transitions and times when output verification exhausted its retries.",
+      "view": "event-markers",
+      "width": 24,
+      "series": [
+        {
+          "metric": "appdgo_app_dynamic_heat_output_starts_total",
+          "label": "ON observed"
+        },
+        {
+          "metric": "appdgo_app_dynamic_heat_output_stops_total",
+          "label": "OFF observed"
+        },
+        {
+          "metric": "appdgo_app_dynamic_heat_command_exhaustion_total",
+          "label": "Retries exhausted"
+        }
+      ]
     }
   ]
 }

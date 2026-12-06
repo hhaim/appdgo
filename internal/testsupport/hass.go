@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -167,6 +168,7 @@ func (h *HA) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			c.write.Unlock()
 		case "call_service":
 			h.ServiceCount.Add(1)
+			contextID := "service-" + strconv.Itoa(msg.ID)
 			h.lastServiceID.Store(int64(msg.ID))
 			call := appdgo.ServiceCall{Domain: msg.Domain, Service: msg.Service, Data: msg.Data, ReturnResponse: msg.ReturnResponse}
 			if msg.Target.EntityID != "" {
@@ -189,10 +191,10 @@ func (h *HA) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				if msg.Service == "turn_on" {
 					value = "on"
 				}
-				h.SetState(msg.Target.EntityID, value)
+				h.setState(msg.Target.EntityID, value, map[string]string{"id": contextID})
 			}
 			// Observation deliberately precedes acknowledgement.
-			result := map[string]any{"context": map[string]any{"id": "test"}}
+			result := map[string]any{"context": map[string]any{"id": contextID}}
 			if msg.ReturnResponse {
 				result["response"] = map[string]any{"value": "service response"}
 			}
@@ -224,6 +226,10 @@ func (h *HA) writeState(w http.ResponseWriter, r *http.Request, entity string) {
 }
 
 func (h *HA) SetState(id, value string) {
+	h.setState(id, value, "external")
+}
+
+func (h *HA) setState(id, value string, context any) {
 	h.mu.Lock()
 	h.states[id] = value
 	type destination struct {
@@ -238,7 +244,7 @@ func (h *HA) SetState(id, value string) {
 	}
 	h.mu.Unlock()
 	for _, d := range clients {
-		d.c.send(map[string]any{"id": d.subscription, "type": "event", "event": map[string]any{"c": map[string]any{id: map[string]any{"+": map[string]any{"s": value}}}}})
+		d.c.send(map[string]any{"id": d.subscription, "type": "event", "event": map[string]any{"c": map[string]any{id: map[string]any{"+": map[string]any{"s": value, "c": context}}}}})
 	}
 }
 func (h *HA) CloseClients() {

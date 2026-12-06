@@ -39,9 +39,11 @@ type alarmApp struct {
 	arrivalNotice      *arrivalNotice
 	arrivalTimer       appdgo.OneShotTimer
 
-	path     []zoneMotion
-	decision *alarmDecision
-	history  map[string][]zoneChange
+	path          []zoneMotion
+	pathPositions map[pathPosition]struct{}
+	maskedZones   map[string]bool
+	decision      *alarmDecision
+	history       map[string][]zoneChange
 
 	alert                alertPhase
 	alertTimer           appdgo.OneShotTimer
@@ -202,6 +204,10 @@ func (a *alarmApp) evaluate(c *appdgo.AppContext) {
 		return
 	}
 
+	if resetAt := a.pathResetAt(); !resetAt.IsZero() && !now.Before(resetAt) {
+		a.resetPaths()
+		c.Log("alarm zone paths and masks reset mode=%s quiet_seconds=%d", a.mode, a.modePolicy().PathQuietSeconds)
+	}
 	if a.allClear(c) {
 		if a.quietSince.IsZero() {
 			a.quietSince = now
@@ -222,14 +228,7 @@ func (a *alarmApp) evaluate(c *appdgo.AppContext) {
 		clearAt := a.quietSince.Add(a.cfg.duration("all_clear_seconds"))
 		switch {
 		case a.isArmed():
-			if len(a.path) != 0 && a.alert == alertIdle {
-				if now.Before(clearAt) {
-					deadline = clearAt
-				} else {
-					a.path, a.decision = nil, nil
-					c.Log("alarm zone path reset after all PIRs remained clear")
-				}
-			}
+			deadline = a.pathResetAt()
 		case a.inNight(now):
 			if now.Before(clearAt) {
 				deadline = clearAt
@@ -298,6 +297,23 @@ func (a *alarmApp) isArmed() bool {
 	return a.mode == armedDay || a.mode == armedNight
 }
 
+func (a *alarmApp) pathResetAt() time.Time {
+	hasPath := len(a.maskedZones) > 0 || (a.alert == alertIdle && len(a.path) > 0)
+	if !a.isArmed() || a.quietSince.IsZero() || !hasPath {
+		return time.Time{}
+	}
+	return a.quietSince.Add(time.Duration(a.modePolicy().PathQuietSeconds) * time.Second)
+}
+
+func (a *alarmApp) resetPaths() {
+	clear(a.pathPositions)
+	clear(a.maskedZones)
+	// Keep the trigger details until any active alert is cleared.
+	if a.alert == alertIdle {
+		a.path, a.decision = nil, nil
+	}
+}
+
 func (a *alarmApp) modePolicy() modeConfig {
 	if a.mode == armedNight {
 		return a.cfg.Policy.Night
@@ -308,7 +324,7 @@ func (a *alarmApp) modePolicy() modeConfig {
 func (a *alarmApp) arm(c *appdgo.AppContext, mode alarmMode, reason string) {
 	a.flushArrivalNotice(c, "")
 	a.mode = mode
-	a.path, a.decision = nil, nil
+	a.resetPaths()
 	_ = c.Inc("arms_total", 1)
 	c.Log("alarm disarmed -> %s reason=%s attributed=%t", mode, reason, a.lastDeparture != "")
 	now, _ := c.Now()
@@ -325,7 +341,7 @@ func (a *alarmApp) disarm(c *appdgo.AppContext, next alarmMode, event, reason, p
 	_ = c.Inc("disarms_total", 1)
 	c.Log("alarm %s -> %s reason=%s attributed=%t", previous, next, reason, person != "")
 	a.clearAlert(c, reason)
-	a.path, a.decision = nil, nil
+	a.resetPaths()
 	a.resetQualification()
 	a.deferredArrival = nil
 	a.deferredNightClose = false
@@ -367,7 +383,7 @@ func (a *alarmApp) hebrewCalendarChanged(c *appdgo.AppContext, event appdgo.Stat
 			a.cancelWarning(c, "Shabbat or unavailable calendar")
 		}
 		if a.alert == alertIdle {
-			a.path, a.decision = nil, nil
+			a.resetPaths()
 		}
 	} else {
 		c.Log("alarm automation resumed")

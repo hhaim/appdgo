@@ -16,7 +16,7 @@ Keep the app package self-contained:
 - `main.go`: app instance state and callbacks.
 - `type.go`: config decoding, validation, dependencies, and app registration.
 - `config.meta.yaml`: user-facing fields and tunable metadata.
-- `grafana.json`: per-type Grafana tab definition when the app has useful long-term metrics.
+- `grafana.json`: per-type Grafana chart definition when the app has useful long-term metrics.
 - Add app-specific docs only when they clarify behavior or operation.
 
 Use existing AppContext methods, timers, listeners, schedules, service calls, tunables, and persistence. Keep mutable app state and callbacks in the runtime's serialized callback context. Never add engine features just to avoid a small app-level decision.
@@ -87,7 +87,7 @@ During app design or review, identify what the operator should be able to answer
 
 Use the existing app counter API (`Counters` with `appdgo/counters`, or `AddCount`/`Inc` from an active callback). Give counters stable `_total` names and clear HELP text. The runtime supplies the `app` and `app_type` labels. Keep instance IDs and entity IDs out of metric names. Verify the exported names, labels, and increments on `/metrics` when implementing or changing instrumentation. See [Counters and Grafana](../../../docs/sdk-api-reference.md#10-counters-and-grafana).
 
-When implementing the Grafana panels, keep one `apps/<app-name>/grafana.json` definition shared by all instances of that type. Match query metric names to `/metrics`, filter by `app_type`, and keep one series per instance with the `{{app}}` legend. Use `increase()` for totals over the selected range and `rate()` for trends. Give each rate a clear unit and window. App counters reset when the app object is replaced. VictoriaMetrics collects and retains samples, and the publishing skill merges the definitions into one Grafana dashboard with a tab per app type. Follow the [definition format](../../../docs/app-dashboards.md#grafana-dashboard-definition-format) and see the [PIR Timer Off example](../../../apps/pirtimeroff/grafana.json).
+When implementing Grafana charts, keep one `apps/<app-name>/grafana.json` definition shared by all instances of that type. Group related measurements such as requests, confirmed outcomes, and failures. Plot counter increases per chart interval or a rate with a clear unit and window. Match metric names to `/metrics` and retain each instance in the legend. VictoriaMetrics collects and retains samples, and the publishing skill merges the definitions into one Grafana dashboard with a collapsible row per app type. Follow the [definition format](../../../docs/app-dashboards.md#grafana-dashboard-definition-format) and see the [PIR Timer Off example](../../../apps/pirtimeroff/grafana.json).
 
 ## Add a dashboard for complex automations
 

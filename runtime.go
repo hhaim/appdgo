@@ -1017,13 +1017,14 @@ func (r *Runtime) applyDelta(raw json.RawMessage, initial bool) error {
 			continue
 		}
 		var s struct {
-			Value      string         `json:"s"`
-			Attributes map[string]any `json:"a"`
+			Value      string          `json:"s"`
+			Attributes map[string]any  `json:"a"`
+			Context    json.RawMessage `json:"c"`
 		}
 		if err := json.Unmarshal(raw, &s); err != nil {
 			return err
 		}
-		apply(id, StateSnapshot{Value: s.Value, Attributes: s.Attributes}, false)
+		apply(id, StateSnapshot{Value: s.Value, Attributes: s.Attributes, HAContextID: haContextID(s.Context)}, false)
 	}
 	for id, change := range delta.Changed {
 		if !r.trackedEntities[id] {
@@ -1038,6 +1039,14 @@ func (r *Runtime) applyDelta(raw json.RawMessage, initial bool) error {
 			if err := json.Unmarshal(v, &s.Value); err != nil {
 				return err
 			}
+			if s.Value != previous.Value {
+				// Attribute updates may retain the context, but attribution of a
+				// new state requires context supplied with the change.
+				s.HAContextID = ""
+			}
+		}
+		if v, ok := change.Plus["c"]; ok {
+			s.HAContextID = haContextID(v)
 		}
 		if v, ok := change.Plus["a"]; ok {
 			var attrs map[string]any
@@ -1064,6 +1073,21 @@ func (r *Runtime) applyDelta(raw json.RawMessage, initial bool) error {
 		r.reportRecovery()
 	}
 	return nil
+}
+
+// Compact Home Assistant entity updates encode a context as an ID or object.
+func haContextID(raw json.RawMessage) string {
+	var id string
+	if json.Unmarshal(raw, &id) == nil {
+		return id
+	}
+	var context struct {
+		ID string `json:"id"`
+	}
+	if json.Unmarshal(raw, &context) != nil {
+		return ""
+	}
+	return context.ID
 }
 
 func (r *Runtime) turnOffOrOn(entity, action string) (string, error) {

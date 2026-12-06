@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "app_type": "base-button-listener",
   "title": "Basement button",
   "counters": [
@@ -18,33 +18,25 @@
   ],
   "panels": [
     {
-      "id": "room-on-requests-total",
-      "title": "Room ON requests",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_room_on_requests_total{app_type=\"base-button-listener\"}[$__range])"
-    },
-    {
-      "id": "room-off-requests-total",
-      "title": "Room OFF requests",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_room_off_requests_total{app_type=\"base-button-listener\"}[$__range])"
-    },
-    {
-      "id": "room-service-failures-total",
-      "title": "Room service failures",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_room_service_failures_total{app_type=\"base-button-listener\"}[$__range])"
-    },
-    {
-      "id": "room-on-requests-rate",
-      "title": "Room activation request rate",
-      "type": "timeseries",
-      "unit": "suffix: requests/h",
-      "query_mode": "range",
-      "query": "3600 * rate(appdgo_app_dynamic_room_on_requests_total{app_type=\"base-button-listener\"}[1h])"
+      "id": "room-events",
+      "title": "Room activation and shutdown",
+      "description": "Marks room ON and OFF requests and failed Home Assistant service calls.",
+      "view": "event-markers",
+      "width": 24,
+      "series": [
+        {
+          "metric": "appdgo_app_dynamic_room_on_requests_total",
+          "label": "ON requested"
+        },
+        {
+          "metric": "appdgo_app_dynamic_room_off_requests_total",
+          "label": "OFF requested"
+        },
+        {
+          "metric": "appdgo_app_dynamic_room_service_failures_total",
+          "label": "Service failure"
+        }
+      ]
     }
   ]
 }

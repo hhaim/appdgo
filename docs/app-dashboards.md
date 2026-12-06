@@ -42,19 +42,20 @@ After AppDGo restarts, the dashboard resumes from the latest compatible committe
 
 ## Grafana dashboard definition format
 
-Each app package can provide a `grafana.json` file shared by every instance of that app type. The publishing skill will use each file as a tab in the **AppDGo Instances** dashboard. VictoriaMetrics supplies the instance series from AppDGo's `/metrics` endpoint.
+Each app package can provide a `grafana.json` file shared by every instance of that app type. The publisher renders each file as a collapsible row in **AppDGo Instances**. VictoriaMetrics supplies the instance series from AppDGo's `/metrics` endpoint.
 
 | Field | Meaning |
 | --- | --- |
-| `version` | Definition format version. Use `1`. |
+| `version` | Definition format version. Use `2` for chart definitions. |
 | `app_type` | Registered AppDGo type ID. |
-| `title` | Grafana tab title. |
+| `title` | Grafana row title. |
 | `counters` | Exported metric names and descriptions for this type. |
-| `panels` | Ordered panel definitions. Each has an `id` unique within the app type, a `title`, a Grafana `type`, a `query` and a `query_mode` of `instant` or `range`. The optional `unit` is a Grafana unit ID. |
+| `panels` | Ordered charts. Each has a unique `id`, a `title`, a `description`, and `series` entries with a declared `metric` and a `label`. Optional `width` is `12` or `24`. Optional `unit` is a Grafana unit ID. |
+| `panels[].view` | Defaults to `events`, which plots each counter increase per chart interval. Use `event-markers` for up to three discrete event categories on one lane per instance, `per-hour` for a rolling one-hour rate, or `per-minute` for a rate scaled to one minute. |
 
-The skill will use the configured VictoriaMetrics data source and the `{{app}}` legend for every panel. Queries select the file's `app_type` and return a series for each `app` instance. The skill will qualify panel IDs with the app type when merging the files.
+The publisher uses the configured VictoriaMetrics data source. Queries select the file's `app_type` and the `appdgo` scrape job and keep one series per `app` instance for each metric. Charts that compare several metrics add the metric label to the instance legend. Older version 1 definitions with raw `query` and `query_mode` fields are still supported.
 
-The [PIR Timer Off example](../apps/pirtimeroff/grafana.json) shows a total per instance over the selected dashboard time range and a rate per instance in turn-offs per hour, averaged over a rolling hour. It uses `off_confirmed_total`, which increments once when the verifier observes OFF after at least one request attempt. A separate counter tracks verification errors. See the [Grafana design and scrape setup](grafana-app-counters-design.md) to build the full dashboard and configure VictoriaMetrics.
+The [PIR Timer Off example](../apps/pirtimeroff/grafana.json) plots one short marker when Home Assistant attributes the observed OFF to a timer command. Other event panels can show several milestones on the same lane. Milestones in the same chart interval share a marker, and the tooltip lists their labels. See the [Grafana design and scrape setup](grafana-app-counters-design.md) to build the dashboard and configure VictoriaMetrics.
 
 ## Verify the dashboard phase
 

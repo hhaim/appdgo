@@ -147,7 +147,7 @@ func TestPIRTimerOffClimateStartupAndModeChanges(t *testing.T) {
 	if h.HA.ServiceCount.Load() != 1 {
 		t.Fatal("manual OFF did not cancel the new interval")
 	}
-	requireOffCounters(t, h, "1", "0")
+	requireOffCounters(t, h, "1", "0", "1")
 }
 
 func TestPIRTimerOffVerifiesAcknowledgementAndBoundsRetries(t *testing.T) {
@@ -176,7 +176,7 @@ func TestPIRTimerOffVerifiesAcknowledgementAndBoundsRetries(t *testing.T) {
 	if h.HA.ServiceCount.Load() != 4 || pirStatus(t, h.Runtime).Timer != nil {
 		t.Fatal("shutdown kept retrying or rearmed a failed countdown")
 	}
-	requireOffCounters(t, h, "0", "1")
+	requireOffCounters(t, h, "0", "1", "0")
 	h.SetObservedState(config.Entity, "off")
 	if status := pirStatus(t, h.Runtime); status.Phase != "idle" || status.LastError != "" {
 		t.Fatal("late observed OFF did not clear failure", status)
@@ -199,17 +199,35 @@ func TestPIRTimerOffLateAsyncOffCancelsRetry(t *testing.T) {
 	if status := pirStatus(t, h.Runtime); status.Phase != "idle" || status.VerificationTimer != nil || h.HA.ServiceCount.Load() != 2 {
 		t.Fatal("late OFF did not stop retry loop", status)
 	}
-	requireOffCounters(t, h, "1", "0")
+	// This OFF was sent by the test while the app was waiting for verification.
+	requireOffCounters(t, h, "1", "0", "0")
 }
 
-func requireOffCounters(t *testing.T, h *testsupport.SystemHarness, confirmed, failures string) {
+func TestPIRTimerOffAttributesOneShutoffAfterRetry(t *testing.T) {
+	config := pirtimeroff.Config{Entity: "switch.room", DurationMinutes: 15}
+	h := newPIRTimerHarness(t, time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC), config, "on", "off")
+	h.HA.HoldServiceState.Store(true)
+	h.Advance(15*time.Minute+200*time.Millisecond, true)
+	h.RequireService("switch", "turn_off", config.Entity)
+	h.HA.HoldServiceState.Store(false)
+	h.Advance(5*time.Second+200*time.Millisecond, true)
+	h.RequireService("switch", "turn_off", config.Entity)
+	waitPIRPhase(t, h.Runtime, "idle")
+	h.Advance(30*time.Second, true)
+	requireOffCounters(t, h, "1", "0", "1")
+}
+
+func requireOffCounters(t *testing.T, h *testsupport.SystemHarness, confirmed, failures, attributed string) {
 	t.Helper()
 	metrics, err := h.Runtime.Metrics(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	const labels = "{app=\"motion\",app_type=\"compiled\"} "
-	for name, value := range map[string]string{"off_confirmed_total": confirmed, "off_verification_failures_total": failures} {
+	for name, value := range map[string]string{
+		"off_confirmed_total": confirmed, "off_verification_failures_total": failures,
+		"timer_off_attributed_total": attributed,
+	} {
 		want := "appdgo_app_dynamic_" + name + labels + value + "\n"
 		if !strings.Contains(metrics, want) {
 			t.Fatalf("missing metric %q in:\n%s", want, metrics)

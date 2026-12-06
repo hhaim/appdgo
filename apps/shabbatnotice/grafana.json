@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "app_type": "shabbat-notices",
   "title": "Shabbat notices",
   "counters": [
@@ -14,26 +14,21 @@
   ],
   "panels": [
     {
-      "id": "started-notices-total",
-      "title": "Shabbat start notification requests",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_started_notices_total{app_type=\"shabbat-notices\"}[$__range])"
-    },
-    {
-      "id": "ended-notices-total",
-      "title": "Shabbat end notification requests",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_ended_notices_total{app_type=\"shabbat-notices\"}[$__range])"
-    },
-    {
-      "id": "started-notices-rate",
-      "title": "Shabbat start notification rate",
-      "type": "timeseries",
-      "unit": "suffix: requests/week",
-      "query_mode": "range",
-      "query": "604800 * rate(appdgo_app_dynamic_started_notices_total{app_type=\"shabbat-notices\"}[7d])"
+      "id": "shabbat-requests",
+      "title": "Shabbat notices",
+      "description": "Compare start and end notification requests by instance.",
+      "series": [
+        {
+          "metric": "appdgo_app_dynamic_started_notices_total",
+          "label": "Start notice requested"
+        },
+        {
+          "metric": "appdgo_app_dynamic_ended_notices_total",
+          "label": "End notice requested"
+        }
+      ],
+      "width": 24,
+      "view": "event-markers"
     }
   ]
 }

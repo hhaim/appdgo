@@ -3,7 +3,9 @@ package pirtimeroff
 
 import (
 	"appdgo"
+	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -18,18 +20,37 @@ const (
 
 	offRetryDelay  = 5 * time.Second
 	maxOffAttempts = 4
+	appOffCounter  = "timer_off_attributed_total"
 )
 
 type app struct {
 	config       Config
 	timer        appdgo.OneShotTimer
 	verification *appdgo.OffVerification
+	offCycle     *offAttribution
 	activity     bool
 	phase        phase
 	lastError    string
 }
 
+// A service reply and its state observation can arrive in either order. Keep
+// their contexts within this verification cycle, even if a reply arrives late.
+type offAttribution struct {
+	observed string
+	commands [maxOffAttempts]string
+}
+
+func (a *offAttribution) countMatch(c *appdgo.AppContext) {
+	if a.observed != "" && slices.Contains(a.commands[:], a.observed) {
+		_ = c.Inc(appOffCounter, 1)
+		a.observed = ""
+	}
+}
+
 func (a *app) initialize(c *appdgo.AppContext) error {
+	if err := c.AddCount(appOffCounter, "PIR timer OFF transitions attributed to the app's command by Home Assistant context."); err != nil {
+		return err
+	}
 	if err := c.AddCount("off_confirmed_total", "PIR timer shutoffs confirmed after an OFF request attempt."); err != nil {
 		return err
 	}
@@ -144,7 +165,9 @@ func (a *app) intervalElapsed(c *appdgo.AppContext) {
 		return
 	}
 	a.activity, a.phase = false, verifyingOff
+	a.offCycle = &offAttribution{}
 	if err := a.verification.TurnOff(c); err != nil {
+		a.offCycle = nil
 		a.fail(c, err)
 	}
 }
@@ -162,13 +185,29 @@ func (a *app) mayTurnOff(c *appdgo.AppContext) (bool, error) {
 
 func (a *app) requestOff(c *appdgo.AppContext, check appdgo.OffCheck) {
 	c.Log("PIR timer off: requesting OFF entity=%s attempt=%d retry=%d/%d", a.config.Entity, check.Attempts, check.Attempts-1, maxOffAttempts-1)
+	cycle := a.offCycle
+	attempt := check.Attempts - 1
+	done := func(c *appdgo.AppContext, result appdgo.OperationResult) {
+		if result.Status != "acknowledged" {
+			return
+		}
+		var reply struct {
+			Context struct {
+				ID string `json:"id"`
+			} `json:"context"`
+		}
+		if json.Unmarshal(result.Result, &reply) == nil && reply.Context.ID != "" {
+			cycle.commands[attempt] = reply.Context.ID
+			cycle.countMatch(c)
+		}
+	}
 	var err error
 	if strings.HasPrefix(a.config.Entity, "group.") {
 		_, err = c.CallService(appdgo.ServiceCall{
 			Domain: "homeassistant", Service: "turn_off", Target: map[string]any{"entity_id": a.config.Entity},
-		}, nil)
+		}, done)
 	} else {
-		_, err = c.CallEntityService(a.config.Entity, "turn_off", nil)
+		_, err = c.CallEntityService(a.config.Entity, "turn_off", done)
 	}
 	if err != nil {
 		c.LogError("PIR timer off: "+a.config.Entity, err)
@@ -176,12 +215,16 @@ func (a *app) requestOff(c *appdgo.AppContext, check appdgo.OffCheck) {
 }
 
 func (a *app) verificationFinished(c *appdgo.AppContext, result appdgo.EnsureOffResult) {
+	cycle := a.offCycle
+	a.offCycle = nil
 	a.activity, a.phase, a.lastError = false, idle, ""
 	if result.Err != nil {
 		a.phase, a.lastError = failed, result.Err.Error()
 		_ = c.Inc("off_verification_failures_total", 1)
 	} else if result.Confirmed && result.Attempts > 0 {
 		_ = c.Inc("off_confirmed_total", 1)
+		cycle.observed = result.State.HAContextID
+		cycle.countMatch(c)
 	}
 }
 

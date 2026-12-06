@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "app_type": "event-service",
   "title": "Event service",
   "counters": [
@@ -14,26 +14,20 @@
   ],
   "panels": [
     {
-      "id": "invocations-total",
-      "title": "Attempted service invocations",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_invocations_total{app_type=\"event-service\"}[$__range])"
-    },
-    {
-      "id": "service-invocation-failures-total",
-      "title": "Service invocation failures",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_service_invocation_failures_total{app_type=\"event-service\"}[$__range])"
-    },
-    {
-      "id": "invocations-rate",
-      "title": "Service invocation rate",
-      "type": "timeseries",
-      "unit": "suffix: invocations/h",
-      "query_mode": "range",
-      "query": "3600 * rate(appdgo_app_dynamic_invocations_total{app_type=\"event-service\"}[1h])"
+      "id": "service-outcomes",
+      "title": "Service attempts and failures",
+      "description": "Compare service invocations with requests rejected locally or left without an acknowledgement.",
+      "series": [
+        {
+          "metric": "appdgo_app_dynamic_invocations_total",
+          "label": "Attempted"
+        },
+        {
+          "metric": "appdgo_app_dynamic_service_invocation_failures_total",
+          "label": "Failed"
+        }
+      ],
+      "width": 24
     }
   ]
 }

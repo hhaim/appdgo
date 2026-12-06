@@ -34,6 +34,15 @@ class Replay:
         self.zoneinfo = ZoneInfo(cfg["timezone"])
         self.night_start = time.fromisoformat(cfg["night_start"])
         self.night_end = time.fromisoformat(cfg["night_end"])
+        quiet_config = cfg.get("path_quiet_seconds", {})
+        if not isinstance(quiet_config, dict):
+            raise ValueError("path_quiet_seconds must be an object with day and night durations")
+        self.path_quiet_seconds = {mode: quiet_config.get(mode, 1800) for mode in ("day", "night")}
+        for mode, seconds in self.path_quiet_seconds.items():
+            if type(seconds) is not int or seconds <= 0:
+                raise ValueError(f"path_quiet_seconds.{mode} must be a positive integer")
+        self.paths = {mode: [paths] if paths and isinstance(paths[0], dict) else paths
+                      for mode, paths in cfg["paths"].items()}
         self.zone_for = {
             entity: zone for zone, members in cfg["zones"].items() for entity in members
         }
@@ -43,6 +52,9 @@ class Replay:
         self.warning_at = self.siren_off_at = None
         self.incident = False
         self.path = []
+        self.path_positions = set()
+        self.masked_zones = set()
+        self.alert_path = None
         self.last_reason = None
         self.events = []
         self.armed_seconds = Counter()
@@ -70,14 +82,18 @@ class Replay:
         shabbat = self.cfg.get("shabbat")
         return not shabbat or self.states.get(shabbat) in OFF
 
-    def record(self, event, reason, **extra):
+    def record(self, event, reason, path=None, **extra):
         if self.start <= self.now < self.end:
             self.events.append({
                 "time": self.local(self.now).isoformat(timespec="milliseconds"),
                 "mode": self.mode, "event": event, "reason": reason,
                 "path": [
                     {"zone": zone, "time": self.local(ts).isoformat(timespec="milliseconds")}
-                    for zone, ts in self.path
+                    for zone, ts in (self.path if path is None else path)
+                ],
+                "active_paths": [
+                    {"steps": [step["zones"] for step in self.paths[self.mode][route]], "matched_steps": position}
+                    for route, position in sorted(self.path_positions)
                 ],
                 "people": {
                     entity: self.states[entity]
@@ -108,36 +124,54 @@ class Replay:
         self.quiet_since = (self.now if self.quiet_since is None else self.quiet_since) if clear else None
         self.away_since = (self.now if self.away_since is None else self.away_since) if away else None
 
+    def path_reset_at(self):
+        if self.path and self.quiet_since is not None:
+            return self.quiet_since + self.path_quiet_seconds[self.mode]
+        return None
+
+    def clear_path(self):
+        self.path.clear()
+        self.path_positions.clear()
+        self.masked_zones.clear()
+
+    def reset_path_if_quiet(self):
+        due = self.path_reset_at()
+        if due is not None and due <= self.now:
+            self.clear_path()
+            self.record("path_reset", "all PIRs clear", quiet_seconds=self.path_quiet_seconds[self.mode])
+
     def disarm(self, reason):
         if self.warning_at is not None:
-            self.record("warning_cancelled", reason)
+            self.record("warning_cancelled", reason, self.alert_path)
         if self.siren_off_at is not None:
-            self.record("siren_off", reason)
+            self.record("siren_off", reason, self.alert_path)
         if self.incident:
-            self.record("pagefire_stop", reason)
-        self.record("disarm", reason)
+            self.record("pagefire_stop", reason, self.alert_path)
+        self.record("disarm", reason, self.alert_path)
         self.mode = self.warning_at = self.siren_off_at = None
         self.incident = False
-        self.path.clear()
+        self.clear_path()
+        self.alert_path = None
         self.quiet_since = self.away_since = None
 
     def settle(self):
         self.refresh_qualification()
         if self.siren_off_at is not None and self.siren_off_at <= self.now:
-            self.record("siren_off", "60-second siren limit")
+            self.record("siren_off", "60-second siren limit", self.alert_path)
             self.siren_off_at = None
         if not self.allowed():
             if self.warning_at is not None:
-                self.record("warning_cancelled", "Shabbat or missing Hebcal state")
+                self.record("warning_cancelled", "Shabbat or missing Hebcal state", self.alert_path)
                 self.warning_at = None
             if not self.incident:
-                self.path.clear()
+                self.clear_path()
+                self.alert_path = None
             return
         if self.mode == "night" and not self.night():
             self.disarm("night window closed")
             self.refresh_qualification()
         if self.warning_at is not None and self.warning_at <= self.now:
-            self.record("pagefire_start", self.last_reason)
+            self.record("pagefire_start", self.last_reason, self.alert_path)
             self.incident = True
             self.siren_off_at = self.now + self.cfg["siren_seconds"]
             self.warning_at = None
@@ -146,9 +180,7 @@ class Replay:
             if due is not None and due <= self.now:
                 self.mode = "night" if self.night() else "day"
                 self.record("arm", "arming conditions qualified")
-        if self.quiet_since is not None and self.now >= self.quiet_since + self.cfg["qualification_seconds"]:
-            if self.warning_at is None and not self.incident:
-                self.path.clear()
+        self.reset_path_if_quiet()
 
     def advance(self, until):
         if self.now is None:
@@ -158,8 +190,8 @@ class Replay:
             next_times = [self.next_schedule_edge(), self.warning_at, self.siren_off_at]
             if self.mode is None:
                 next_times.append(self.qualification_at())
-            elif self.path and self.quiet_since is not None:
-                next_times.append(self.quiet_since + self.cfg["qualification_seconds"])
+            else:
+                next_times.append(self.path_reset_at())
             upcoming = [ts for ts in next_times if ts is not None and self.now < ts < until]
             if not upcoming:
                 self.move_clock(until)
@@ -170,21 +202,38 @@ class Replay:
     def motion(self, zone):
         if self.mode is None or not self.allowed() or self.warning_at is not None or self.incident:
             return
-        if self.path and self.path[-1][0] == zone:
+        was_masked = zone in self.masked_zones
+        routes = self.paths[self.mode]
+        starts = {(index, 0) for index, route in enumerate(routes) if route}
+        advanced, levels, expected_zones = set(), [], []
+        for index, position in sorted(self.path_positions | starts):
+            step = routes[index][position]
+            if zone not in step["zones"]:
+                expected_zones.extend(step["zones"])
+                continue
+            self.path_positions.discard((index, position))
+            if position + 1 < len(routes[index]):
+                advanced.add((index, position + 1))
+            self.masked_zones.update(step["zones"])
+            levels.append(step["level"])
+        self.path_positions.update(advanced)
+
+        if was_masked:
+            self.record("masked_zone", f"zone {zone} is masked by a matched step", zone=zone, level="L0")
             return
-        policy = self.cfg["paths"][self.mode]
-        position = len(self.path)
-        self.path.append((zone, self.now))
-        if position < len(policy) and zone in policy[position]["zones"]:
-            self.record(policy[position]["level"], f"expected zone {zone}")
+        if levels:
+            self.path.append((zone, self.now))
+            self.record(max(levels), f"expected zone {zone}")
             return
-        expected = " or ".join(policy[position]["zones"]) if position < len(policy) else "quiet after the completed route"
+        self.alert_path = [*self.path, (zone, self.now)]
+        expected = " or ".join(dict.fromkeys(expected_zones)) or "a configured path"
         self.last_reason = f"expected {expected}, observed {zone}"
-        self.record("L3", self.last_reason, expected=expected, actual=zone)
+        self.record("L3", self.last_reason, self.alert_path, expected=expected, actual=zone)
         self.warning_at = self.now + self.cfg["warning_seconds"]
 
     def observe(self, at, samples):
         self.advance(at)
+        self.reset_path_if_quiet()
         prior_household = self.states.get(self.cfg["household"])
         motions = []
         for _, entity, value in samples:
@@ -213,7 +262,10 @@ def main():
     args = parser.parse_args()
     cfg = json.loads(args.config.read_text())
     start, end = parse_timestamp(args.start), parse_timestamp(args.end)
-    replay = Replay(cfg, start, end, args.night_only)
+    try:
+        replay = Replay(cfg, start, end, args.night_only)
+    except ValueError as exc:
+        parser.error(str(exc))
     with args.csv.open(newline="") as stream:
         rows = [
             (parse_timestamp(row["ts"]), row["entity"], row["state"].strip().lower())
@@ -258,6 +310,7 @@ def main():
     print(json.dumps({
         "start": replay.local(start).isoformat(), "end": replay.local(end).isoformat(),
         "night_only": args.night_only, "counts": counts,
+        "path_quiet_seconds": replay.path_quiet_seconds,
         "transitions": transitions,
         "armed_seconds": {mode: round(seconds, 3) for mode, seconds in replay.armed_seconds.items()},
         "unavailable_debug_inputs": sorted(set(cfg.get("people", ())) - available),

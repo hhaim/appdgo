@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "app_type": "tunable-playground",
   "title": "Tunable playground",
   "counters": [
@@ -10,19 +10,16 @@
   ],
   "panels": [
     {
-      "id": "live-config-updates-total",
-      "title": "Live config updates",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_playground_live_config_updates_total{app_type=\"tunable-playground\"}[$__range])"
-    },
-    {
-      "id": "live-config-updates-rate",
-      "title": "Live configuration update rate",
-      "type": "timeseries",
-      "unit": "suffix: updates/h",
-      "query_mode": "range",
-      "query": "3600 * rate(appdgo_app_playground_live_config_updates_total{app_type=\"tunable-playground\"}[1h])"
+      "id": "live-edits",
+      "title": "Live configuration changes",
+      "description": "See when a changed tunable configuration was applied to a running instance.",
+      "series": [
+        {
+          "metric": "appdgo_app_playground_live_config_updates_total",
+          "label": "Configuration applied"
+        }
+      ],
+      "width": 24
     }
   ]
 }

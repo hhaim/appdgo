@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "app_type": "humidity-switch",
   "title": "Humidity switch",
   "counters": [
@@ -26,47 +26,38 @@
   ],
   "panels": [
     {
-      "id": "runs-started-total",
-      "title": "Ventilation start requests",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_runs_started_total{app_type=\"humidity-switch\"}[$__range])"
+      "id": "ventilation-cycles",
+      "title": "Ventilation demand and normal stops",
+      "description": "Compare humidity-driven ventilation start and OFF requests.",
+      "series": [
+        {
+          "metric": "appdgo_app_dynamic_runs_started_total",
+          "label": "Start requested"
+        },
+        {
+          "metric": "appdgo_app_dynamic_runs_stopped_total",
+          "label": "Humidity stop requested"
+        }
+      ]
     },
     {
-      "id": "runs-stopped-total",
-      "title": "Humidity-triggered OFF requests",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_runs_stopped_total{app_type=\"humidity-switch\"}[$__range])"
-    },
-    {
-      "id": "max-runtime-stops-total",
-      "title": "Max runtime stops",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_max_runtime_stops_total{app_type=\"humidity-switch\"}[$__range])"
-    },
-    {
-      "id": "cooldowns-completed-total",
-      "title": "Cooldowns completed",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_cooldowns_completed_total{app_type=\"humidity-switch\"}[$__range])"
-    },
-    {
-      "id": "gate-stops-total",
-      "title": "Gate stops",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_gate_stops_total{app_type=\"humidity-switch\"}[$__range])"
-    },
-    {
-      "id": "runs-started-rate",
-      "title": "Ventilation start request rate",
-      "type": "timeseries",
-      "unit": "suffix: requests/h",
-      "query_mode": "range",
-      "query": "3600 * rate(appdgo_app_dynamic_runs_started_total{app_type=\"humidity-switch\"}[1h])"
+      "id": "ventilation-guards",
+      "title": "Ventilation safeguards and cooldowns",
+      "description": "See when runtime limits or gates stopped ventilation, and when cooldowns completed.",
+      "series": [
+        {
+          "metric": "appdgo_app_dynamic_max_runtime_stops_total",
+          "label": "Runtime limit"
+        },
+        {
+          "metric": "appdgo_app_dynamic_gate_stops_total",
+          "label": "Gate stop"
+        },
+        {
+          "metric": "appdgo_app_dynamic_cooldowns_completed_total",
+          "label": "Cooldown complete"
+        }
+      ]
     }
   ]
 }

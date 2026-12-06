@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "app_type": "gateway-ringtone",
   "title": "Xiaomi gateway ringtone",
   "counters": [
@@ -18,33 +18,24 @@
   ],
   "panels": [
     {
-      "id": "ringtone-acknowledged-total",
-      "title": "Ringtone acknowledged",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_ringtone_acknowledged_total{app_type=\"gateway-ringtone\"}[$__range])"
-    },
-    {
-      "id": "ringtone-request-failures-total",
-      "title": "Ringtone request failures",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_ringtone_request_failures_total{app_type=\"gateway-ringtone\"}[$__range])"
-    },
-    {
-      "id": "invalid-ringtone-selections-total",
-      "title": "Invalid ringtone selections",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_invalid_ringtone_selections_total{app_type=\"gateway-ringtone\"}[$__range])"
-    },
-    {
-      "id": "ringtone-acknowledged-rate",
-      "title": "Ringtone acknowledgement rate",
-      "type": "timeseries",
-      "unit": "suffix: acknowledgements/day",
-      "query_mode": "range",
-      "query": "86400 * rate(appdgo_app_dynamic_ringtone_acknowledged_total{app_type=\"gateway-ringtone\"}[24h])"
+      "id": "ringtone-outcomes",
+      "title": "Ringtone requests and errors",
+      "description": "Compare Home Assistant acknowledgements with failed requests or invalid manual selections.",
+      "series": [
+        {
+          "metric": "appdgo_app_dynamic_ringtone_acknowledged_total",
+          "label": "Acknowledged"
+        },
+        {
+          "metric": "appdgo_app_dynamic_ringtone_request_failures_total",
+          "label": "Failed"
+        },
+        {
+          "metric": "appdgo_app_dynamic_invalid_ringtone_selections_total",
+          "label": "Invalid selection"
+        }
+      ],
+      "width": 24
     }
   ]
 }

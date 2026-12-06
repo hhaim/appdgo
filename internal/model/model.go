@@ -71,10 +71,12 @@ type State struct {
 	EntityID   string         `json:"entity_id"`
 	Value      string         `json:"value"`
 	Attributes map[string]any `json:"attributes"`
-	Usable     bool           `json:"usable"`
-	Revision   uint64         `json:"revision"`
-	Session    uint64         `json:"session"`
-	ReceivedAt time.Time      `json:"received_at"`
+	// HAContextID identifies the Home Assistant context of an observed state.
+	HAContextID string    `json:"-"`
+	Usable      bool      `json:"usable"`
+	Revision    uint64    `json:"revision"`
+	Session     uint64    `json:"session"`
+	ReceivedAt  time.Time `json:"received_at"`
 }
 
 func (s State) Copy() State { s.Attributes = copyMap(s.Attributes); return s }

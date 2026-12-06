@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "app_type": "alarm",
   "title": "Alarm",
   "counters": [
@@ -50,89 +50,80 @@
   ],
   "panels": [
     {
-      "id": "arms-total",
-      "title": "Automatic arms",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_arms_total{app_type=\"alarm\"}[$__range])"
+      "id": "armed-activity",
+      "title": "Arming and zone activity",
+      "description": "Compare arming, disarming, manual masks, and motion evaluated while armed.",
+      "series": [
+        {
+          "metric": "appdgo_app_dynamic_arms_total",
+          "label": "Armed"
+        },
+        {
+          "metric": "appdgo_app_dynamic_disarms_total",
+          "label": "Disarmed"
+        },
+        {
+          "metric": "appdgo_app_dynamic_masks_total",
+          "label": "Mask accepted"
+        },
+        {
+          "metric": "appdgo_app_dynamic_motion_steps_total",
+          "label": "Armed motion step"
+        }
+      ],
+      "width": 24
     },
     {
-      "id": "disarms-total",
-      "title": "Disarms",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_disarms_total{app_type=\"alarm\"}[$__range])"
+      "id": "escalation-outcomes",
+      "title": "Siren escalation events",
+      "description": "Compare siren escalations with delays or bell phases cancelled before the siren.",
+      "series": [
+        {
+          "metric": "appdgo_app_dynamic_escalations_total",
+          "label": "Siren escalation"
+        },
+        {
+          "metric": "appdgo_app_dynamic_escalations_cancelled_total",
+          "label": "Cancelled before siren"
+        }
+      ],
+      "view": "event-markers",
+      "width": 24
     },
     {
-      "id": "masks-total",
-      "title": "Accepted manual masks",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_masks_total{app_type=\"alarm\"}[$__range])"
+      "id": "output-verification",
+      "title": "Alarm output shutdown",
+      "description": "Check when shutdown requests or retries end in an OFF verification failure.",
+      "series": [
+        {
+          "metric": "appdgo_app_dynamic_output_off_requests_total",
+          "label": "OFF request"
+        },
+        {
+          "metric": "appdgo_app_dynamic_output_off_failures_total",
+          "label": "OFF verification failure"
+        }
+      ]
     },
     {
-      "id": "motion-steps-total",
-      "title": "Armed zone steps",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_motion_steps_total{app_type=\"alarm\"}[$__range])"
-    },
-    {
-      "id": "escalations-total",
-      "title": "Siren escalations",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_escalations_total{app_type=\"alarm\"}[$__range])"
-    },
-    {
-      "id": "escalations-cancelled-total",
-      "title": "Escalations cancelled",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_escalations_cancelled_total{app_type=\"alarm\"}[$__range])"
-    },
-    {
-      "id": "output-off-requests-total",
-      "title": "Output OFF requests",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_output_off_requests_total{app_type=\"alarm\"}[$__range])"
-    },
-    {
-      "id": "output-off-failures-total",
-      "title": "Output OFF failures",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_output_off_failures_total{app_type=\"alarm\"}[$__range])"
-    },
-    {
-      "id": "pagefire-info-total",
-      "title": "PageFire info acknowledgements",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_pagefire_info_total{app_type=\"alarm\"}[$__range])"
-    },
-    {
-      "id": "pagefire-failures-total",
-      "title": "PageFire failures",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_pagefire_failures_total{app_type=\"alarm\"}[$__range])"
-    },
-    {
-      "id": "checkpoint-failures-total",
-      "title": "Checkpoint failures",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_checkpoint_failures_total{app_type=\"alarm\"}[$__range])"
-    },
-    {
-      "id": "motion-steps-rate",
-      "title": "Armed zone activity rate",
-      "type": "timeseries",
-      "unit": "suffix: zone steps/h",
-      "query_mode": "range",
-      "query": "3600 * rate(appdgo_app_dynamic_motion_steps_total{app_type=\"alarm\"}[1h])"
+      "id": "alarm-integrations",
+      "title": "Notifications and checkpoint errors",
+      "description": "See PageFire receipts, delivery failures, and dashboard checkpoint errors.",
+      "series": [
+        {
+          "metric": "appdgo_app_dynamic_pagefire_info_total",
+          "label": "PageFire info acknowledged"
+        },
+        {
+          "metric": "appdgo_app_dynamic_pagefire_failures_total",
+          "label": "PageFire failure"
+        },
+        {
+          "metric": "appdgo_app_dynamic_checkpoint_failures_total",
+          "label": "Checkpoint error"
+        }
+      ],
+      "width": 24
     }
   ]
 }

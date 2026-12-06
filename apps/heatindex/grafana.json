@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "app_type": "heat-index",
   "title": "Heat index",
   "counters": [
@@ -14,26 +14,20 @@
   ],
   "panels": [
     {
-      "id": "fallback-samples-total",
-      "title": "Fallback calculations",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_fallback_samples_total{app_type=\"heat-index\"}[$__range])"
-    },
-    {
-      "id": "state-writes-total",
-      "title": "Admitted sensor writes",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_runtime_state_writes_total{app_type=\"heat-index\"}[$__range])"
-    },
-    {
-      "id": "fallback-samples-rate",
-      "title": "Fallback calculation rate",
-      "type": "timeseries",
-      "unit": "suffix: samples/h",
-      "query_mode": "range",
-      "query": "3600 * rate(appdgo_app_dynamic_fallback_samples_total{app_type=\"heat-index\"}[1h])"
+      "id": "publication-quality",
+      "title": "Sensor writes and fallback inputs",
+      "description": "Compare admitted output writes with calculations that had to substitute an input value.",
+      "series": [
+        {
+          "metric": "appdgo_app_runtime_state_writes_total",
+          "label": "Write admitted"
+        },
+        {
+          "metric": "appdgo_app_dynamic_fallback_samples_total",
+          "label": "Fallback calculation"
+        }
+      ],
+      "width": 24
     }
   ]
 }

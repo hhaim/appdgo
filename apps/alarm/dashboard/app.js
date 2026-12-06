@@ -134,6 +134,14 @@
     } else {
       path.textContent = "No active trigger";
     }
+    if (snapshot.active_paths?.length) {
+      const routes = element("ul");
+      for (const { steps, matched_steps } of snapshot.active_paths) {
+        const labels = steps.map(zones => zones.length === 1 ? zones[0] : `(${zones.join(" | ")})`);
+        routes.append(element("li", `${labels.join(" → ")} · next ${labels[matched_steps]}`));
+      }
+      path.append(element("h3", "Active paths"), routes);
+    }
     const decision = get("current-decision");
     if (snapshot.decision) {
       const { level, reason, time } = snapshot.decision;

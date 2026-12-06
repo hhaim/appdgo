@@ -52,11 +52,12 @@ type maskConfig struct {
 }
 
 type modeConfig struct {
-	Start   string       `json:"start_time"`
-	Stop    string       `json:"stop_time"`
-	Trees   []disarmTree `json:"disarm_trees"`
-	Paths   [][]pathStep `json:"paths"`
-	Default string       `json:"default_level"`
+	Start            string       `json:"start_time"`
+	Stop             string       `json:"stop_time"`
+	PathQuietSeconds int          `json:"path_quiet_seconds"`
+	Trees            []disarmTree `json:"disarm_trees"`
+	Paths            [][]pathStep `json:"paths"`
+	Default          string       `json:"default_level"`
 }
 
 type pathStep struct {
@@ -167,6 +168,7 @@ func (r rule) matches(event string, night bool) bool {
 func decodeConfig(raw json.RawMessage) (configuration, error) {
 	cfg := configuration{Policy: policyConfig{
 		PageFireOnStateChange: true, Shabbat: appdgo.HebcalEntity,
+		Day: modeConfig{PathQuietSeconds: 1800}, Night: modeConfig{PathQuietSeconds: 1800},
 	}}
 	if err := appdgo.DecodeConfig(raw, &cfg); err != nil {
 		return cfg, err
@@ -239,7 +241,7 @@ func (cfg *configuration) validateEntities() error {
 		return fmt.Errorf("policy.state_entity: %w", err)
 	}
 	for _, output := range []string{p.Outputs.Bell, p.Outputs.Siren} {
-		if err := add(output, "switch", "light", "siren"); err != nil {
+		if err := add(output, "switch", "light", "siren", "input_boolean"); err != nil {
 			return fmt.Errorf("policy.outputs: %w", err)
 		}
 	}
@@ -311,6 +313,9 @@ func infoLevel(level alertConfig, severity string) bool {
 }
 
 func (cfg configuration) validateMode(mode modeConfig) error {
+	if mode.PathQuietSeconds <= 0 || mode.PathQuietSeconds > 7*24*60*60 {
+		return fmt.Errorf("path_quiet_seconds must be positive (up to seven days)")
+	}
 	if _, ok := cfg.Levels[mode.Default]; !ok {
 		return fmt.Errorf("default_level must name a configured alert level")
 	}

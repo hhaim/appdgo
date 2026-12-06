@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "app_type": "outdoor-lamp-with-pir",
   "title": "Outdoor lamp with PIR",
   "counters": [
@@ -30,54 +30,42 @@
   ],
   "panels": [
     {
-      "id": "pir-edges-accepted-total",
-      "title": "Accepted PIR edges",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_pir_edges_accepted_total{app_type=\"outdoor-lamp-with-pir\"}[$__range])"
+      "id": "motion-and-timers",
+      "title": "Accepted motion and timer activity",
+      "description": "Compare accepted PIR edges, timer starts or extensions, and expirations.",
+      "series": [
+        {
+          "metric": "appdgo_app_dynamic_pir_edges_accepted_total",
+          "label": "Motion accepted"
+        },
+        {
+          "metric": "appdgo_app_dynamic_timers_started_total",
+          "label": "Timer armed"
+        },
+        {
+          "metric": "appdgo_app_dynamic_timer_expirations_total",
+          "label": "Timer expired"
+        }
+      ]
     },
     {
-      "id": "timers-started-total",
-      "title": "Timers started",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_timers_started_total{app_type=\"outdoor-lamp-with-pir\"}[$__range])"
-    },
-    {
-      "id": "timer-expirations-total",
-      "title": "Timer expirations",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_timer_expirations_total{app_type=\"outdoor-lamp-with-pir\"}[$__range])"
-    },
-    {
-      "id": "schedule-transitions-total",
-      "title": "Schedule transitions",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_schedule_transitions_total{app_type=\"outdoor-lamp-with-pir\"}[$__range])"
-    },
-    {
-      "id": "output-commands-total",
-      "title": "Output commands",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_output_commands_total{app_type=\"outdoor-lamp-with-pir\"}[$__range])"
-    },
-    {
-      "id": "output-command-failures-total",
-      "title": "Output command failures",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_output_command_failures_total{app_type=\"outdoor-lamp-with-pir\"}[$__range])"
-    },
-    {
-      "id": "pir-edges-accepted-rate",
-      "title": "Accepted motion rate",
-      "type": "timeseries",
-      "unit": "suffix: edges/h",
-      "query_mode": "range",
-      "query": "3600 * rate(appdgo_app_dynamic_pir_edges_accepted_total{app_type=\"outdoor-lamp-with-pir\"}[1h])"
+      "id": "outdoor-output",
+      "title": "Outdoor lamp control and errors",
+      "description": "Compare schedule transitions and admitted output commands with command failures.",
+      "series": [
+        {
+          "metric": "appdgo_app_dynamic_schedule_transitions_total",
+          "label": "Schedule transition"
+        },
+        {
+          "metric": "appdgo_app_dynamic_output_commands_total",
+          "label": "Output command"
+        },
+        {
+          "metric": "appdgo_app_dynamic_output_command_failures_total",
+          "label": "Command failure"
+        }
+      ]
     }
   ]
 }

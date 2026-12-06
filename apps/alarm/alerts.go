@@ -22,6 +22,10 @@ type zoneMotion struct {
 	Zone string `json:"zone"`
 	Time string `json:"time"`
 }
+type pathPosition struct {
+	path int
+	step int
+}
 
 type alarmDecision struct {
 	Level  int    `json:"level"`
@@ -37,17 +41,16 @@ func (a *alarmApp) pirChanged(c *appdgo.AppContext, zone string, event appdgo.St
 		!event.Old.Usable || event.Old.Value != "off" || !event.New.Usable || event.New.Value != "on" {
 		return
 	}
-	if len(a.path) > 0 && a.path[len(a.path)-1].Zone == zone {
-		return
+	level, reason, wasMasked := a.pathLevel(zone)
+	if !wasMasked {
+		if len(a.path) == 65 {
+			a.path = a.path[1:]
+		}
+		a.path = append(a.path, zoneMotion{Zone: zone, Time: now.Format(time.TimeOnly)})
+		_ = c.Inc("motion_steps_total", 1)
 	}
-	if len(a.path) == 65 {
-		a.path = a.path[1:]
-	}
-	a.path = append(a.path, zoneMotion{Zone: zone, Time: now.Format(time.TimeOnly)})
-	level, reason := a.pathLevel()
 	a.decision = &alarmDecision{Level: int(level[1] - '0'), Reason: reason, Time: now.Format(time.TimeOnly)}
-	_ = c.Inc("motion_steps_total", 1)
-	c.Log("alarm PIR motion mode=%s entity=%s zone=%s level=%s reason=%s", a.mode, event.EntityID, zone, level, reason)
+	c.Log("alarm PIR motion mode=%s entity=%s zone=%s level=%s active_paths=%d reason=%s", a.mode, event.EntityID, zone, level, len(a.pathPositions), reason)
 	switch level {
 	case "L1", "L2":
 		info := a.cfg.Levels[level].PageFire
@@ -60,27 +63,26 @@ func (a *alarmApp) pirChanged(c *appdgo.AppContext, zone string, event appdgo.St
 	}
 }
 
-func (a *alarmApp) pathLevel() (string, string) {
+func (a *alarmApp) pathLevel(zone string) (level, reason string, wasMasked bool) {
 	policy := a.modePolicy()
+	wasMasked = a.maskedZones[zone]
+	next := make(map[pathPosition]struct{})
 	var expected []string
-	for _, path := range policy.Paths {
-		if len(path) < len(a.path) {
-			continue
-		}
-		prefix := true
-		for i := range len(a.path) - 1 {
-			if !slices.Contains(path[i].Zones, a.path[i].Zone) {
-				prefix = false
-				break
-			}
-		}
-		if !prefix {
-			continue
-		}
-		step := path[len(a.path)-1]
-		zone := a.path[len(a.path)-1].Zone
+	consider := func(position pathPosition) {
+		path := policy.Paths[position.path]
+		step := path[position.step]
 		if slices.Contains(step.Zones, zone) {
-			return step.Level, "Matched zone " + zone
+			level = max(level, step.Level)
+			for _, member := range step.Zones {
+				a.maskedZones[member] = true
+			}
+			if position.step+1 < len(path) {
+				next[pathPosition{path: position.path, step: position.step + 1}] = struct{}{}
+			}
+			return
+		}
+		if position.step != 0 {
+			next[position] = struct{}{}
 		}
 		for _, option := range step.Zones {
 			if !slices.Contains(expected, option) {
@@ -88,11 +90,24 @@ func (a *alarmApp) pathLevel() (string, string) {
 			}
 		}
 	}
-	zone := a.path[len(a.path)-1].Zone
-	if len(expected) != 0 {
-		return policy.Default, fmt.Sprintf("Expected %s, observed %s", strings.Join(expected, " or "), zone)
+	for index := range policy.Paths {
+		consider(pathPosition{path: index})
 	}
-	return policy.Default, "Unexpected zone " + zone
+	for position := range a.pathPositions {
+		consider(position)
+	}
+	a.pathPositions = next
+	if wasMasked {
+		return "L0", "Masked zone " + zone, true
+	}
+	if level != "" {
+		return level, "Matched zone " + zone, false
+	}
+	if len(expected) != 0 {
+		slices.Sort(expected)
+		return policy.Default, fmt.Sprintf("Expected %s, observed %s", strings.Join(expected, " or "), zone), false
+	}
+	return policy.Default, "Unexpected zone " + zone, false
 }
 
 func (a *alarmApp) startWarning(c *appdgo.AppContext) {

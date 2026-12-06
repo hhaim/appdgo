@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "app_type": "light-app",
   "title": "Scheduled light control",
   "counters": [
@@ -18,33 +18,30 @@
   ],
   "panels": [
     {
-      "id": "lux-checks-total",
-      "title": "Lux checks",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_lux_checks_total{app_type=\"light-app\"}[$__range])"
+      "id": "light-inputs",
+      "title": "Illuminance checks and unusable inputs",
+      "description": "Compare all scheduled checks with checks skipped because an input was unusable.",
+      "series": [
+        {
+          "metric": "appdgo_app_dynamic_lux_checks_total",
+          "label": "Checks performed"
+        },
+        {
+          "metric": "appdgo_app_dynamic_unusable_input_checks_total",
+          "label": "Input unusable"
+        }
+      ]
     },
     {
-      "id": "unusable-input-checks-total",
-      "title": "Unusable input checks",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_unusable_input_checks_total{app_type=\"light-app\"}[$__range])"
-    },
-    {
-      "id": "light-requests-total",
-      "title": "Light requests",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_light_requests_total{app_type=\"light-app\"}[$__range])"
-    },
-    {
-      "id": "light-requests-rate",
-      "title": "Light request rate",
-      "type": "timeseries",
-      "unit": "suffix: requests/day",
-      "query_mode": "range",
-      "query": "86400 * rate(appdgo_app_dynamic_light_requests_total{app_type=\"light-app\"}[24h])"
+      "id": "light-output",
+      "title": "Scheduled light requests",
+      "description": "See when the app asked Home Assistant to switch the light.",
+      "series": [
+        {
+          "metric": "appdgo_app_dynamic_light_requests_total",
+          "label": "Switch requested"
+        }
+      ]
     }
   ]
 }

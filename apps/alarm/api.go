@@ -117,6 +117,7 @@ type dashboardStatus struct {
 	LastError     string             `json:"last_error,omitempty"`
 	Decision      *alarmDecision     `json:"decision"`
 	Trigger       []zoneMotion       `json:"trigger"`
+	ActivePaths   []dashboardPath    `json:"active_paths,omitempty"`
 	Zones         []dashboardZone    `json:"zones"`
 	Deadline      *dashboardDeadline `json:"deadline,omitempty"`
 	Step          *dashboardStep     `json:"step,omitempty"`
@@ -139,6 +140,11 @@ type dashboardStep struct {
 	Label string `json:"label"`
 }
 
+type dashboardPath struct {
+	Steps        [][]string `json:"steps"`
+	MatchedSteps int        `json:"matched_steps"`
+}
+
 func (a *alarmApp) handleHTTP(c *appdgo.AppContext, request appdgo.AppRequest) (appdgo.AppResponse, error) {
 	if request.Path != "status" && request.Path != "dashboard-status" {
 		return appdgo.AppResponse{}, appdgo.ErrNotFound
@@ -154,6 +160,20 @@ func (a *alarmApp) handleHTTP(c *appdgo.AppContext, request appdgo.AppRequest) (
 	}
 	if a.inNight(now) {
 		status.Period = "Night"
+	}
+	if len(a.pathPositions) > 0 {
+		for index, path := range a.modePolicy().Paths {
+			for next := 1; next < len(path); next++ {
+				if _, active := a.pathPositions[pathPosition{path: index, step: next}]; !active {
+					continue
+				}
+				entry := dashboardPath{MatchedSteps: next, Steps: make([][]string, len(path))}
+				for i, step := range path {
+					entry.Steps[i] = step.Zones
+				}
+				status.ActivePaths = append(status.ActivePaths, entry)
+			}
+		}
 	}
 	if a.decision != nil {
 		status.Level = a.decision.Level

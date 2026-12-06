@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "app_type": "simple-timer-off-v2",
   "title": "Simple timer off v2",
   "counters": [
@@ -26,47 +26,38 @@
   ],
   "panels": [
     {
-      "id": "countdowns-started-total",
-      "title": "Countdowns started",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_countdowns_started_total{app_type=\"simple-timer-off-v2\"}[$__range])"
+      "id": "v2-countdowns",
+      "title": "Countdown starts and cancellations",
+      "description": "Compare countdowns started for observed ON states with countdowns cancelled after OFF.",
+      "series": [
+        {
+          "metric": "appdgo_app_dynamic_countdowns_started_total",
+          "label": "Countdown started"
+        },
+        {
+          "metric": "appdgo_app_dynamic_countdowns_cancelled_total",
+          "label": "Countdown cancelled"
+        }
+      ]
     },
     {
-      "id": "countdowns-cancelled-total",
-      "title": "Countdowns cancelled",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_countdowns_cancelled_total{app_type=\"simple-timer-off-v2\"}[$__range])"
-    },
-    {
-      "id": "off-requests-total",
-      "title": "OFF requests",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_off_requests_total{app_type=\"simple-timer-off-v2\"}[$__range])"
-    },
-    {
-      "id": "off-confirmed-total",
-      "title": "Expired countdowns resolved OFF",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_off_confirmed_total{app_type=\"simple-timer-off-v2\"}[$__range])"
-    },
-    {
-      "id": "off-failures-total",
-      "title": "OFF failures",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_off_failures_total{app_type=\"simple-timer-off-v2\"}[$__range])"
-    },
-    {
-      "id": "off-confirmed-rate",
-      "title": "OFF resolution rate",
-      "type": "timeseries",
-      "unit": "suffix: confirmations/h",
-      "query_mode": "range",
-      "query": "3600 * rate(appdgo_app_dynamic_off_confirmed_total{app_type=\"simple-timer-off-v2\"}[1h])"
+      "id": "v2-shutdown-outcomes",
+      "title": "Shutdown requests and outcomes",
+      "description": "Compare individual OFF requests, including retries, with shutdowns resolved OFF or left unconfirmed.",
+      "series": [
+        {
+          "metric": "appdgo_app_dynamic_off_requests_total",
+          "label": "OFF requested"
+        },
+        {
+          "metric": "appdgo_app_dynamic_off_confirmed_total",
+          "label": "Countdown resolved OFF"
+        },
+        {
+          "metric": "appdgo_app_dynamic_off_failures_total",
+          "label": "Unconfirmed"
+        }
+      ]
     }
   ]
 }

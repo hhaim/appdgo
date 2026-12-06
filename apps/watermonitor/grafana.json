@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "app_type": "water-monitor",
   "title": "Water monitor",
   "counters": [
@@ -18,34 +18,47 @@
   ],
   "panels": [
     {
-      "id": "water-liters-total",
-      "title": "Water measured",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_water_liters_total{app_type=\"water-monitor\"}[$__range])",
+      "id": "water-used",
+      "title": "Water used over time",
+      "description": "Meter increases in liters per chart interval. Meter resets and gaps are tracked separately.",
+      "series": [
+        {
+          "metric": "appdgo_app_dynamic_water_liters_total",
+          "label": "Water measured"
+        }
+      ],
+      "width": 24,
       "unit": "suffix: L"
     },
     {
-      "id": "water-bursts-completed-total",
-      "title": "Water bursts completed",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_water_bursts_completed_total{app_type=\"water-monitor\"}[$__range])"
+      "id": "water-flow",
+      "title": "Water flow",
+      "description": "Rolling flow in liters per minute from the cumulative meter.",
+      "series": [
+        {
+          "metric": "appdgo_app_dynamic_water_liters_total",
+          "label": "Water flow"
+        }
+      ],
+      "view": "per-minute",
+      "unit": "suffix: L/min"
     },
     {
-      "id": "water-meter-discontinuities-total",
-      "title": "Water meter discontinuities",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_water_meter_discontinuities_total{app_type=\"water-monitor\"}[$__range])"
-    },
-    {
-      "id": "water-liters-rate",
-      "title": "Water usage rate",
-      "type": "timeseries",
-      "unit": "suffix: L/h",
-      "query_mode": "range",
-      "query": "3600 * rate(appdgo_app_dynamic_water_liters_total{app_type=\"water-monitor\"}[1h])"
+      "id": "water-observation",
+      "title": "Water burst and meter events",
+      "description": "Compare completed bursts with periods of discontinuous meter observation.",
+      "series": [
+        {
+          "metric": "appdgo_app_dynamic_water_bursts_completed_total",
+          "label": "Completed burst"
+        },
+        {
+          "metric": "appdgo_app_dynamic_water_meter_discontinuities_total",
+          "label": "Meter gap or reset"
+        }
+      ],
+      "view": "event-markers",
+      "width": 24
     }
   ]
 }

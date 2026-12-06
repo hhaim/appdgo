@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "app_type": "solaredge-monitor",
   "title": "SolarEdge Monitor",
   "counters": [
@@ -18,33 +18,25 @@
   ],
   "panels": [
     {
-      "id": "issues-detected-total",
-      "title": "Issues and daily findings detected",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_issues_detected_total{app_type=\"solaredge-monitor\"}[$__range])"
-    },
-    {
-      "id": "faults-escalated-total",
-      "title": "Faults escalated",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_faults_escalated_total{app_type=\"solaredge-monitor\"}[$__range])"
-    },
-    {
-      "id": "issues-recovered-total",
-      "title": "Issues recovered",
-      "type": "stat",
-      "query_mode": "instant",
-      "query": "increase(appdgo_app_dynamic_issues_recovered_total{app_type=\"solaredge-monitor\"}[$__range])"
-    },
-    {
-      "id": "issues-detected-rate",
-      "title": "Issue detection rate",
-      "type": "timeseries",
-      "unit": "suffix: issues/day",
-      "query_mode": "range",
-      "query": "86400 * rate(appdgo_app_dynamic_issues_detected_total{app_type=\"solaredge-monitor\"}[24h])"
+      "id": "solar-issues",
+      "title": "SolarEdge issues and recovery",
+      "description": "Compare detections and recoveries with inverter faults that reached the escalation threshold.",
+      "series": [
+        {
+          "metric": "appdgo_app_dynamic_issues_detected_total",
+          "label": "Issue detected"
+        },
+        {
+          "metric": "appdgo_app_dynamic_issues_recovered_total",
+          "label": "Issue recovered"
+        },
+        {
+          "metric": "appdgo_app_dynamic_faults_escalated_total",
+          "label": "Fault escalated"
+        }
+      ],
+      "width": 24,
+      "view": "event-markers"
     }
   ]
 }

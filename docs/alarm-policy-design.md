@@ -23,6 +23,7 @@ This example uses simulated data. The alarm is armed in Day mode and shows an L3
 - **Shabbat** uses `hebcal.hebcal`. With `Sabath_aware` enabled, pause automatic arming, disarming, and new alarms during Shabbat.
 - **Manual masks** use configured Home Assistant buttons or binary controls. The example uses 1-hour and 7-hour masks.
 - **Checkpoint** uses a dedicated Home Assistant `input_text` helper per instance. Set its maximum length to 255 and let Home Assistant restore its value on restart. A new helper can start with an empty value or `{}`.
+- **Test outputs** can use `input_boolean` helpers. The alarm requests and verifies OFF during startup for those helpers as it does for the bell and siren.
 
 ## Alarm state machine
 
@@ -89,11 +90,47 @@ Armed_day
   default L3
 
 Armed_night
-  z5:L0 -> z4:L0 -> z5:L0
+  z5:L0 -> (z4 | z6):L0
+  z_n:L0 -> z5:L0 -> (z4 | z6):L0
+  z_p:L0 -> z5:L0 -> (z4 | z6):L0
   default L3
 ```
 
-A repeat in the current zone holds the current path step. Thirty minutes with all PIRs clear resets the path. A valid night trip stays armed at L0. During Day, `z1 → z4` takes the L3 default, and a confirmed arrival can cancel it before escalation.
+### Parallel path evaluation and zone masks
+
+- Start with an empty set of active paths and masks. Evaluate each confirmed PIR rising edge against every configured starting step and every next step that an active path is waiting for. A match starts or advances that path. Other active paths keep waiting. A completed path leaves the active list, and its zone masks stay in place.
+- Each matched step masks all its zones, including the alternatives in that step. If the zone was already masked when the event arrived, apply L0 to that event and still start or advance any matching paths. Otherwise apply the highest matched level once. A zone outside the mask with no matching start or next step takes the mode's configured default.
+- The quiet timer starts when every configured PIR is confirmed off. Activity or unavailability on any PIR interrupts it, including a PIR in a masked zone. At expiry, clear all active paths and masks while the alarm stays armed. An open incident retains its trigger details for PageFire.
+- A fresh armed session starts with empty path state. Disarming clears the current paths and masks, and startup or reconnect uses the existing fresh qualification and incident reconciliation.
+
+### Quiet timer configuration
+
+Set `policy.Armed_day.path_quiet_seconds` and `policy.Armed_night.path_quiet_seconds` independently. Each defaults to 1,800 seconds when omitted. The arming timers remain under `timers.away_seconds` and `timers.all_clear_seconds`. The offline replay uses `path_quiet_seconds.day` and `path_quiet_seconds.night`.
+
+```yaml
+policy:
+  Armed_day:
+    path_quiet_seconds: 1800
+  Armed_night:
+    path_quiet_seconds: 1800
+```
+
+### Night example with two active paths
+
+| Event | Level | Active paths and masks |
+| --- | --- | --- |
+| `z5` fires | L0 | The route from `z5` waits for `z4` or `z6`. Mask `z5`. |
+| `z_n` fires | L0 | The route from `z5` keeps waiting. The route from `z_n` starts and waits for `z5`. Mask `z_n`. |
+| `z5` fires again | L0 | The two routes are now both waiting for `z4` or `z6`. |
+| `z4` fires | L0 | Both routes finish. Mask `z4` and `z6`. |
+| `z6` fires | L0 | The completed step already masked `z6`. The all-clear timer waits for all PIRs to turn off. |
+| All PIRs stay off for 30 minutes | — | Clear every path position and mask. The next motion is evaluated against the configured starts. |
+
+During armed monitoring, a monitored `z8` outside all starts, next steps, and masks takes the default L3.
+
+### Day example with masked returns
+
+For `z1 → z2 → z1 → z3`, the levels are **L1 → L2 → L0 → L0**. The first `z1` and `z2` each send their configured PageFire info event. Matching `z2` also masks `z3`. A subsequent `z4` takes L3, and a confirmed household arrival can cancel escalation under the Day disarm rule.
 
 ## Alert levels
 
@@ -110,7 +147,7 @@ Define L1–L3 in JSON. L3 uses two independent durations in seconds, `delay_sec
 
 On startup or Home Assistant reconnect, the app restores any unexpired mask, requests OFF for a bell or siren that needs it, and starts a fresh qualification. The app holds arming until it has a usable checkpoint and both outputs are confirmed OFF. An incident recovered from the helper is cleared through PageFire after the siren is confirmed OFF. A failed clear keeps the checkpoint and is retried with the same event ID. The app requests siren OFF at the configured cutoff, with verification and bounded retries. If Home Assistant is disconnected, output control resumes when it reconnects.
 
-The checkpoint is confirmed from the observed Home Assistant helper value. A crash before Home Assistant saves the new value can lose that update. The live dashboard shows the mode, current path and decision, timer, recent zone changes, and last error. App logs record transitions, masks, path decisions, output requests and confirmations, and PageFire receipts. Per-instance counters are available in AppDGo and through `/metrics`.
+The checkpoint is confirmed from the observed Home Assistant helper value. A crash before Home Assistant saves the new value can lose that update. The live dashboard shows each active path and its next zones, the latest decision, the current timer, and recent zone changes. App logs record transitions, masks, path decisions, output requests and confirmations, and PageFire receipts. Per-instance counters are available in AppDGo and through `/metrics`.
 
 ## JSON import
 
