@@ -3,12 +3,12 @@ label: Alarm
 description: Arm from household presence and PIR activity, evaluate zone paths, and report alarms through PageFire.
 tags: [alarm, dashboard]
 schema_version: 1
-config_description: Import the complete alarm policy as JSON. Changes take effect on instance restart.
+config_description: Import the complete alarm policy as JSON. Notification switches apply live.
 fields:
   zones:
     type: json
     label: Zones
-    help: Zone IDs, display names and PIR entities.
+    help: Zone IDs, display names, PIR entities and optional sensor_names keyed by entity ID.
     apply: restart
   timers:
     type: json
@@ -25,3 +25,8 @@ fields:
     label: Policy
     help: Inputs, outputs, transition notifications and rules for each armed mode.
     apply: restart
+  notifications:
+    type: json
+    label: Notifications
+    help: Enable L1, L2, L3 and shared Telegram and PageFire destinations from the alarm dashboard.
+    apply: live

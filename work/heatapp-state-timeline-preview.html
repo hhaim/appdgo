@@ -1,0 +1,40 @@
+<figure id="heatapp-cycle-preview" aria-label="Illustrative HeatApp timeline. At about 20:44 the output changes to OFF, and at about 20:54 it changes to ON. The state prior to 20:44 is unknown. The event track shows only the two transitions.">
+  <style>
+    #heatapp-cycle-preview { margin: 0; color: var(--foreground); }
+    #heatapp-cycle-preview .track-group + .track-group { margin-top: calc(var(--font-size-base) * 0.8); }
+    #heatapp-cycle-preview .track-heading { display: flex; flex-wrap: wrap; column-gap: 0.6em; align-items: baseline; margin-bottom: 0.35em; }
+    #heatapp-cycle-preview .status-track { display: grid; grid-template-columns: 20fr 50fr 30fr; min-height: calc(var(--font-size-base) * 2.4); background: var(--muted); }
+    #heatapp-cycle-preview .status-track > span { display: grid; place-items: center; font-weight: 500; }
+    #heatapp-cycle-preview .status-unknown { color: var(--muted-foreground); }
+    #heatapp-cycle-preview .status-off { background: color-mix(in srgb, var(--viz-series-2) 20%, var(--background)); }
+    #heatapp-cycle-preview .status-on { background: color-mix(in srgb, var(--viz-series-1) 28%, var(--background)); }
+    #heatapp-cycle-preview .event-track { position: relative; min-height: calc(var(--font-size-base) * 2.4); }
+    #heatapp-cycle-preview .event-track::after { position: absolute; inset: auto 0 0; height: 1px; background: var(--border); content: ""; }
+    #heatapp-cycle-preview .event { position: absolute; bottom: 0; display: grid; justify-items: center; gap: 0.25em; transform: translateX(-50%); white-space: nowrap; }
+    #heatapp-cycle-preview .event::after { content: ""; width: 2px; height: calc(var(--font-size-base) * 0.8); background: var(--event-color); }
+    #heatapp-cycle-preview .event-off { left: 20%; --event-color: var(--viz-series-2); }
+    #heatapp-cycle-preview .event-on { left: 70%; --event-color: var(--viz-series-1); }
+    #heatapp-cycle-preview .time-axis { position: relative; margin-top: 0.35em; height: 1.4em; }
+    #heatapp-cycle-preview .time-axis time { position: absolute; transform: translateX(-50%); }
+    #heatapp-cycle-preview .time-axis time:first-child { left: 0; transform: none; }
+    #heatapp-cycle-preview .time-axis time:last-child { right: 0; transform: none; }
+  </style>
+  <section class="track-group">
+    <div class="track-heading"><h3>State timeline</h3><span class="text-small text-muted">heater_ac1 · illustrative</span></div>
+    <div class="status-track" aria-hidden="true">
+      <span class="status-unknown">Unknown</span><span class="status-off">OFF</span><span class="status-on">ON</span>
+    </div>
+  </section>
+  <section class="track-group">
+    <div class="track-heading"><h3>Transition markers</h3><span class="text-small text-muted">heater_ac1</span></div>
+    <div class="event-track" aria-hidden="true">
+      <span class="event event-off">↓ OFF</span><span class="event event-on">↑ ON</span>
+    </div>
+  </section>
+  <div class="time-axis text-small text-muted tabular-nums" aria-hidden="true">
+    <time datetime="20:40">20:40</time>
+    <time datetime="20:44" style="left: 20%">20:44</time>
+    <time datetime="20:54" style="left: 70%">20:54</time>
+    <time datetime="21:00">21:00</time>
+  </div>
+</figure>

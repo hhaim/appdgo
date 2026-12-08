@@ -8,10 +8,17 @@
   "deadline": {"label": "Warning ends at", "time": "18:01:18", "remaining_seconds": 42},
   "trigger": [{"zone": "z1", "time": "18:00:31"}, {"zone": "z4", "time": "18:00:36"}],
   "decision": {"level": 4, "reason": "Expected z2 or z3, observed z4", "time": "18:00:36"},
+  "mode_history": [["16:00", "Armed_day", 7236], ["16:08", "Disarmed", 6756], ["16:30", "Masked", 5436], ["17:30", "Disarmed", 1836], ["17:45", "Armed_night", 936]],
+  "issue_history": [
+    {"at": "2026-12-08T16:08:00+02:00", "mode": "Disarmed", "person": "Alex"},
+    {"at": "2026-12-08T16:07:00+02:00", "level": 3, "zone": "z4", "sensor": "Base motion", "reason": "Unexpected zone z4 · Silent delay started"},
+    {"at": "2026-12-08T16:05:00+02:00", "level": 1, "zone": "z1", "sensor": "Driveway", "reason": "Matched zone z1"},
+    {"at": "2026-12-08T16:00:00+02:00", "mode": "Armed_day", "reason": "Household away and PIRs clear"}
+  ],
   "zones": [
-    {"id": "z1", "name": "Entrance", "changes": [["18:30", "off"], ["20:02", "on"], ["20:18", "off"], ["07:30", "on"], ["07:43", "off"], ["12:35", "on"], ["12:44", "off"], ["16:12", "on"], ["16:19", "off"], ["17:21", "on"], ["17:28", "off"], ["18:00:31", "on"]]},
-    {"id": "z2", "name": "Backyard", "changes": [["19:00", "off"], ["09:52", "on"], ["10:15", "off"], ["14:11", "on"], ["14:26", "off"], ["16:25", "on"], ["16:34", "off"], ["17:01", "on"], ["17:07", "off"]]},
-    {"id": "z3", "name": "Hallway", "changes": [["07:10", "off"], ["07:40", "on"], ["08:04", "off"], ["13:08", "on"], ["13:21", "off"], ["16:49", "on"], ["16:56", "off"], ["17:37", "unavailable"]]},
-    {"id": "z4", "name": "Base", "changes": [["18:30", "off"], ["22:20", "on"], ["22:39", "off"], ["05:15", "on"], ["05:28", "off"], ["14:47", "on"], ["15:07", "off"], ["16:41", "on"], ["16:47", "off"], ["17:44", "on"], ["17:49", "off"], ["18:00:36", "on"]]}
+    {"id": "z1", "name": "Entrance", "sensors": ["Driveway", "Front door"], "changes": [["18:30", "off"], ["20:02", "on"], ["20:18", "off"], ["07:30", "on"], ["07:43", "off"], ["12:35", "on"], ["12:44", "off"], ["16:12", "on"], ["16:19", "off"], ["17:21", "on"], ["17:28", "off"], ["18:00:31", "on"]]},
+    {"id": "z2", "name": "Backyard", "sensors": ["Backyard"], "changes": [["19:00", "off"], ["09:52", "on"], ["10:15", "off"], ["14:11", "on"], ["14:26", "off"], ["16:25", "on"], ["16:34", "off"], ["17:01", "on"], ["17:07", "off"]]},
+    {"id": "z3", "name": "Hallway", "sensors": ["Hallway"], "changes": [["07:10", "off"], ["07:40", "on"], ["08:04", "off"], ["13:08", "on"], ["13:21", "off"], ["16:49", "on"], ["16:56", "off"], ["17:37", "unavailable"]]},
+    {"id": "z4", "name": "Base", "sensors": ["Base motion"], "changes": [["18:30", "off"], ["22:20", "on"], ["22:39", "off"], ["05:15", "on"], ["05:28", "off"], ["14:47", "on"], ["15:07", "off"], ["16:41", "on"], ["16:47", "off"], ["17:44", "on"], ["17:49", "off"], ["18:00:36", "on"]]}
   ]
 }

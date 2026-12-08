@@ -31,15 +31,24 @@ type zoneChange struct {
 const zoneHistoryWindow = 24 * time.Hour
 const zoneHistoryLimit = 1024
 
+type historySnapshot struct {
+	Zones  map[string][]zoneChange `json:"zones"`
+	Events []historyEvent          `json:"events,omitempty"`
+}
+
 func zoneWindow(changes []zoneChange, start time.Time) []zoneChange {
 	i := sort.Search(len(changes), func(i int) bool { return changes[i].At.After(start) })
 	return changes[max(0, i-1):]
 }
 
 func (a *alarmApp) snapshotHistory(now time.Time) (json.RawMessage, error) {
-	history := make(map[string][]zoneChange, len(a.history))
+	start := now.Add(-zoneHistoryWindow)
+	history := historySnapshot{
+		Zones:  make(map[string][]zoneChange, len(a.history)),
+		Events: alarmHistoryWindow(a.historyEvents, start),
+	}
 	for zone, changes := range a.history {
-		history[zone] = zoneWindow(changes, now.Add(-zoneHistoryWindow))
+		history.Zones[zone] = zoneWindow(changes, start)
 	}
 	for {
 		payload, err := json.Marshal(history)
@@ -47,14 +56,17 @@ func (a *alarmApp) snapshotHistory(now time.Time) (json.RawMessage, error) {
 			return payload, err
 		}
 		trimmed := false
-		for zone, changes := range history {
+		for zone, changes := range history.Zones {
 			if len(changes) > 1 {
-				history[zone] = changes[len(changes)/2:]
+				history.Zones[zone] = changes[len(changes)/2:]
 				trimmed = true
 			}
 		}
 		if !trimmed {
-			return payload, nil
+			if len(history.Events) == 0 {
+				return payload, nil
+			}
+			history.Events = history.Events[max(1, len(history.Events)/2):]
 		}
 	}
 }
@@ -64,15 +76,23 @@ func (a *alarmApp) restoreHistory(now, capturedAt time.Time, payload json.RawMes
 	if !capturedAt.After(start) {
 		return nil
 	}
-	var history map[string][]zoneChange
-	if err := json.Unmarshal(payload, &history); err != nil {
-		return err
+	var history historySnapshot
+	if err := json.Unmarshal(payload, &history); err != nil || history.Zones == nil {
+		// Before alarm event history, the payload held only the zone map.
+		history = historySnapshot{}
+		if err := json.Unmarshal(payload, &history.Zones); err != nil {
+			return err
+		}
 	}
 	for _, zone := range a.cfg.zoneIDs {
-		a.history[zone] = zoneWindow(history[zone], start)
+		a.history[zone] = zoneWindow(history.Zones[zone], start)
 		if capturedAt.Before(now) && len(a.history[zone]) > 0 {
 			a.addZoneChange(zone, capturedAt, "no data")
 		}
+	}
+	a.historyEvents = alarmHistoryWindow(history.Events, start)
+	if capturedAt.Before(now) && len(a.historyEvents) > 0 {
+		a.recordMode(capturedAt, modeNoData, "", "")
 	}
 	return nil
 }
@@ -106,26 +126,31 @@ func (a *alarmApp) addZoneChange(zone string, now time.Time, state string) {
 }
 
 type dashboardStatus struct {
-	AsOf          string             `json:"as_of"`
-	Live          bool               `json:"live"`
-	Armed         bool               `json:"armed"`
-	Mode          alarmMode          `json:"mode"`
-	Period        string             `json:"period"`
-	Level         int                `json:"level"`
-	Phase         string             `json:"phase"`
-	ShabbatPaused bool               `json:"shabbat_paused"`
-	LastError     string             `json:"last_error,omitempty"`
-	Decision      *alarmDecision     `json:"decision"`
-	Trigger       []zoneMotion       `json:"trigger"`
-	ActivePaths   []dashboardPath    `json:"active_paths,omitempty"`
-	Zones         []dashboardZone    `json:"zones"`
-	Deadline      *dashboardDeadline `json:"deadline,omitempty"`
-	Step          *dashboardStep     `json:"step,omitempty"`
+	AsOf               string               `json:"as_of"`
+	Live               bool                 `json:"live"`
+	Armed              bool                 `json:"armed"`
+	Mode               alarmMode            `json:"mode"`
+	Period             string               `json:"period"`
+	Level              int                  `json:"level"`
+	Phase              string               `json:"phase"`
+	ShabbatPaused      bool                 `json:"shabbat_paused"`
+	LastError          string               `json:"last_error,omitempty"`
+	Decision           *alarmDecision       `json:"decision"`
+	Trigger            []zoneMotion         `json:"trigger"`
+	ActivePaths        []dashboardPath      `json:"active_paths,omitempty"`
+	Zones              []dashboardZone      `json:"zones"`
+	ModeHistory        [][4]any             `json:"mode_history,omitempty"`
+	IssueHistory       []dashboardIssue     `json:"issue_history,omitempty"`
+	Deadline           *dashboardDeadline   `json:"deadline,omitempty"`
+	Step               *dashboardStep       `json:"step,omitempty"`
+	Notifications      notificationSettings `json:"notifications"`
+	TelegramConfigured bool                 `json:"telegram_configured"`
 }
 
 type dashboardZone struct {
 	ID      string   `json:"id"`
 	Name    string   `json:"name"`
+	Sensors []string `json:"sensors,omitempty"`
 	Changes [][3]any `json:"changes"`
 }
 
@@ -146,6 +171,9 @@ type dashboardPath struct {
 }
 
 func (a *alarmApp) handleHTTP(c *appdgo.AppContext, request appdgo.AppRequest) (appdgo.AppResponse, error) {
+	if request.Path == "test-notification/telegram" || request.Path == "test-notification/pagefire" {
+		return a.testNotification(c, request)
+	}
 	if request.Path != "status" && request.Path != "dashboard-status" {
 		return appdgo.AppResponse{}, appdgo.ErrNotFound
 	}
@@ -157,6 +185,7 @@ func (a *alarmApp) handleHTTP(c *appdgo.AppContext, request appdgo.AppRequest) (
 		AsOf: now.Format(time.TimeOnly), Live: true, Armed: a.isArmed(), Mode: a.mode,
 		Period: "Day", Trigger: append([]zoneMotion{}, a.path...), Decision: a.decision,
 		ShabbatPaused: !a.automaticAllowed(c), LastError: a.lastError, Phase: "idle",
+		Notifications: a.notifySettings(), TelegramConfigured: a.cfg.Policy.TelegramNotifyEntity != "",
 	}
 	if a.inNight(now) {
 		status.Period = "Night"
@@ -204,9 +233,23 @@ func (a *alarmApp) handleHTTP(c *appdgo.AppContext, request appdgo.AppRequest) (
 		status.Deadline = deadline(now, a.evaluateAt, label)
 	}
 	if request.Path == "dashboard-status" {
+		start := now.Add(-zoneHistoryWindow)
+		events := alarmHistoryWindow(a.historyEvents, start)
+		for _, event := range events {
+			if event.Mode != "" {
+				status.ModeHistory = append(status.ModeHistory, [4]any{
+					event.At.In(now.Location()).Format(time.TimeOnly), event.Mode, int64(now.Sub(event.At).Seconds()), event.Reason,
+				})
+			}
+		}
+		status.IssueHistory = a.latestIssue(c, events, now)
 		for _, id := range a.cfg.zoneIDs {
-			zone := dashboardZone{ID: id, Name: a.cfg.Zones[id].Name}
-			for _, change := range zoneWindow(a.history[id], now.Add(-zoneHistoryWindow)) {
+			config := a.cfg.Zones[id]
+			zone := dashboardZone{ID: id, Name: config.Name}
+			for _, entity := range config.PIRs {
+				zone.Sensors = append(zone.Sensors, a.sensorName(c, id, entity))
+			}
+			for _, change := range zoneWindow(a.history[id], start) {
 				zone.Changes = append(zone.Changes, [3]any{
 					change.At.In(now.Location()).Format(time.TimeOnly), change.State, int64(now.Sub(change.At).Seconds()),
 				})

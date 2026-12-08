@@ -53,10 +53,18 @@ func configuredSpec(id string, cfg configuration) appdgo.AppSpec {
 	return appdgo.AppSpec{
 		ID: id, ReadDependencies: cfg.entities,
 		AllowUnavailableInputs: true,
-		Initialize:             a.initialize, HTTP: a.handleHTTP,
+		Initialize:             a.initialize, HTTP: a.handleHTTP, PrepareConfig: a.prepareConfig,
 		DashboardHistory: &appdgo.DashboardHistory{
 			Version: 1, Source: strings.Join(historySources, "\x00"), Snapshot: a.snapshotHistory, Restore: a.restoreHistory,
 		},
 		Recreate: func() (appdgo.AppSpec, error) { return configuredSpec(id, cfg), nil },
 	}
+}
+
+func (a *alarmApp) prepareConfig(raw json.RawMessage) (func(), error) {
+	next, err := decodeConfig(raw)
+	if err != nil {
+		return nil, err
+	}
+	return func() { a.cfg.Notifications = next.Notifications }, nil
 }

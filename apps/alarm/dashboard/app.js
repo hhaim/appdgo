@@ -25,7 +25,7 @@
   }
 
   function clockLabel(time) {
-    const seconds = (time + day) % day;
+    const seconds = Math.floor((time + day) % day);
     const hour = Math.floor(seconds / 3600);
     const minute = Math.floor(seconds / 60) % 60;
     const second = seconds % 60;
@@ -34,54 +34,111 @@
     return time < 0 ? `${label} yesterday` : label;
   }
 
-  function renderZones(zones, now) {
+  const modeLabels = { Armed_day: "Armed Day", Armed_night: "Armed Night", Disarmed: "Disarmed", Masked: "Masked", "no data": "No data" };
+  const modeStyles = { Armed_day: "armed-day", Armed_night: "armed-night", Disarmed: "off", Masked: "masked" };
+  const zoneLabels = { on: "On", off: "Off", unavailable: "Unavailable", "no data": "No data" };
+  const zoneStyles = { on: "on", off: "off" };
+
+  function renderTrack(track, name, changes, now, width, labels, styles) {
+    const cutoff = now - width;
+    let start = cutoff;
+    let state = "no data";
+    let reason = "";
+    const marks = [];
+    const descriptions = [];
+    function addMark(end) {
+      const mark = element("span", "", `alarm-mark alarm-${styles[state] || "unavailable"}`);
+      const description = `${labels[state]} from ${clockLabel(start)} to ${end === now ? "now" : clockLabel(end)}${reason ? ` · ${reason}` : ""}`;
+      mark.style.setProperty("--from", `${100 * (start - cutoff) / width}%`);
+      mark.style.setProperty("--span", `${100 * (end - start) / width}%`);
+      mark.title = description;
+      if (end === now && now - start < 10 && (labels === modeLabels || state !== "off")) mark.classList.add("alarm-now");
+      marks.push(mark);
+      descriptions.push(description);
+    }
+    for (const [clock, nextState, age, nextReason] of changes) {
+      const seconds = clockSeconds(clock);
+      const at = age === undefined ? (seconds > now ? seconds - day : seconds) : now - age;
+      if (at > start) {
+        addMark(at);
+        start = at;
+      }
+      state = nextState;
+      reason = nextReason;
+    }
+    addMark(now);
+    track.replaceChildren(...marks);
+    track.setAttribute("aria-label", `${name}. ${descriptions.join("; ")}.`);
+    return state;
+  }
+
+  function zoneLabel(zone) {
+    const names = zone.sensors || [];
+    const heading = element(names.length ? "summary" : "span", "", "alarm-zone-name");
+    heading.append(element("code", zone.id), ` ${zone.name}`);
+    if (!names.length) return heading;
+    const details = element("details", "", "alarm-zone-help");
+    const list = element("ul");
+    heading.title = names.join(", ");
+    list.append(...names.map(name => element("li", name)));
+    details.append(heading, list);
+    return details;
+  }
+
+  const zoneRows = new Map();
+  function renderTimelines(snapshot) {
+    const now = clockSeconds(snapshot.as_of);
     const minutes = Number(range.value) * 60;
     const width = minutes * 60;
-    const cutoff = now - width;
     get("alarm-axis").replaceChildren(...[1, 0.75, 0.5, 0.25, 0].map((fraction, index) => {
       const elapsed = minutes * fraction;
       const text = elapsed === 0 ? "Now" : elapsed % 60 ? `−${elapsed}m` : `−${elapsed / 60}h`;
       return element("span", text, index % 2 ? "alarm-minor-tick" : "");
     }));
 
-    get("alarm-zones").replaceChildren(...zones.map(zone => {
-      const row = element("div");
-      const track = element("div", "", "alarm-track");
-      const heading = element("div", "", "alarm-zone-heading");
-      const name = element("span", "", "alarm-zone-name");
-      name.append(element("code", zone.id), ` ${zone.name}`);
-      track.setAttribute("role", "img");
-      let start = cutoff;
-      let state = "no data";
-      const descriptions = [];
+    const mode = renderTrack(get("alarm-mode-track"), "Alarm state", snapshot.mode_history || [], now, width, modeLabels, modeStyles);
+    get("alarm-history-state").textContent = modeLabels[mode];
 
-      function addMark(end) {
-        const styleState = state === "no data" ? "unavailable" : state;
-        const mark = element("span", "", `alarm-mark alarm-${styleState}`);
-        const description = `${state} from ${clockLabel(start)} to ${end === now ? "now" : clockLabel(end)}`;
-        mark.style.setProperty("--from", `${100 * (start - cutoff) / width}%`);
-        mark.style.setProperty("--span", `${100 * (end - start) / width}%`);
-        mark.title = description;
-        if (state !== "off" && now - start < 10 && end === now) mark.classList.add("alarm-now");
-        track.append(mark);
-        descriptions.push(description);
+    const container = get("alarm-zones");
+    const rows = snapshot.zones.map(zone => {
+      const key = JSON.stringify([zone.name, zone.sensors]);
+      let view = zoneRows.get(zone.id);
+      if (view?.key !== key) {
+        const row = element("div");
+        const track = element("div", "", "alarm-track");
+        const heading = element("div", "", "alarm-zone-heading");
+        const state = element("span", "", "alarm-zone-state");
+        track.setAttribute("role", "img");
+        heading.append(zoneLabel(zone), state);
+        row.append(heading, track);
+        view = { key, row, track, state };
+        zoneRows.set(zone.id, view);
       }
+      const state = renderTrack(view.track, zone.name, zone.changes, now, width, zoneLabels, zoneStyles);
+      view.state.textContent = zoneLabels[state];
+      view.state.toggleAttribute("data-on", state === "on");
+      return view.row;
+    });
+    if (container.children.length !== rows.length || rows.some((row, i) => row !== container.children[i])) {
+      container.replaceChildren(...rows);
+    }
+  }
 
-      for (const [clock, nextState, age] of zone.changes) {
-        const seconds = clockSeconds(clock);
-        const time = age === undefined ? (seconds > now ? seconds - day : seconds) : now - age;
-        if (time > cutoff) {
-          addMark(time);
-          start = time;
-        }
-        state = nextState;
-      }
-      addMark(now);
-      const current = element("span", state[0].toUpperCase() + state.slice(1), "alarm-zone-state");
-      if (state === "on") current.dataset.on = "";
-      track.setAttribute("aria-label", `${zone.name}. ${descriptions.join("; ")}.`);
-      heading.append(name, current);
-      row.append(heading, track);
+  function renderIssue(rows) {
+    get("alarm-issue-empty").hidden = rows.length > 0;
+    get("alarm-issue-table").hidden = rows.length === 0;
+    const multipleDays = rows.length > 1 && rows[0].at.slice(0, 10) !== rows[rows.length - 1].at.slice(0, 10);
+    get("alarm-issue-rows").replaceChildren(...rows.map(item => {
+      const row = element("tr");
+      const time = element("time", multipleDays ? item.at.slice(0, 19).replace("T", " ") : item.at.slice(11, 19));
+      time.dateTime = item.at;
+      time.title = item.at;
+      const clock = element("td");
+      clock.append(time);
+      const label = item.level ? `L${item.level}` : modeLabels[item.mode];
+      const person = item.person && (item.mode === "Disarmed" ? `${item.person} came home` : `${item.person} was last to leave`);
+      row.append(clock, element("td", label), element("td", item.zone), element("td", item.sensor),
+        element("td", [person, item.reason].filter(Boolean).join(" · ")));
       return row;
     }));
   }
@@ -155,24 +212,122 @@
   }
 
   const id = decodeURIComponent(location.pathname.split("/")[2]);
+  const instancePath = `/api/app-instances/${encodeURIComponent(id)}`;
+  const appPath = `/api/apps/${encodeURIComponent(id)}`;
   get("alarm-settings").href = `/?${new URLSearchParams({ view: "apps", instance: id })}`;
   get("alarm-settings").innerHTML = AppDGoIcons.svg("settings");
 
   let current;
+  let notificationBusy = false;
+  const notifications = get("alarm-notifications");
+  const switches = [...notifications.querySelectorAll('input[type="checkbox"]')];
+  const testButtons = [...notifications.querySelectorAll("button[data-notification-test]")];
+  const feedback = get("alarm-notification-result");
+
+  function renderNotifications() {
+    notifications.hidden = !current?.live;
+    if (!current?.live) return;
+    get("alarm-telegram-setup").hidden = current.telegram_configured;
+    get("alarm-test-hint").hidden = !current.armed;
+    for (const control of switches) {
+      if (!notificationBusy) control.checked = current.notifications[control.name];
+      control.disabled = notificationBusy || (control.name === "telegram" && !current.telegram_configured);
+    }
+    for (const button of testButtons) {
+      button.disabled = notificationBusy || current.armed ||
+        (button.dataset.notificationTest === "telegram" && !current.telegram_configured);
+    }
+  }
+
+  async function requestJSON(path, options) {
+    const response = await fetch(path, options);
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "The request could not be completed.");
+    return data;
+  }
+
+  async function waitForOperation(id, success) {
+    for (let attempt = 0; attempt < 60; attempt++) {
+      const state = await requestJSON(`/api/operations/${encodeURIComponent(id)}`);
+      if (state.finished_at) {
+        if (state.status !== success) throw new Error(state.error || "The request failed.");
+        return;
+      }
+      await new Promise(resolve => setTimeout(resolve, 200));
+    }
+    throw new Error("Still waiting for acknowledgement.");
+  }
+
+  async function runNotificationAction(action) {
+    notificationBusy = true;
+    feedback.textContent = "Working…";
+    renderNotifications();
+    try {
+      feedback.textContent = await action();
+    } catch (error) {
+      feedback.textContent = error.message;
+    } finally {
+      notificationBusy = false;
+      renderNotifications();
+    }
+  }
+
+  for (const control of switches) {
+    control.addEventListener("change", () => {
+      const checked = control.checked;
+      const applied = current?.notifications;
+      void runNotificationAction(async () => {
+        const [instances, apps] = await Promise.all([requestJSON("/api/app-instances"), requestJSON("/api/apps")]);
+        const instance = instances.find(item => item.id === id);
+        const running = apps.find(item => item.id === id);
+        if (!instance || running?.applied_revision !== instance.revision) {
+          throw new Error("Apply the pending instance settings first.");
+        }
+        const { revision, ...saved } = instance;
+        const prefs = { ...applied, ...saved.config.notifications, [control.name]: checked };
+        saved.config.notifications = prefs;
+        const operation = await requestJSON(instancePath, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", "X-AppDGo": "1" },
+          body: JSON.stringify({ ...saved, expected_revision: revision }),
+        });
+        await waitForOperation(operation.operation_id, "completed");
+        if (current) current.notifications = prefs;
+        return "Notification settings saved.";
+      });
+    });
+  }
+
+  for (const button of testButtons) {
+    button.addEventListener("click", () => {
+      const channel = button.dataset.notificationTest;
+      void runNotificationAction(async () => {
+        const operation = await requestJSON(`${appPath}/test-notification/${channel}`, {
+          method: "POST",
+          headers: { "X-AppDGo": "1" },
+        });
+        await waitForOperation(operation.operation_id, "acknowledged");
+        return channel === "telegram" ? "Home Assistant acknowledged the Telegram test." : "PageFire accepted the test notification.";
+      });
+    });
+  }
+
   const renderTimeline = () => {
-    if (current) renderZones(current.zones, clockSeconds(current.as_of));
+    if (current) renderTimelines(current);
   };
   range.addEventListener("change", renderTimeline);
 
   async function load() {
     try {
-      const response = await fetch(`/api/apps/${encodeURIComponent(id)}/dashboard-status`);
+      const response = await fetch(`${appPath}/dashboard-status`);
       if (!response.ok) {
         throw new Error(response.status === 503 ? "Waiting for the alarm instance" : "Could not load the alarm dashboard");
       }
       current = await response.json();
       renderCurrent(current);
       renderTimeline();
+      renderIssue(current.issue_history || []);
+      renderNotifications();
       if (!current.live) return;
     } catch (error) {
       current = undefined;

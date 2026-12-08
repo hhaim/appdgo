@@ -53,13 +53,22 @@ func (a *alarmApp) pirChanged(c *appdgo.AppContext, zone string, event appdgo.St
 	c.Log("alarm PIR motion mode=%s entity=%s zone=%s level=%s active_paths=%d reason=%s", a.mode, event.EntityID, zone, level, len(a.pathPositions), reason)
 	switch level {
 	case "L1", "L2":
+		a.addHistoryEvent(historyEvent{At: now, Level: a.decision.Level, Zone: zone, Entity: event.EntityID, Reason: reason})
+		prefs := a.notifySettings()
+		if (level == "L1" && !prefs.L1) || (level == "L2" && !prefs.L2) {
+			return
+		}
 		info := a.cfg.Levels[level].PageFire
-		a.pageFire(c, appdgo.PageFireEvent{
+		a.routeInfo(c, appdgo.PageFireEvent{
 			EventID: rand.Text(), IncidentKey: "alarm-zone", Event: "info", Severity: info.Severity,
 			Summary: fmt.Sprintf("Alarm %s %s", a.mode, level), Details: a.alertDetails(c, reason),
-		}, nil)
+		})
 	case "L3":
 		a.startWarning(c)
+		if a.alert == alertDelay {
+			reason += " · Silent delay started"
+		}
+		a.addHistoryEvent(historyEvent{At: now, Level: a.decision.Level, Zone: zone, Entity: event.EntityID, Reason: reason})
 	}
 }
 
@@ -259,7 +268,7 @@ func (a *alarmApp) alertDetails(c *appdgo.AppContext, reason string) string {
 }
 
 func (a *alarmApp) modeNotice(c *appdgo.AppContext, at time.Time, mode alarmMode, armed bool, reason, person string) {
-	if !a.cfg.Policy.PageFireOnStateChange {
+	if a.cfg.Notifications == nil && !a.cfg.Policy.PageFireOnStateChange {
 		return
 	}
 	action, reference := "disarmed", "First resident to return"
@@ -270,38 +279,68 @@ func (a *alarmApp) modeNotice(c *appdgo.AppContext, at time.Time, mode alarmMode
 	if person != "" {
 		details += " " + reference + ": " + person + "."
 	}
-	a.pageFire(c, appdgo.PageFireEvent{
+	a.routeInfo(c, appdgo.PageFireEvent{
 		EventID: rand.Text(), IncidentKey: "alarm-mode", Event: "info", Severity: "low",
 		Summary: fmt.Sprintf("Alarm %s (%s)", action, mode), Details: details,
-	}, nil)
+	})
 }
 
 func (a *alarmApp) openIncident(c *appdgo.AppContext) {
-	key := "alarm-" + rand.Text()
-	event := appdgo.PageFireEvent{
-		EventID: key + "-start", IncidentKey: key, Event: "start", Severity: "high",
-		Summary: fmt.Sprintf("Alarm triggered (%s)", a.mode), Details: a.alertDetails(c, a.decision.Reason),
+	prefs := a.notifySettings()
+	if !prefs.L3 {
+		return
 	}
-	a.incidentStartPending = a.pageFire(c, event, func(c *appdgo.AppContext, result appdgo.OperationResult) {
+	summary := fmt.Sprintf("Alarm triggered (%s)", a.mode)
+	details := a.alertDetails(c, a.decision.Reason)
+	if prefs.Telegram {
+		_, _ = a.telegram(c, summary+"\n"+details)
+	}
+	if !prefs.PageFire {
+		return
+	}
+	key := "alarm-" + rand.Text()
+	a.incidentToStart = &appdgo.PageFireEvent{
+		EventID: key + "-start", IncidentKey: key, Event: "start", Severity: "high",
+		Summary: summary, Details: details,
+	}
+	a.checkpoint.Incident = key
+	a.incidentStopAttempts = 0
+	a.syncCheckpoint(c)
+}
+
+func (a *alarmApp) sendPendingIncident(c *appdgo.AppContext) {
+	if a.incidentToStart == nil || !a.checkpointMatches() {
+		return
+	}
+	event := *a.incidentToStart
+	a.incidentToStart = nil
+	if a.alert != alertIncident {
+		a.forgetIncident(c)
+		return
+	}
+	_, err := a.pageFire(c, event, func(c *appdgo.AppContext, result appdgo.OperationResult) {
 		a.incidentStartPending = false
 		if result.Status == "failed" {
-			a.checkpoint.Incident = ""
-			a.syncCheckpoint(c)
-			a.evaluate(c)
+			a.forgetIncident(c)
 			return
 		}
 		a.maybeStopIncident(c)
 	})
-	if a.incidentStartPending {
-		a.checkpoint.Incident = key
-		a.incidentStopAttempts = 0
-		a.syncCheckpoint(c)
+	a.incidentStartPending = err == nil
+	if err != nil {
+		a.forgetIncident(c)
 	}
+}
+
+func (a *alarmApp) forgetIncident(c *appdgo.AppContext) {
+	a.checkpoint.Incident = ""
+	a.syncCheckpoint(c)
+	a.evaluate(c)
 }
 
 func (a *alarmApp) maybeStopIncident(c *appdgo.AppContext) {
 	key := a.checkpoint.Incident
-	if key == "" || a.isArmed() || a.incidentStartPending || a.incidentStopPending ||
+	if key == "" || !a.checkpointMatches() || a.isArmed() || a.incidentToStart != nil || a.incidentStartPending || a.incidentStopPending ||
 		a.incidentStopRetry.Active() || a.incidentStopAttempts >= 3 || a.sirenOff.Active() ||
 		value(c, a.cfg.Policy.Outputs.Siren) != "off" {
 		return
@@ -311,17 +350,16 @@ func (a *alarmApp) maybeStopIncident(c *appdgo.AppContext) {
 		EventID: key + "-stop", IncidentKey: key, Event: "stop",
 		Summary: "Alarm cleared", Details: a.incidentClearDetails,
 	}
-	a.incidentStopPending = a.pageFire(c, event, func(c *appdgo.AppContext, result appdgo.OperationResult) {
+	_, err := a.pageFire(c, event, func(c *appdgo.AppContext, result appdgo.OperationResult) {
 		a.incidentStopPending = false
 		if result.Status == "acknowledged" {
-			a.checkpoint.Incident = ""
-			a.syncCheckpoint(c)
-			a.evaluate(c)
+			a.forgetIncident(c)
 			return
 		}
 		a.retryIncidentStop(c)
 	})
-	if !a.incidentStopPending {
+	a.incidentStopPending = err == nil
+	if err != nil {
 		a.retryIncidentStop(c)
 	}
 }
@@ -335,9 +373,9 @@ func (a *alarmApp) retryIncidentStop(c *appdgo.AppContext) {
 	}
 }
 
-func (a *alarmApp) pageFire(c *appdgo.AppContext, event appdgo.PageFireEvent, done appdgo.Completion) bool {
+func (a *alarmApp) pageFire(c *appdgo.AppContext, event appdgo.PageFireEvent, done appdgo.Completion) (appdgo.OperationHandle, error) {
 	label := "alarm PageFire " + event.Event + " " + event.IncidentKey
-	_, err := c.NotifyPageFire(event, func(c *appdgo.AppContext, result appdgo.OperationResult) {
+	id, err := c.NotifyPageFire(event, func(c *appdgo.AppContext, result appdgo.OperationResult) {
 		if result.Status == "acknowledged" {
 			c.Log("%s acknowledged", label)
 			if event.Event == "info" {
@@ -355,5 +393,5 @@ func (a *alarmApp) pageFire(c *appdgo.AppContext, event appdgo.PageFireEvent, do
 		_ = c.Inc("pagefire_failures_total", 1)
 		a.fail(c, label, err)
 	}
-	return err == nil
+	return id, err
 }

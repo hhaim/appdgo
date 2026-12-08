@@ -3,7 +3,7 @@ package alarm
 import (
 	"appdgo"
 	"encoding/json"
-	"fmt"
+	"errors"
 	"strings"
 	"time"
 )
@@ -13,135 +13,113 @@ type checkpoint struct {
 	Incident string `json:"incident,omitempty"`
 }
 
-func (s checkpoint) maskUntil() time.Time {
-	return time.UnixMilli(s.Mask)
-}
+func (s checkpoint) maskUntil() time.Time { return time.UnixMilli(s.Mask) }
 
-func parseCheckpoint(state appdgo.StateSnapshot) (checkpoint, error) {
+func parseCheckpoint(raw []byte) (checkpoint, error) {
 	var saved checkpoint
-	if !state.Usable {
-		return saved, appdgo.ErrNotReady
-	}
-	if state.Value == "" {
+	if len(raw) == 0 {
 		return saved, nil
 	}
-	if !strings.HasPrefix(state.Value, "{") || appdgo.DecodeConfig([]byte(state.Value), &saved) != nil ||
-		saved.Mask < 0 || (saved.Incident != "" && (!strings.HasPrefix(saved.Incident, "alarm-") || len(saved.Incident) > 64)) {
-		return checkpoint{}, fmt.Errorf("expected an empty helper or an alarm checkpoint object")
+	if raw[0] != '{' || appdgo.DecodeConfig(raw, &saved) != nil || saved.Mask < 0 ||
+		(saved.Incident != "" && (!strings.HasPrefix(saved.Incident, "alarm-") || len(saved.Incident) > 64)) {
+		return checkpoint{}, errors.New("invalid alarm checkpoint")
 	}
 	return saved, nil
 }
 
 func (a *alarmApp) loadCheckpoint(c *appdgo.AppContext) {
-	if a.stateLoaded {
-		return
-	}
-	state, _ := c.GetState(a.cfg.Policy.StateEntity)
-	saved, err := parseCheckpoint(state)
+	a.stateAttempts++
+	err := c.LoadAppState(func(c *appdgo.AppContext, raw json.RawMessage, err error) {
+		if err != nil {
+			a.retryCheckpoint(c, err, a.loadCheckpoint)
+			return
+		}
+		committed := raw != nil
+		if !committed && a.cfg.Policy.StateEntity != "" {
+			legacy, _ := c.GetState(a.cfg.Policy.StateEntity)
+			if !legacy.Usable {
+				a.retryCheckpoint(c, errors.New("legacy checkpoint unavailable for migration"), a.loadCheckpoint)
+				return
+			}
+			raw = json.RawMessage(legacy.Value)
+		}
+		saved, err := parseCheckpoint(raw)
+		if err != nil {
+			a.retryCheckpoint(c, err, a.loadCheckpoint)
+			return
+		}
+		a.stateSaved, a.stateCommitted, a.stateLoaded = saved, committed, true
+		a.stateAttempts = 0
+		saved.Mask = max(saved.Mask, a.checkpoint.Mask)
+		now, _ := c.Now()
+		if saved.maskUntil().After(now) {
+			a.mode = masked
+			a.recordMode(now, masked, "Restored manual mask", "")
+			c.Log("alarm restored mask until=%s", saved.maskUntil().Format(time.RFC3339))
+		} else {
+			saved.Mask = 0
+			a.recordMode(now, disarmed, "Startup", "")
+		}
+		a.checkpoint = saved
+		if saved.Incident != "" {
+			a.incidentClearDetails = "Alarm disarmed during startup reconciliation."
+			c.Log("alarm recovered incident key=%s; awaiting confirmed siren OFF", saved.Incident)
+		}
+		a.checkpointReady(c)
+	})
 	if err != nil {
-		_ = c.Inc("checkpoint_failures_total", 1)
-		a.fail(c, "load alarm checkpoint", err)
-		return
+		a.retryCheckpoint(c, err, a.loadCheckpoint)
 	}
-	now, _ := c.Now()
-	saved.Mask = max(saved.Mask, a.checkpoint.Mask)
-	if !saved.maskUntil().After(now) {
-		saved.Mask = 0
-	} else {
-		a.mode = masked
-		c.Log("alarm restored mask until=%s", saved.maskUntil().Format(time.RFC3339))
-	}
-	a.checkpoint, a.stateLoaded = saved, true
-	if saved.Incident != "" {
-		a.incidentClearDetails = "Alarm disarmed during startup reconciliation."
-		c.Log("alarm recovered incident key=%s; awaiting confirmed siren OFF", saved.Incident)
-	}
-	a.syncCheckpoint(c)
 }
 
-func (a *alarmApp) checkpointChanged(c *appdgo.AppContext, event appdgo.StateChange) {
-	a.loadCheckpoint(c)
-	if !event.Old.Usable && event.New.Usable {
-		a.stateAttempts = 0
-	}
-	if event.New.Usable {
-		if a.stateWrite != "" && event.New.Value == a.stateWrite && a.checkpointMatches(c) {
-			c.Log("alarm checkpoint confirmed mask_active=%t incident_active=%t", a.checkpoint.Mask != 0, a.checkpoint.Incident != "")
-		}
-		a.syncCheckpoint(c)
-	}
+func (a *alarmApp) checkpointMatches() bool {
+	return a.stateCommitted && a.stateSaved == a.checkpoint
+}
+
+func (a *alarmApp) checkpointReady(c *appdgo.AppContext) {
+	a.syncCheckpoint(c)
+	a.sendPendingIncident(c)
 	a.maybeStopIncident(c)
 	a.evaluate(c)
 }
 
-func (a *alarmApp) checkpointMatches(c *appdgo.AppContext) bool {
-	state, _ := c.GetState(a.cfg.Policy.StateEntity)
-	saved, err := parseCheckpoint(state)
-	return err == nil && saved == a.checkpoint
-}
-
 func (a *alarmApp) syncCheckpoint(c *appdgo.AppContext) {
-	if !a.stateLoaded || a.savingState {
+	if !a.stateLoaded || a.savingState || a.checkpointMatches() {
 		return
 	}
-	if a.checkpointMatches(c) {
+	desired := a.checkpoint
+	if a.stateWrite != desired {
+		a.stateWrite, a.stateAttempts = desired, 0
 		_, _ = a.stateRetry.Cancel(c)
-		a.stateAttempts = 0
-		return
-	}
-	entity := a.cfg.Policy.StateEntity
-	state, _ := c.GetState(entity)
-	if !state.Usable {
-		return
-	}
-	body, _ := json.Marshal(a.checkpoint)
-	if string(body) != a.stateWrite {
-		a.stateWrite = string(body)
-		a.stateAttempts = 0
 	}
 	if a.stateRetry.Active() || a.stateAttempts >= 3 {
 		return
 	}
 	a.stateAttempts++
+	body, _ := json.Marshal(desired)
 	a.savingState = true
-	value := a.stateWrite
-	_, err := c.CallService(appdgo.ServiceCall{
-		Domain: "input_text", Service: "set_value",
-		Target: map[string]any{"entity_id": entity}, Data: map[string]any{"value": value},
-	}, func(c *appdgo.AppContext, result appdgo.OperationResult) {
+	_, err := c.SaveAppState(body, func(c *appdgo.AppContext, result appdgo.OperationResult) {
 		a.savingState = false
-		if result.Status != "acknowledged" {
-			a.checkpointFailure(c, operationError(result))
-		}
-		a.verifyCheckpointWrite(c, value)
-	})
-	if err != nil {
-		a.savingState = false
-		a.checkpointFailure(c, err)
-		a.verifyCheckpointWrite(c, value)
-	}
-}
-
-func (a *alarmApp) verifyCheckpointWrite(c *appdgo.AppContext, submitted string) {
-	desired, _ := json.Marshal(a.checkpoint)
-	if string(desired) != submitted || a.checkpointMatches(c) {
-		a.syncCheckpoint(c)
-		a.evaluate(c)
-		return
-	}
-	err := a.stateRetry.Start(c, 2*time.Second, func(c *appdgo.AppContext) {
-		if !a.checkpointMatches(c) && a.stateAttempts >= 3 {
-			a.checkpointFailure(c, fmt.Errorf("state change was not confirmed after %d writes", a.stateAttempts))
+		if result.Status != "completed" {
+			a.retryCheckpoint(c, operationError(result), a.syncCheckpoint)
 			return
 		}
-		a.syncCheckpoint(c)
+		a.stateSaved, a.stateCommitted, a.stateAttempts = desired, true, 0
+		c.Log("alarm checkpoint committed mask_active=%t incident_active=%t", desired.Mask != 0, desired.Incident != "")
+		a.checkpointReady(c)
 	})
 	if err != nil {
-		a.checkpointFailure(c, err)
+		a.savingState = false
+		a.retryCheckpoint(c, err, a.syncCheckpoint)
 	}
 }
 
-func (a *alarmApp) checkpointFailure(c *appdgo.AppContext, err error) {
+func (a *alarmApp) retryCheckpoint(c *appdgo.AppContext, err error, retry func(*appdgo.AppContext)) {
 	_ = c.Inc("checkpoint_failures_total", 1)
-	a.fail(c, "persist alarm checkpoint", err)
+	a.fail(c, "alarm SQLite checkpoint", err)
+	if a.stateAttempts < 3 {
+		if err := a.stateRetry.Start(c, 2*time.Second, retry); err != nil {
+			a.fail(c, "retry alarm checkpoint", err)
+		}
+	}
 }

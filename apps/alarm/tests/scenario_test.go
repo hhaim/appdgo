@@ -4,6 +4,7 @@ import (
 	"appdgo"
 	"appdgo/apps/alarm"
 	"appdgo/internal/testsupport"
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -22,7 +23,6 @@ const (
 	bell      = "switch.alarm_example_bell"
 	siren     = "switch.alarm_example_siren"
 	mask      = "input_button.alarm_example_mask_1h"
-	state     = "input_text.alarm_example_checkpoint"
 )
 
 type status struct {
@@ -86,7 +86,6 @@ func newScenario(t *testing.T, start time.Time, edit func(map[string]any)) *scen
 	input.Enabled = true
 	states := map[string]string{
 		appdgo.HebcalEntity: "off", household: "home", resident: "home", remaining: "not_home",
-		state: "{}",
 	}
 	outputs := policy["outputs"].(map[string]any)
 	states[outputs["bell"].(string)] = "off"
@@ -107,22 +106,6 @@ func newScenario(t *testing.T, start time.Time, edit func(map[string]any)) *scen
 	ha := testsupport.NewHA(t, states)
 	ha.SetAttributes(resident, map[string]any{"friendly_name": "Alex Example"})
 	ha.SetAttributes(remaining, map[string]any{"friendly_name": "Casey Example"})
-	// The shared HA fixture handles power commands. Mirror input_text.set_value
-	// here so the app receives the actual state echo it requires for persistence.
-	go func() {
-		for {
-			select {
-			case <-t.Context().Done():
-				return
-			case call := <-ha.ServiceCalls:
-				if call.Domain == "input_text" && call.Service == "set_value" {
-					if entity, ok := call.Target["entity_id"].(string); ok {
-						ha.SetState(entity, call.Data["value"].(string))
-					}
-				}
-			}
-		}
-	}()
 	notices := make(chan appdgo.PageFireEvent, 32)
 	pageFire := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var event appdgo.PageFireEvent
@@ -158,7 +141,10 @@ func newScenario(t *testing.T, start time.Time, edit func(map[string]any)) *scen
 	testsupport.Configure(t, r, ha)
 	testsupport.WaitAppReady(t, r, instance)
 	h.SuspendKeepalive()
-	return &scenario{SystemHarness: h, notices: notices, dbPath: dbPath, stop: stop}
+	s := &scenario{SystemHarness: h, notices: notices, dbPath: dbPath, stop: stop}
+	s.waitCheckpoint(t, func(raw string) bool { return raw == "{}" })
+	s.waitStartup(t)
+	return s
 }
 
 func (h *scenario) restart(t *testing.T) {
@@ -174,6 +160,30 @@ func (h *scenario) restart(t *testing.T) {
 	}
 	testsupport.WaitAppReady(t, h.Runtime, instance)
 	h.SuspendKeepalive()
+	h.waitStartup(t)
+}
+
+func (h *scenario) waitStartup(t *testing.T) {
+	t.Helper()
+	testsupport.WaitFor(t, func() bool {
+		h.Advance(100*time.Millisecond, true)
+		return h.status(t).Phase != "waiting_for_inputs"
+	})
+}
+
+func (h *scenario) waitCheckpoint(t *testing.T, matches func(string) bool) {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+h.dbPath+"?mode=ro&_pragma=busy_timeout(1000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	testsupport.WaitFor(t, func() bool {
+		h.Advance(100*time.Millisecond, true)
+		var payload string
+		err := db.QueryRowContext(t.Context(), `SELECT payload_json FROM app_state WHERE app_id=?`, instance).Scan(&payload)
+		return err == nil && matches(payload)
+	})
 }
 
 func waitCompleted(t *testing.T, r *appdgo.Runtime, id string) {
@@ -281,7 +291,7 @@ func TestAlarmSimulation(t *testing.T) {
 		h.pressMask(t)
 		h.WaitForState(bell, "off")
 		h.expect(t, "Masked", "masked", 0)
-		testsupport.WaitFor(t, func() bool { return strings.Contains(h.HA.State(state), `"mask":`) })
+		h.waitCheckpoint(t, func(raw string) bool { return strings.Contains(raw, `"mask":`) })
 		h.motion("z5")
 		h.Advance(30*time.Minute, true)
 		h.expect(t, "Masked", "masked", 0)
@@ -292,6 +302,8 @@ func TestAlarmSimulation(t *testing.T) {
 			t.Fatalf("mask deadline changed after restart: before=%s after=%+v", beforeRestart, after)
 		}
 		h.Advance(35*time.Minute, true)
+		h.waitCheckpoint(t, func(raw string) bool { return raw == "{}" })
+		h.waitStartup(t)
 		h.expect(t, "Disarmed", "idle", 0)
 		h.WaitForState(siren, "off")
 		h.nextNotice(t, "info", "low", "z1")
@@ -413,6 +425,31 @@ func TestAlarmBooleanTestControls(t *testing.T) {
 	h.SetObservedState(testMask, "on")
 	h.expect(t, "Masked", "masked", 0)
 	h.WaitForState(testSiren, "off")
+	h.Advance(2*time.Second, true)
+	if got := h.HA.State(testMask); got != "on" {
+		t.Fatalf("mask helper before reset = %q, want on", got)
+	}
+	h.Advance(time.Second+100*time.Millisecond, true)
+	h.WaitForState(testMask, "off")
+	h.expect(t, "Masked", "masked", 0)
+}
+
+func TestAlarmClearsMaskHelperLeftOnAtStartup(t *testing.T) {
+	const testMask = "input_boolean.alarm_test_mask"
+	h := newScenario(t, date(t, 8, 0, 0), func(config map[string]any) {
+		config["policy"].(map[string]any)["masks"] = []any{map[string]any{
+			"entity": testMask, "duration_timer": "mask_7h_seconds",
+		}}
+	})
+	// Restore ON without a manual press, then restart before the reset timer fires.
+	h.SetObservedState(testMask, "unavailable")
+	h.SetObservedState(testMask, "on")
+	h.expect(t, "Disarmed", "idle", 0)
+	h.restart(t)
+	h.Advance(3100*time.Millisecond, true)
+	h.WaitForState(testMask, "off")
+	h.expect(t, "Disarmed", "idle", 0)
+	h.waitCheckpoint(t, func(raw string) bool { return raw == "{}" })
 }
 
 func TestIncidentStopsAfterSirenOFFAndModeInfoCanBeDisabled(t *testing.T) {
@@ -440,7 +477,10 @@ func TestIncidentStopsAfterSirenOFFAndModeInfoCanBeDisabled(t *testing.T) {
 	}
 	h.Advance(60*time.Second+200*time.Millisecond, true)
 	h.WaitForState(siren, "on")
+	h.waitCheckpoint(t, func(raw string) bool { return strings.Contains(raw, `"incident":`) })
+	testsupport.WaitFor(t, func() bool { h.Advance(100*time.Millisecond, true); return len(h.notices) != 0 })
 	start := h.nextNotice(t, "start", "high", "z4")
+	h.saveNotifications(t, map[string]bool{"l1": false, "l2": false, "l3": false, "pagefire": false, "telegram": false})
 	h.HA.HoldServiceState.Store(true)
 	h.SetObservedState(resident, "home")
 	h.SetObservedState(household, "home")
@@ -456,12 +496,28 @@ func TestIncidentStopsAfterSirenOFFAndModeInfoCanBeDisabled(t *testing.T) {
 	if start.IncidentKey != stop.IncidentKey || start.EventID == stop.EventID {
 		t.Fatalf("incorrect incident pair: start=%+v stop=%+v", start, stop)
 	}
-	testsupport.WaitFor(t, func() bool {
-		// The runtime drains completion callbacks on ticks, including the
-		// PageFire receipt that lets the app clear its saved incident.
-		h.Advance(100*time.Millisecond, true)
-		return h.HA.State(state) == "{}"
+	h.waitCheckpoint(t, func(raw string) bool { return raw == "{}" })
+}
+
+func TestAlarmRecoversCommittedIncidentAfterRestart(t *testing.T) {
+	h := newScenario(t, date(t, 8, 0, 0), func(config map[string]any) {
+		config["policy"].(map[string]any)["pagefire_on_state_change"] = false
 	})
+	h.leave()
+	h.motion("z4")
+	h.Advance(30*time.Second+200*time.Millisecond, true)
+	h.Advance(60*time.Second+200*time.Millisecond, true)
+	h.WaitForState(siren, "on")
+	h.waitCheckpoint(t, func(raw string) bool { return strings.Contains(raw, `"incident":`) })
+	testsupport.WaitFor(t, func() bool { h.Advance(100*time.Millisecond, true); return len(h.notices) != 0 })
+	start := h.nextNotice(t, "start", "high", "z4")
+	h.restart(t)
+	h.WaitForState(siren, "off")
+	stop := h.nextNotice(t, "stop", "", "startup reconciliation")
+	if start.IncidentKey != stop.IncidentKey {
+		t.Fatalf("restart cleared %s instead of %s", stop.IncidentKey, start.IncidentKey)
+	}
+	h.waitCheckpoint(t, func(raw string) bool { return raw == "{}" })
 }
 
 func TestAlarmRestartsDisarmedBeforeFreshQualification(t *testing.T) {

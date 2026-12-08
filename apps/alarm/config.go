@@ -12,10 +12,11 @@ import (
 )
 
 type configuration struct {
-	Zones  map[string]zoneConfig  `json:"zones"`
-	Timers map[string]int         `json:"timers"`
-	Levels map[string]alertConfig `json:"levels"`
-	Policy policyConfig           `json:"policy"`
+	Zones         map[string]zoneConfig  `json:"zones"`
+	Timers        map[string]int         `json:"timers"`
+	Levels        map[string]alertConfig `json:"levels"`
+	Policy        policyConfig           `json:"policy"`
+	Notifications *notificationSettings  `json:"notifications"`
 
 	entities              []string
 	zoneIDs               []string
@@ -25,9 +26,10 @@ type configuration struct {
 }
 
 type zoneConfig struct {
-	Name     string   `json:"name"`
-	Location string   `json:"location"`
-	PIRs     []string `json:"pirs"`
+	Name        string            `json:"name"`
+	Location    string            `json:"location"`
+	PIRs        []string          `json:"pirs"`
+	SensorNames map[string]string `json:"sensor_names,omitempty"`
 }
 
 type policyConfig struct {
@@ -37,6 +39,7 @@ type policyConfig struct {
 	People                []string     `json:"people"`
 	Shabbat               string       `json:"shabbat"`
 	StateEntity           string       `json:"state_entity"`
+	TelegramNotifyEntity  string       `json:"telegram_notify_entity"`
 	Masks                 []maskConfig `json:"masks"`
 	Outputs               struct {
 		Bell  string `json:"bell"`
@@ -237,8 +240,16 @@ func (cfg *configuration) validateEntities() error {
 			return fmt.Errorf("policy.people: %w", err)
 		}
 	}
-	if err := add(p.StateEntity, "input_text"); err != nil {
-		return fmt.Errorf("policy.state_entity: %w", err)
+	if p.StateEntity != "" {
+		if err := add(p.StateEntity, "input_text"); err != nil {
+			return fmt.Errorf("policy.state_entity: %w", err)
+		}
+	}
+	if p.TelegramNotifyEntity != "" && (!model.ValidEntity(p.TelegramNotifyEntity) || !strings.HasPrefix(p.TelegramNotifyEntity, "notify.")) {
+		return fmt.Errorf("policy.telegram_notify_entity must be a Home Assistant notify entity")
+	}
+	if cfg.Notifications != nil && cfg.Notifications.Telegram && p.TelegramNotifyEntity == "" {
+		return fmt.Errorf("policy.telegram_notify_entity is required to enable Telegram")
 	}
 	for _, output := range []string{p.Outputs.Bell, p.Outputs.Siren} {
 		if err := add(output, "switch", "light", "siren", "input_boolean"); err != nil {
@@ -276,6 +287,11 @@ func (cfg *configuration) validateEntities() error {
 				return fmt.Errorf("zone %s: %w", id, err)
 			}
 			cfg.zoneByPIR[pir] = id
+		}
+		for entity, name := range zone.SensorNames {
+			if cfg.zoneByPIR[entity] != id || strings.TrimSpace(name) == "" || len(name) > 100 {
+				return fmt.Errorf("zone %s sensor_names: %q must be a PIR in this zone with a name of 1–100 bytes", id, entity)
+			}
 		}
 	}
 	return nil

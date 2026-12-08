@@ -21,9 +21,13 @@ This example uses simulated data. The alarm is armed in Day mode and shows an L3
 - **Household presence** comes from a configured aggregate tracker and drives the Day presence rules.
 - **Individual presence** comes from configured resident trackers and provides attribution for departures and arrivals.
 - **Shabbat** uses `hebcal.hebcal`. With `Sabath_aware` enabled, pause automatic arming, disarming, and new alarms during Shabbat.
-- **Manual masks** use configured Home Assistant buttons or binary controls. The example uses 1-hour and 7-hour masks.
-- **Checkpoint** uses a dedicated Home Assistant `input_text` helper per instance. Set its maximum length to 255 and let Home Assistant restore its value on restart. A new helper can start with an empty value or `{}`.
+- **Manual masks** use configured Home Assistant buttons or binary controls. The example uses 1-hour and 7-hour masks. AppDGo treats a configured `input_boolean` as a momentary control and turns it off after three seconds if it is still on. An already-on helper at startup or after recovery also clears after three seconds. Only a fresh off-to-on edge applies the mask. Clearing the helper leaves the mask expiry in SQLite intact.
+- **Checkpoint** stores the manual mask expiry and open PageFire incident ID in AppDGo SQLite, keyed by instance ID.
 - **Test outputs** can use `input_boolean` helpers. The alarm requests and verifies OFF during startup for those helpers as it does for the bell and siren.
+
+Each zone can set `sensor_names` as a map from its PIR entity IDs to short display names. The dashboard uses these names in zone tooltips and issue history, with the Home Assistant friendly name or entity ID as a fallback.
+
+The dashboard shares one time range for the zone tracks and the alarm-state track. The alarm-state track shows Day and Night arming, disarmed intervals, manual masks in amber, and gaps in observations. **Latest issue** shows up to 20 rows from the armed period containing the latest L1–L3 decision in the last 24 hours. Rows are newest first and include the arm and disarm when recorded. History captures policy decisions even when notification switches are off. AppDGo checkpoints this dashboard history to SQLite hourly alongside the existing zone history.
 
 ## Alarm state machine
 
@@ -68,9 +72,24 @@ For example, a second Night tree could allow a confirmed arrival to disarm durin
 }
 ```
 
-### PageFire mode changes
+### Notification controls
 
-`policy.pagefire_on_state_change` defaults to `true`. It sends one standalone low-severity PageFire `info` event when the alarm arms or exits an armed mode. Set it to `false` in the imported JSON to turn off mode messages. Zone and incident notifications are controlled by the alert levels. Include the transition time, the armed mode, and the reason. Masking an armed alarm is a disarm event. Restoring a mask or reevaluating an unchanged mode produces no transition event.
+The dashboard offers five live switches. **L1**, **L2**, and **L3** control alert notifications. **Telegram** and **PageFire** are shared destinations for enabled levels and for Day and Night arming and disarming. A mask applied while armed counts as a disarm. The alarm includes the transition time, armed mode, and reason in each mode message.
+
+**Test Telegram** and **Test PageFire** each send one labeled test message while the alarm is disarmed, including while masked. These actions work independently of the switches. Telegram uses the Home Assistant `notify.send_message` action with `policy.telegram_notify_entity`. The alarm renders format-sensitive punctuation as literal text for the notifier's configured Markdown mode. The Telegram test includes a sample arm message. PageFire uses the AppDGo PageFire settings. The dashboard reports Home Assistant acknowledgement or PageFire ingestion acceptance.
+
+Save `config.notifications` to set the initial switches for an instance. A notification test can start with all five off.
+
+```yaml
+notifications:
+  l1: false
+  l2: false
+  l3: false
+  telegram: false
+  pagefire: false
+```
+
+Older configurations without `notifications` retain their existing defaults, including `policy.pagefire_on_state_change`. The first dashboard save takes over routing and applies both destinations to mode changes. Notification controls govern delivery. L3 still runs its configured bell and siren sequence, and PageFire incidents already opened still close using their original incident ID.
 
 | Transition | Default reason | Resident to report |
 | --- | --- | --- |
@@ -145,13 +164,13 @@ Define L1–L3 in JSON. L3 uses two independent durations in seconds, `delay_sec
 
 ## Startup and debugging
 
-On startup or Home Assistant reconnect, the app restores any unexpired mask, requests OFF for a bell or siren that needs it, and starts a fresh qualification. The app holds arming until it has a usable checkpoint and both outputs are confirmed OFF. An incident recovered from the helper is cleared through PageFire after the siren is confirmed OFF. A failed clear keeps the checkpoint and is retried with the same event ID. The app requests siren OFF at the configured cutoff, with verification and bounded retries. If Home Assistant is disconnected, output control resumes when it reconnects.
+On startup or Home Assistant reconnect, the app loads its SQLite checkpoint, restores any unexpired mask, requests OFF for a bell or siren that needs it, and starts a fresh qualification. The app holds arming until it has a usable checkpoint and both outputs are confirmed OFF. A recovered incident is cleared through PageFire after the siren is confirmed OFF. A failed clear keeps the checkpoint and is retried with the same event ID. The app requests siren OFF at the configured cutoff, with verification and bounded retries. If Home Assistant is disconnected, output control resumes when it reconnects.
 
-The checkpoint is confirmed from the observed Home Assistant helper value. A crash before Home Assistant saves the new value can lose that update. The live dashboard shows each active path and its next zones, the latest decision, the current timer, and recent zone changes. App logs record transitions, masks, path decisions, output requests and confirmations, and PageFire receipts. Per-instance counters are available in AppDGo and through `/metrics`.
+When a legacy `policy.state_entity` is configured, first startup waits for that helper to be readable before migrating its value. Omit the field for a new instance. SQLite takes precedence once the record exists. The app commits a new PageFire incident ID before sending the opening event and clears it after PageFire acknowledges closure. The live dashboard shows each active path and its next zones, the latest decision, the current timer, and recent zone changes. App logs record transitions, masks, path decisions, output requests and confirmations, and notification acknowledgements. Per-instance counters are available in AppDGo and through `/metrics`.
 
 ## JSON import
 
-Import the [disabled example instance](examples/alarm-instance.json) through **Apps → Import instance**. Replace its synthetic entity IDs with your PIRs, trackers, checkpoint helper, mask controls, and outputs. Enable the instance when those entities are ready. Apply later JSON edits by restarting the instance. The night window follows AppDGo's configured timezone (`Asia/Jerusalem` here). The `config` body is shown below.
+Import the [disabled example instance](examples/alarm-instance.json) through **Apps → Import instance**. Replace its synthetic entity IDs with your PIRs, trackers, mask controls, and outputs. Enable the instance when those entities are ready. Structural edits apply on restart and the five notification switches apply live. The night window follows AppDGo's configured timezone (`Asia/Jerusalem` here). The `config` body is shown below.
 
 ```json
 {
@@ -224,7 +243,6 @@ Import the [disabled example instance](examples/alarm-instance.json) through **A
       "device_tracker.alarm_example_resident_2"
     ],
     "shabbat": "hebcal.hebcal",
-    "state_entity": "input_text.alarm_example_checkpoint",
     "masks": [
       { "entity": "input_button.alarm_example_mask_1h", "duration_timer": "mask_1h_seconds" },
       { "entity": "input_button.alarm_example_mask_7h", "duration_timer": "mask_7h_seconds" }

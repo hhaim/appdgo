@@ -369,7 +369,9 @@ Updates use `create=false`, the complete config and `ExpectedRevision` from the 
 
 `PrepareConfig` prepares independent config without I/O/mutation; its installer only assigns it after SQLite commits. Callbacks read `a.config` so future work uses live values. Live edits preserve app fields/timers and existing deadlines. If a changed field requires restart or the hook is absent, the saved candidate waits for `runtime.RestartInstance(ctx, id, revision)`.
 
-The UX displays saved `revision`, `applied_revision`, `restart_required` and `config_pending`. Unsupported schema versions require an explicit migration. Configuration persistence does not persist timer handles, counters or private app state. See the [complete metadata example](../examples/configuration/watermonitor/config.meta.yaml) and [configuration lifecycle](configuration-metadata.md).
+The UX displays saved `revision`, `applied_revision`, `restart_required` and `config_pending`. Unsupported schema versions require an explicit migration. See the [complete metadata example](../examples/configuration/watermonitor/config.meta.yaml) and [configuration lifecycle](configuration-metadata.md).
+
+Configured instances can use `LoadAppState(callback)` and `SaveAppState(payload, completion)` for one private JSON record of up to 16 KiB. Both use the SQLite worker. A missing record loads as `nil`. A `completed` save means SQLite has committed the record. The record belongs to the calling instance and is removed when that instance is deleted. Persist the data needed to rebuild app state, such as a mask deadline, and recreate timer handles in `Initialize`.
 
 ## 13. App HTTP API and custom screen
 

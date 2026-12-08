@@ -93,7 +93,7 @@ func (a *alarmApp) householdChanged(c *appdgo.AppContext, change appdgo.StateCha
 }
 
 func (a *alarmApp) waitForArrivalNotice(c *appdgo.AppContext, now time.Time, mode alarmMode, reason string) bool {
-	if !a.cfg.Policy.PageFireOnStateChange || len(a.cfg.Policy.People) == 0 {
+	if len(a.cfg.Policy.People) == 0 {
 		return false
 	}
 	for _, entity := range a.cfg.Policy.People {
@@ -115,6 +115,7 @@ func (a *alarmApp) flushArrivalNotice(c *appdgo.AppContext, name string) {
 	if pending := a.arrivalNotice; pending != nil {
 		a.arrivalNotice = nil
 		_, _ = a.arrivalTimer.Cancel(c)
+		a.attributeDisarm(pending.at, name)
 		a.modeNotice(c, pending.at, pending.mode, false, pending.reason, name)
 	}
 }

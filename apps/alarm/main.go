@@ -20,12 +20,14 @@ type alarmApp struct {
 	cfg  configuration
 	mode alarmMode
 
-	checkpoint    checkpoint
-	stateLoaded   bool
-	savingState   bool
-	stateWrite    string
-	stateAttempts int
-	stateRetry    appdgo.OneShotTimer
+	checkpoint     checkpoint
+	stateSaved     checkpoint
+	stateCommitted bool
+	stateLoaded    bool
+	savingState    bool
+	stateWrite     checkpoint
+	stateAttempts  int
+	stateRetry     appdgo.OneShotTimer
 
 	quietSince, awaySince time.Time
 	evaluateTimer         appdgo.OneShotTimer
@@ -44,10 +46,12 @@ type alarmApp struct {
 	maskedZones   map[string]bool
 	decision      *alarmDecision
 	history       map[string][]zoneChange
+	historyEvents []historyEvent
 
 	alert                alertPhase
 	alertTimer           appdgo.OneShotTimer
 	bellOff, sirenOff    *appdgo.OffVerification
+	incidentToStart      *appdgo.PageFireEvent
 	incidentStartPending bool
 	incidentStopPending  bool
 	incidentClearDetails string
@@ -101,11 +105,7 @@ func (a *alarmApp) initialize(c *appdgo.AppContext) error {
 		}
 	}
 	for _, mask := range p.Masks {
-		if err := listen(c, mask.Entity, func(c *appdgo.AppContext, change appdgo.StateChange) {
-			if maskPressed(change) {
-				a.applyMask(c, a.cfg.duration(mask.Timer))
-			}
-		}); err != nil {
+		if err := a.listenMask(c, mask); err != nil {
 			return err
 		}
 	}
@@ -114,9 +114,6 @@ func (a *alarmApp) initialize(c *appdgo.AppContext) error {
 		if err := listen(c, appdgo.HebcalEntity, a.hebrewCalendarChanged); err != nil {
 			return err
 		}
-	}
-	if err := listen(c, p.StateEntity, a.checkpointChanged); err != nil {
-		return err
 	}
 	for _, entity := range []string{p.Outputs.Bell, p.Outputs.Siren} {
 		if err := listen(c, entity, a.outputChanged); err != nil {
@@ -190,6 +187,7 @@ func (a *alarmApp) evaluate(c *appdgo.AppContext) {
 		a.checkpoint.Mask = 0
 		a.syncCheckpoint(c)
 		a.mode = disarmed
+		a.recordMode(now, disarmed, "Mask expired", "")
 		a.resetQualification()
 		c.Log("alarm mask expired; starting fresh qualification")
 	}
@@ -252,7 +250,7 @@ func (a *alarmApp) evaluate(c *appdgo.AppContext) {
 
 func (a *alarmApp) readyToArm(c *appdgo.AppContext) bool {
 	p := a.cfg.Policy
-	return a.stateLoaded && a.checkpointMatches(c) && a.checkpoint.Incident == "" &&
+	return a.checkpointMatches() && a.checkpoint.Incident == "" &&
 		!a.bellOff.Active() && !a.sirenOff.Active() &&
 		value(c, p.Outputs.Bell) == "off" && value(c, p.Outputs.Siren) == "off"
 }
@@ -328,6 +326,7 @@ func (a *alarmApp) arm(c *appdgo.AppContext, mode alarmMode, reason string) {
 	_ = c.Inc("arms_total", 1)
 	c.Log("alarm disarmed -> %s reason=%s attributed=%t", mode, reason, a.lastDeparture != "")
 	now, _ := c.Now()
+	a.recordMode(now, mode, reason, a.lastDeparture)
 	a.modeNotice(c, now, mode, true, reason, a.lastDeparture)
 }
 
@@ -338,6 +337,7 @@ func (a *alarmApp) disarm(c *appdgo.AppContext, next alarmMode, event, reason, p
 	now, _ := c.Now()
 	previous := a.mode
 	a.mode = next
+	a.recordMode(now, next, reason, person)
 	_ = c.Inc("disarms_total", 1)
 	c.Log("alarm %s -> %s reason=%s attributed=%t", previous, next, reason, person != "")
 	a.clearAlert(c, reason)
@@ -399,6 +399,33 @@ func (a *alarmApp) hebrewCalendarChanged(c *appdgo.AppContext, event appdgo.Stat
 	a.evaluate(c)
 }
 
+const maskHelperResetDelay = 3 * time.Second
+
+func (a *alarmApp) listenMask(c *appdgo.AppContext, mask maskConfig) error {
+	autoReset := strings.HasPrefix(mask.Entity, "input_boolean.")
+	var reset appdgo.OneShotTimer
+	scheduleReset := func(c *appdgo.AppContext) {
+		if err := reset.Start(c, maskHelperResetDelay, func(c *appdgo.AppContext) {
+			if value(c, mask.Entity) == "on" {
+				a.requestOutput(c, mask.Entity, "turn_off")
+			}
+		}); err != nil {
+			a.fail(c, "schedule alarm mask helper reset for "+mask.Entity, err)
+		}
+	}
+	if autoReset && value(c, mask.Entity) == "on" {
+		scheduleReset(c)
+	}
+	return listen(c, mask.Entity, func(c *appdgo.AppContext, change appdgo.StateChange) {
+		if maskPressed(change) {
+			a.applyMask(c, a.cfg.duration(mask.Timer))
+		}
+		if autoReset && change.New.Usable && change.New.Value == "on" && (!change.Old.Usable || change.Old.Value != "on") {
+			scheduleReset(c)
+		}
+	})
+}
+
 func maskPressed(change appdgo.StateChange) bool {
 	if !change.New.Usable {
 		return false
@@ -425,6 +452,7 @@ func (a *alarmApp) applyMask(c *appdgo.AppContext, duration time.Duration) {
 	c.Log("alarm manual mask until=%s", until.Format(time.RFC3339))
 	a.disarm(c, masked, "", "Manual mask applied", "")
 	a.mode = masked
+	a.recordMode(now, masked, "Manual mask applied", "")
 	a.syncCheckpoint(c)
 	a.resetQualification()
 	a.evaluate(c)

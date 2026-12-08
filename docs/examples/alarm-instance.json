@@ -74,7 +74,6 @@
         "device_tracker.alarm_example_resident_2"
       ],
       "shabbat": "hebcal.hebcal",
-      "state_entity": "input_text.alarm_example_checkpoint",
       "masks": [
         { "entity": "input_button.alarm_example_mask_1h", "duration_timer": "mask_1h_seconds" },
         { "entity": "input_button.alarm_example_mask_7h", "duration_timer": "mask_7h_seconds" }

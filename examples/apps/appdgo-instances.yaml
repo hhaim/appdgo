@@ -689,3 +689,157 @@ instances:
               notify_recovery: true
               message: "{sensor} has reported a dust warning for 10 minutes."
               recovery_message: "{sensor} reports that the dust warning cleared."
+
+    # Stage the home alarm with dummy outputs for notification and path testing.
+    - id: home-alarm-review
+      name: Home alarm review
+      type: alarm
+      enabled: true
+      schema_version: 1
+      config:
+        zones:
+          z1:
+            name: Front exterior
+            location: out
+            pirs:
+              - binary_sensor.driveway_person_occupancy
+              - binary_sensor.front_door_person_occupancy
+              - binary_sensor.garage_person_occupancy
+              - binary_sensor.doorway_person_occupancy
+            sensor_names:
+              binary_sensor.driveway_person_occupancy: Driveway
+              binary_sensor.front_door_person_occupancy: Front door
+              binary_sensor.garage_person_occupancy: Garage
+              binary_sensor.doorway_person_occupancy: Doorway
+          z2:
+            name: Backyard
+            location: out
+            pirs: [binary_sensor.backyard_person_occupancy]
+            sensor_names:
+              binary_sensor.backyard_person_occupancy: Backyard
+          z3:
+            name: Solar
+            location: out
+            pirs: [binary_sensor.solar_person_occupancy]
+            sensor_names:
+              binary_sensor.solar_person_occupancy: Solar
+          z4:
+            name: Back door and basement stairs
+            location: in
+            pirs:
+              - binary_sensor.motion_sensor_158d000ab710b1 # back_main_door
+              - binary_sensor.motion_sensor_158d000ab71195 # basement_stairs
+            sensor_names:
+              binary_sensor.motion_sensor_158d000ab710b1: Back door
+              binary_sensor.motion_sensor_158d000ab71195: Basement stairs
+          z5:
+            name: Stairs and upstairs
+            location: in
+            pirs:
+              - binary_sensor.motion_sensor_158d0002b7d400 # up_parent
+              - binary_sensor.motion_sensor_158d0002b75423 # m_stair
+              - binary_sensor.motion_sensor_158d0002c7165a # up_stair
+              - binary_sensor.motion_sensor_158d0002b7d548 # down_stair
+            sensor_names:
+              binary_sensor.motion_sensor_158d0002b7d400: Parents’ area
+              binary_sensor.motion_sensor_158d0002b75423: Middle stairs
+              binary_sensor.motion_sensor_158d0002c7165a: Upper stairs
+              binary_sensor.motion_sensor_158d0002b7d548: Lower stairs
+          z6:
+            name: Living room and main door
+            location: in
+            pirs:
+              - binary_sensor.motion_sensor_158d0002b48209 # living_room
+              - binary_sensor.motion_sensor_158d0002b7f8b4 # main_door_light
+            sensor_names:
+              binary_sensor.motion_sensor_158d0002b48209: Living room
+              binary_sensor.motion_sensor_158d0002b7f8b4: Main door (inside)
+          z_n:
+            name: Neta
+            location: in
+            pirs: [binary_sensor.neta_motion_occupancy]
+            sensor_names:
+              binary_sensor.neta_motion_occupancy: Neta room
+          z_p:
+            name: Bathroom
+            location: in
+            pirs: [binary_sensor.bath_motion_01_occupancy]
+            sensor_names:
+              binary_sensor.bath_motion_01_occupancy: Bathroom
+          z_b:
+            name: Base
+            location: in
+            pirs: [binary_sensor.base_motion1_occupancy, binary_sensor.base_person_occupancy]
+            sensor_names:
+              binary_sensor.base_motion1_occupancy: Base motion
+              binary_sensor.base_person_occupancy: Base person
+        timers:
+          away_seconds: 1800
+          all_clear_seconds: 1800
+          delay_seconds: 30
+          bell_seconds: 60
+          siren_limit_seconds: 60
+          mask_1h_seconds: 3600
+          mask_7h_seconds: 25200
+        levels:
+          L0: {}
+          L1:
+            pagefire: {kind: info, severity: low}
+          L2:
+            pagefire: {kind: info, severity: mid}
+          L3:
+            delay_timer: delay_seconds
+            bell_timer: bell_seconds
+            on_bell_expiry:
+              pagefire: {kind: incident, severity: high}
+              siren_timer: siren_limit_seconds
+        notifications:
+          l1: true
+          l2: true
+          l3: true
+          telegram: true
+          pagefire: false
+        policy:
+          Sabath_aware: true
+          pagefire_on_state_change: true
+          household: device_tracker.person_household
+          people:
+            - device_tracker.person_hhaim
+            - device_tracker.person_rivi
+            - device_tracker.person_neta
+            - device_tracker.person_daniel
+            - device_tracker.person_nitay
+          shabbat: hebcal.hebcal
+          telegram_notify_entity: notify.hhaim_hass1_hhaim_smart_home_4731787354
+          masks:
+            # One ON edge is shared by Day and Night. It uses the longer of the two review durations.
+            - {entity: input_boolean.alarm_debug_mask, duration_timer: mask_7h_seconds}
+          outputs:
+            bell: input_boolean.alarm_debug_bell
+            siren: input_boolean.alarm_debug_siren
+          Armed_day:
+            path_quiet_seconds: 1800
+            disarm_trees:
+              - reason: Household arrived
+                when: {event: household_arrived}
+            paths:
+              - - {zones: [z1], level: L1}
+                - {zones: [z2, z3], level: L2}
+            default_level: L3
+          Armed_night:
+            start_time: '00:00'
+            stop_time: '06:00'
+            path_quiet_seconds: 1800
+            disarm_trees:
+              - reason: Night window closed
+                when: {event: night_window_closed}
+            paths:
+              - - {zones: [z5], level: L0}
+                - {zones: [z4, z6], level: L0}
+              - - {zones: [z_n], level: L0}
+                - {zones: [z5], level: L0}
+                - {zones: [z4, z6], level: L0}
+              - - {zones: [z_p], level: L0}
+                - {zones: [z5], level: L0}
+                - {zones: [z4, z6], level: L0}
+            default_level: L3
