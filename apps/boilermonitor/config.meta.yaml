@@ -1,0 +1,101 @@
+id: boiler-monitor
+schema_version: 1
+label: Boiler monitor
+tags: [boiler, heating, monitoring]
+description: Measure electric and solar water heating and report low readings at 20:00.
+config_description: Choose the boiler, water, and weather inputs and set optional heating-rate thresholds.
+types:
+  BoilerMonitorBaseline:
+    fields:
+      mode:
+        type: select
+        label: Heating mode
+        help: The source of heat during the measurement.
+        required: true
+        options: [electric, solar]
+      month:
+        type: integer
+        label: Month
+        help: Local calendar month, from January (1) to December (12).
+        required: true
+        minimum: 1
+        maximum: 12
+      mean:
+        type: number
+        label: Mean rate
+        help: Mean heating rate in °C/h.
+        required: true
+      standard_deviation:
+        type: number
+        label: Sample standard deviation
+        help: Variation of the heating rate in °C/h.
+        required: true
+        minimum: 0
+      distinct_dates:
+        type: integer
+        label: Distinct measurement dates
+        help: Number of independent days in the validated baseline.
+        required: true
+        minimum: 20
+      measurement_version:
+        type: integer
+        label: Measurement version
+        help: Use version 1 for the current eligibility rules.
+        required: true
+        minimum: 1
+        maximum: 1
+fields:
+  switch:
+    type: entity
+    required: true
+    label: Boiler heater switch
+    help: Observed heater switch used to identify electric heating.
+    ui: {widget: entity_picker, domains: [switch]}
+  temperature:
+    type: entity
+    required: true
+    label: Tank temperature
+    help: Temperature in Celsius.
+    ui: {widget: entity_picker, domains: [sensor]}
+  water_meter:
+    type: entity
+    required: true
+    label: Cumulative water meter
+    help: Use a meter that reports even during periods with no water use.
+    ui: {widget: entity_picker, domains: [sensor]}
+  cloud_cover:
+    type: entity
+    required: true
+    label: Cloud cover
+    help: Solar measurements require a recent cloud cover percentage.
+    ui: {widget: entity_picker, domains: [sensor]}
+  outdoor_temperature:
+    type: entity
+    label: Outdoor temperature
+    help: Optional comparison data for accepted windows.
+    ui: {widget: entity_picker, domains: [sensor, weather]}
+  output_prefix:
+    type: string
+    required: true
+    label: Home Assistant output prefix
+    help: Use a unique prefix such as sensor.boiler_monitor_home.
+  electric_low_threshold:
+    type: number
+    label: Electric low threshold
+    help: Leave blank to use a validated monthly limit when available.
+    unit: °C/h
+    apply: live
+    ui: {widget: number_input, section: tunable}
+  solar_low_threshold:
+    type: number
+    label: Solar low threshold
+    help: Leave blank to use a validated monthly limit when available.
+    unit: °C/h
+    apply: live
+    ui: {widget: number_input, section: tunable}
+  baselines:
+    type: array
+    label: Validated monthly baselines
+    help: Enter values from validated historical measurements.
+    max_items: 24
+    items: {type: BoilerMonitorBaseline}

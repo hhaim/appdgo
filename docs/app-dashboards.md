@@ -4,7 +4,7 @@ An app dashboard exposes the dynamic state that explains what an automation is d
 
 ## App opt-in and layout
 
-An app type opts in by providing immutable `AppType.Dashboard` assets rooted at `index.html`. Managed instances of that type appear in **Dashboards**, the first and default tab. Existing app types can opt in individually. Search matches the instance name, ID, type, room, and tags. Each visible dashboard occupies a panel in a responsive grid, ordered from left to right and top to bottom. Narrow screens use a single column.
+An app type opts in by providing immutable `AppType.Dashboard` assets rooted at `index.html`. Managed instances of that type appear in **Dashboards**, the first and default tab. Existing app types can opt in individually. Search matches the instance name, ID, type, room, and tags. On wide desktop screens, dashboards alternate left and right in saved order, and each column stacks independently. Phones and narrow windows show a single column in saved order.
 
 **Edit layout** lets an administrator move panels by dragging or using the arrow buttons, and show or hide each instance. **Save layout** commits the order and visibility to SQLite in a single transaction. The layout is shared by administrators of the same AppDGo service. Concurrent edits against an older layout conflict. Removing an instance also removes its layout preference. Visibility controls presentation. An enabled instance's standalone dashboard URL is still available to AppDGo administrators when its panel is hidden.
 

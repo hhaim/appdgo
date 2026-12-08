@@ -1,6 +1,6 @@
 # Boiler monitor design
 
-The proposed `boiler-monitor` app measures how quickly the tank warms during normal electric and solar heating. It observes Home Assistant and publishes measurements for Grafana. The [Boiler automation](boiler-automation.md) controls the heater.
+The `boiler-monitor` app measures how quickly the tank warms during normal electric and solar heating. It observes Home Assistant and publishes measurements for Grafana. The [Boiler automation](boiler-automation.md) controls the heater.
 
 ## Measurement windows
 
@@ -12,6 +12,8 @@ The proposed `boiler-monitor` app measures how quickly the tank warms during nor
 Use `sensor.btemp0` for tank temperature, `sun.sun` for sun position, and `sensor.openweathermap_cloud_coverage` for the solar sky check. A missing weather reading only affects solar measurements. The inverter's `sensor.solaredge_i1_ac_power` is a possible future check for local sunlight once calibrated.
 
 Both measurements require fresh, unchanged readings from `sensor.water_total` through the window and a two-minute grace period for delayed meter updates. Discard a window after a meter increase, reset, stale input, or abrupt temperature drop greater than 0.6°C within five minutes. A flat or slowly falling temperature remains a valid result when the meter confirms quiet. The whole-home meter may also exclude a window when cold water is used. [Water meter behavior](water-monitor.md)
+
+The monitor requires a water-meter report at or after the measurement end and before the grace period expires. At the start and end, temperature must have reported within five minutes and sun elevation within 15 minutes. During the window, the maximum gaps are five minutes for water, 15 minutes for temperature, 25 minutes for sun elevation, and three hours for cloud cover. App startup waits for live observations before treating cached readings as fresh.
 
 Compute each score as the end temperature minus the start temperature, divided by elapsed hours. This gives °C/h. If a dedicated boiler energy meter becomes available, also record electric temperature rise per measured kWh as a separate series.
 
@@ -52,9 +54,15 @@ Example notification
 
 ## Grafana and app status
 
-Publish accepted EF scores as dedicated numeric Home Assistant entities for VictoriaMetrics. Grafana should show both scores in °C/h, the applicable monthly baseline and alert limit, and the time of the last accepted measurement. Display stale measurements with their age. The app status should show the active window or last rejection reason and the next evening check.
+The monitor publishes one numeric Home Assistant sensor per mode. The example prefix creates `sensor.boiler_monitor_home_electric` and `sensor.boiler_monitor_home_solar`. Each published value includes its measurement timestamp and the limit and baseline available at the time. The evening check evaluates the saved tunable at 20:00.
 
-Use AppDGo counters for accepted and discarded electric and solar windows, each incremented on the window's first finalization. Count one evening notification when Home Assistant acknowledges the message. [SDK state writes, notifications, and counters](sdk-api-reference.md#8-service-calls-state-writes-and-completion)
+Use the [Boiler monitor row definition](../apps/boilermonitor/grafana.json) in the AppDGo Instances dashboard to see window counts and acknowledged notifications. Import the [heating rates dashboard](../apps/boilermonitor/grafana-heating-rates.json) with the VictoriaMetrics Prometheus data source to see scores in °C/h, the applicable monthly baseline and alert limit, and last measurement age. Set **Output entity prefix** to match your instance without the `sensor.` domain. The AppDGo instance dashboard shows the active window, last rejection, latest samples, and next evening check.
+
+The counters increment once when a window is accepted or discarded, and once when Home Assistant acknowledges an evening message. [SDK state writes, notifications, and counters](sdk-api-reference.md#8-service-calls-state-writes-and-completion)
+
+## Instance YAML
+
+The [home instance example](../examples/apps/boiler-monitor.yaml) uses the installed boiler, water meter, and weather entities. It starts disabled and configures an optional provisional electric floor of 8.9°C/h from the winter replay. The solar floor is unset so solar measurements can accumulate before you choose a limit. Clear the electric floor to observe both modes without alerts while no validated baseline is configured.
 
 ## Implementation checks
 

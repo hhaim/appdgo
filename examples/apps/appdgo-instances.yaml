@@ -843,3 +843,19 @@ instances:
                 - {zones: [z5], level: L0}
                 - {zones: [z4, z6], level: L0}
             default_level: L3
+
+    # Measure electric and solar boiler heating and report low readings in the evening.
+    - id: boiler-monitor-home
+      name: Boiler monitor
+      type: boiler-monitor
+      enabled: true
+      schema_version: 1
+      config:
+        switch: switch.b0
+        temperature: sensor.btemp0
+        water_meter: sensor.water_total
+        cloud_cover: sensor.openweathermap_cloud_coverage
+        outdoor_temperature: weather.openweathermap
+        output_prefix: sensor.boiler_monitor_home
+        electric_low_threshold: 8.9
+        solar_low_threshold: 5.43  # Provisional one-hour VictoriaMetrics replay limit (7 windows).

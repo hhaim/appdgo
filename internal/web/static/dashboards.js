@@ -7,6 +7,21 @@
   const save = $("save-dashboard-layout");
   const cancel = $("discard-dashboard-layout");
   let saved, draft, loading = false, saving = false, dragged = "";
+  const cardResizeObserver = typeof ResizeObserver === "function" ? new ResizeObserver(stackCards) : null;
+  grid.classList.toggle("is-stacked", !!cardResizeObserver);
+
+  function stackCards() {
+    const cards = [...grid.children];
+    const heights = cards.map(card => card.getBoundingClientRect().height);
+    const gap = parseFloat(getComputedStyle(grid).rowGap);
+    const columnHeights = [0, 0];
+    // Offset cards from the top of one grid row while keeping them in saved DOM order.
+    cards.forEach((card, index) => {
+      const column = index % 2;
+      card.style.setProperty("--dashboard-offset", `${columnHeights[column]}px`);
+      columnHeights[column] += heights[index] + gap;
+    });
+  }
 
   function feedback(message, error = false) {
     const status = $("dashboard-feedback");
@@ -26,6 +41,7 @@
     save.disabled = cancel.disabled = saving;
     grid.classList.toggle("is-editing", !!draft);
     if (!saved) return;
+    cardResizeObserver?.disconnect();
     const entries = filter(draft || saved.entries.filter(entry => !entry.hidden));
     if (!entries.length) {
       const message = search.value.trim() ? "No dashboards match your search." : saved.entries.length ? "All dashboards are hidden. Edit the layout to show them." : "No app instances provide a dashboard yet.";
@@ -46,6 +62,10 @@
       const content = entry.hidden ? "" : entry.enabled ? `<iframe src="${url}" title="${name} dashboard" loading="lazy" ${draft ? 'inert tabindex="-1"' : ""}></iframe>` : '<p class="empty-state">Instance disabled</p>';
       return `<article class="panel dashboard-card" data-dashboard-id="${id}"><header class="panel-heading">${handle}<div class="dashboard-name"><h2>${name}</h2>${details ? `<p>${details}</p>` : ""}</div>${actions}</header>${content}</article>`;
     }).join("");
+    if (cardResizeObserver && grid.children.length > 1) {
+      stackCards();
+      for (const card of grid.children) cardResizeObserver.observe(card, { box: "border-box" });
+    }
   }
 
   window.loadDashboards = async () => {

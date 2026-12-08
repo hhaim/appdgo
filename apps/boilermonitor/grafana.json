@@ -1,0 +1,40 @@
+{
+  "version": 2,
+  "app_type": "boiler-monitor",
+  "title": "Boiler monitor",
+  "counters": [
+    {"metric": "appdgo_app_dynamic_electric_windows_accepted_total", "description": "Accepted electric measurements."},
+    {"metric": "appdgo_app_dynamic_electric_windows_discarded_total", "description": "Discarded electric measurements."},
+    {"metric": "appdgo_app_dynamic_solar_windows_accepted_total", "description": "Accepted solar measurements."},
+    {"metric": "appdgo_app_dynamic_solar_windows_discarded_total", "description": "Discarded solar measurements."},
+    {"metric": "appdgo_app_dynamic_evening_notifications_total", "description": "Evening notifications acknowledged by Home Assistant."}
+  ],
+  "panels": [
+    {
+      "id": "electric-windows",
+      "title": "Electric measurement windows",
+      "description": "Compare accepted and discarded electric windows per chart interval.",
+      "series": [
+        {"metric": "appdgo_app_dynamic_electric_windows_accepted_total", "label": "Accepted"},
+        {"metric": "appdgo_app_dynamic_electric_windows_discarded_total", "label": "Discarded"}
+      ]
+    },
+    {
+      "id": "solar-windows",
+      "title": "Solar measurement windows",
+      "description": "Compare accepted and discarded solar windows per chart interval.",
+      "series": [
+        {"metric": "appdgo_app_dynamic_solar_windows_accepted_total", "label": "Accepted"},
+        {"metric": "appdgo_app_dynamic_solar_windows_discarded_total", "label": "Discarded"}
+      ]
+    },
+    {
+      "id": "evening-notifications",
+      "title": "Evening notifications",
+      "description": "Show combined notifications acknowledged by Home Assistant.",
+      "series": [{"metric": "appdgo_app_dynamic_evening_notifications_total", "label": "Acknowledged"}],
+      "width": 24,
+      "view": "event-markers"
+    }
+  ]
+}

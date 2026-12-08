@@ -2,7 +2,7 @@
 
 Create **Boiler automation** (`boiler-automation`) from App instances. It is a Go port of the `boiler_automation` / `CBoilerAutomation` Home Assistant app.
 
-The [Boiler monitor design](boiler-monitor-design.md) covers electric and solar heating measurements and the proposed evening notification.
+The [Boiler monitor](boiler-monitor-design.md) measures electric and solar heating and can send an evening notification.
 
 | Setting | Control | Apply |
 | --- | --- | --- |

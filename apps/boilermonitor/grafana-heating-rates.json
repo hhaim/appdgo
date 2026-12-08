@@ -1,0 +1,125 @@
+{
+  "__inputs": [
+    {"name": "DS_VICTORIAMETRICS", "label": "VictoriaMetrics", "type": "datasource", "pluginId": "prometheus", "pluginName": "Prometheus"}
+  ],
+  "uid": "appdgo-boiler-heating-rates",
+  "title": "Boiler heating rates",
+  "schemaVersion": 39,
+  "timezone": "browser",
+  "time": {"from": "now-30d", "to": "now"},
+  "templating": {
+    "list": [
+      {
+        "name": "boiler",
+        "label": "Output entity prefix",
+        "type": "textbox",
+        "query": "boiler_monitor_home",
+        "current": {"text": "boiler_monitor_home", "value": "boiler_monitor_home"},
+        "description": "The configured output prefix without sensor."
+      },
+      {
+        "name": "instance",
+        "label": "AppDGo instance ID",
+        "type": "textbox",
+        "query": "boiler-monitor-home",
+        "current": {"text": "boiler-monitor-home", "value": "boiler-monitor-home"}
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Electric and solar heating rates",
+      "description": "Shows the last valid measurements and the limits in effect when they were recorded. Check the sample age below.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "${DS_VICTORIAMETRICS}"},
+      "gridPos": {"x": 0, "y": 5, "w": 24, "h": 11},
+      "fieldConfig": {
+        "defaults": {"unit": "suffix:°C/h", "custom": {"lineInterpolation": "stepAfter", "spanNulls": false}},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "last_over_time({db=\"hass_db\",domain=\"sensor\",entity_id=~\"${boiler:regex}_(electric|solar)\",__name__=~\".*_value\"}[30d])",
+          "legendFormat": "{{entity_id}} measured"
+        },
+        {
+          "refId": "B",
+          "expr": "last_over_time({db=\"hass_db\",domain=\"sensor\",entity_id=~\"${boiler:regex}_(electric|solar)\",__name__=~\".*_baseline_mean\"}[30d]) and on (entity_id) (last_over_time({db=\"hass_db\",domain=\"sensor\",entity_id=~\"${boiler:regex}_(electric|solar)\",__name__=~\".*_baseline_available\"}[30d]) == 1)",
+          "legendFormat": "{{entity_id}} baseline"
+        },
+        {
+          "refId": "C",
+          "expr": "last_over_time({db=\"hass_db\",domain=\"sensor\",entity_id=~\"${boiler:regex}_(electric|solar)\",__name__=~\".*_low_limit\"}[30d]) and on (entity_id) (last_over_time({db=\"hass_db\",domain=\"sensor\",entity_id=~\"${boiler:regex}_(electric|solar)\",__name__=~\".*_low_limit_available\"}[30d]) == 1)",
+          "legendFormat": "{{entity_id}} low limit"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Age of last valid measurement",
+      "type": "stat",
+      "datasource": {"type": "prometheus", "uid": "${DS_VICTORIAMETRICS}"},
+      "gridPos": {"x": 0, "y": 16, "w": 24, "h": 5},
+      "fieldConfig": {"defaults": {"unit": "dtdurations", "min": 0}, "overrides": []},
+      "options": {"graphMode": "none", "textMode": "value_and_name"},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - last_over_time({db=\"hass_db\",domain=\"sensor\",entity_id=~\"${boiler:regex}_(electric|solar)\",__name__=~\".*_measurement_at_seconds\"}[365d])",
+          "legendFormat": "{{entity_id}}",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Boiler monitor counters",
+      "description": "Lifetime totals for the current AppDGo instance execution.",
+      "type": "stat",
+      "datasource": {"type": "prometheus", "uid": "${DS_VICTORIAMETRICS}"},
+      "gridPos": {"x": 0, "y": 0, "w": 24, "h": 5},
+      "fieldConfig": {"defaults": {"decimals": 0, "min": 0}, "overrides": []},
+      "options": {"graphMode": "none", "textMode": "value_and_name"},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "appdgo_app_dynamic_electric_windows_accepted_total{job=\"appdgo\",app_type=\"boiler-monitor\",app=~\"${instance:regex}\"}",
+          "legendFormat": "Electric accepted",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "expr": "appdgo_app_dynamic_electric_windows_discarded_total{job=\"appdgo\",app_type=\"boiler-monitor\",app=~\"${instance:regex}\"}",
+          "legendFormat": "Electric discarded",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "C",
+          "expr": "appdgo_app_dynamic_solar_windows_accepted_total{job=\"appdgo\",app_type=\"boiler-monitor\",app=~\"${instance:regex}\"}",
+          "legendFormat": "Solar accepted",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "D",
+          "expr": "appdgo_app_dynamic_solar_windows_discarded_total{job=\"appdgo\",app_type=\"boiler-monitor\",app=~\"${instance:regex}\"}",
+          "legendFormat": "Solar discarded",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "E",
+          "expr": "appdgo_app_dynamic_evening_notifications_total{job=\"appdgo\",app_type=\"boiler-monitor\",app=~\"${instance:regex}\"}",
+          "legendFormat": "Evening notifications",
+          "instant": true,
+          "range": false
+        }
+      ]
+    }
+  ]
+}

@@ -126,9 +126,11 @@ Choose a type under **App instances → New instance** to configure it for your 
 | [Alarm](docs/alarm-policy-design.md) | Applies Day and Night presence and zone policies, escalates alerts, and exposes an instance dashboard. |
 | [Basement button](apps/basebuttonlistener) | Controls basement lights, an AC helper, and a TV from a button sensor or on/off helper. |
 | [Boiler automation](docs/boiler-automation.md) | Controls a boiler using temperature thresholds, solar production, and a runtime watchdog. |
+| [Boiler monitor](docs/boiler-monitor-design.md) | Measures electric and solar water-heating rates, publishes them as Home Assistant sensors, and can send an evening alert when a rate falls below its threshold. |
 | [Event action](docs/event-action.md) | Runs an ordered list of Home Assistant service calls when an event or entity state matches. |
 | [Event service](apps/eventservice) | Calls a Home Assistant service on an event and optionally at a daily time. |
 | [General monitor and notification](docs/general-monitor-notification.md) | Monitors configured Home Assistant sensors for alert conditions, keeps an issue log, and sends notifications through configured routes. |
+| [Heat index](apps/heatindex) | Calculates heat index from temperature and humidity sensors and publishes it to a Home Assistant variable. |
 | [HeatApp](docs/heat-app.md) | Controls an AC switch using indoor heat index and manual or scheduled profiles. |
 | [Humidity switch](docs/humidity-switch.md) | Controls a switch based on humidity, with separate on and off thresholds, quiet hours, and Shabbat protection. |
 | [Inverter AC](docs/inverter-ac-app.md) | Runs a climate entity in timed heating or cooling cycles based on indoor and outdoor heat indexes. |
@@ -143,6 +145,7 @@ Choose a type under **App instances → New instance** to configure it for your 
 | [Tunable playground](docs/configuration-metadata.md#inert-tunable-playground-app) | Demonstrates sliders, dropdowns, and other controls without operating devices. |
 | [Water monitor](docs/water-monitor.md) | Measures water usage and reports high or sustained flow to PageFire. |
 | [Weather-based irrigation](docs/cwb-irrigation.md) | Runs irrigation taps based on a weather-derived water deficit or a manual switch activation. |
+| [Xiaomi gateway ringtone](apps/gatewayringtone) | Plays a ringtone on a Xiaomi gateway from Home Assistant helpers or on a weekly wake-up schedule. |
 
 ## Documentation
 
