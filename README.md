@@ -33,6 +33,12 @@ AppDGo stores its configuration and dashboard history in its own SQLite database
 
 Lower runtime overhead and potential energy savings are goals for the Go implementation. MQTT integration is a future goal.
 
+## Architecture
+
+![AppDGo architecture showing the runtime and app instances, SQLite, Home Assistant and its simulator, the web UI, Codex through MCP, metrics scraping, and direct PageFire notifications](docs/appdgo-architecture.svg)
+
+[Editable Draw.io diagram](docs/appdgo-architecture.drawio)
+
 ## UI snapshots
 
 **App instances** shows each automation’s type, room, tags, and enabled state. Use **New instance** to add an automation or select an existing one to tune it. These screenshots use the simulated home and example configuration.

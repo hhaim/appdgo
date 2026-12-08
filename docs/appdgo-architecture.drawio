@@ -1,0 +1,307 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net">
+  <diagram id="appdgo-architecture" name="Architecture">
+    <mxGraphModel grid="1" gridSize="10" guides="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1560" pageHeight="930" background="#FFFFFF">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="page-background" value="" style="rounded=1;arcSize=10;absoluteArcSize=1;fillColor=#FFFFFF;strokeColor=none;strokeWidth=1.5;connectable=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="0" y="0" width="1560" height="930" as="geometry" />
+        </mxCell>
+        <mxCell id="appdgo-boundary" value="" style="rounded=1;arcSize=10;absoluteArcSize=1;fillColor=#F1F6FC;strokeColor=#9FB7D0;strokeWidth=1.5;connectable=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="390" y="153" width="765" height="721" as="geometry" />
+        </mxCell>
+        <mxCell id="runtime-boundary" value="" style="rounded=1;arcSize=10;absoluteArcSize=1;fillColor=#E5EFF9;strokeColor=#B6CBE0;strokeWidth=1.5;connectable=0;pointerEvents=0;" vertex="1" parent="1">
+          <mxGeometry x="420" y="226" width="705" height="194" as="geometry" />
+        </mxCell>
+        <mxCell id="title" value="AppDGo architecture" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=42;fontColor=#132A43;fontStyle=1;connectable=0;" vertex="1" parent="1">
+          <mxGeometry x="50" y="39" width="800" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="subtitle" value="Automation runtime, Home Assistant, and external services" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=20;fontColor=#4A657D;fontStyle=0;connectable=0;" vertex="1" parent="1">
+          <mxGeometry x="51" y="99" width="950" height="27" as="geometry" />
+        </mxCell>
+        <mxCell id="left-heading" value="EXTERNAL SERVICES" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=15;fontColor=#4A657D;fontStyle=1;connectable=0;" vertex="1" parent="1">
+          <mxGeometry x="51" y="158" width="270" height="25" as="geometry" />
+        </mxCell>
+        <mxCell id="right-heading" value="CLIENTS AND MONITORING" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=15;fontColor=#4A657D;fontStyle=1;connectable=0;" vertex="1" parent="1">
+          <mxGeometry x="1230" y="158" width="280" height="25" as="geometry" />
+        </mxCell>
+        <mxCell id="appdgo-heading" value="AppDGo" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=30;fontColor=#132A43;fontStyle=1;connectable=0;" vertex="1" parent="1">
+          <mxGeometry x="419" y="167" width="280" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="runtime-heading" value="Runtime and Go SDK" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=20;fontColor=#132A43;fontStyle=1;connectable=0;" vertex="1" parent="1">
+          <mxGeometry x="438" y="233" width="220" height="29" as="geometry" />
+        </mxCell>
+        <mxCell id="home-assistant" value="" style="rounded=1;arcSize=10;absoluteArcSize=1;fillColor=#FFFFFF;strokeColor=#C9D8E7;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="50" y="250" width="270" height="116" as="geometry" />
+        </mxCell>
+        <mxCell id="home-assistant-title" value="Home Assistant" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=18;fontColor=#132A43;fontStyle=1;connectable=0;" vertex="1" parent="home-assistant">
+          <mxGeometry x="14" y="14" width="242" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="home-assistant-line-1" value="Entity state and events" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=14;fontColor=#344C63;fontStyle=0;connectable=0;" vertex="1" parent="home-assistant">
+          <mxGeometry x="14" y="41" width="242" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="home-assistant-line-2" value="Devices and service calls" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=14;fontColor=#344C63;fontStyle=0;connectable=0;" vertex="1" parent="home-assistant">
+          <mxGeometry x="14" y="61" width="242" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="home-assistant-line-3" value="Registry and Recorder history" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=14;fontColor=#344C63;fontStyle=0;connectable=0;" vertex="1" parent="home-assistant">
+          <mxGeometry x="14" y="81" width="242" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="simulator" value="" style="rounded=1;arcSize=10;absoluteArcSize=1;fillColor=#FFFFFF;strokeColor=#C9D8E7;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="50" y="397" width="270" height="116" as="geometry" />
+        </mxCell>
+        <mxCell id="simulator-title" value="Home Assistant simulator" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=18;fontColor=#132A43;fontStyle=1;connectable=0;" vertex="1" parent="simulator">
+          <mxGeometry x="14" y="14" width="242" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="simulator-line-1" value="Alternative HA endpoint" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=14;fontColor=#344C63;fontStyle=0;connectable=0;" vertex="1" parent="simulator">
+          <mxGeometry x="14" y="41" width="242" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="simulator-line-2" value="WebSocket and REST subset" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=14;fontColor=#344C63;fontStyle=0;connectable=0;" vertex="1" parent="simulator">
+          <mxGeometry x="14" y="61" width="242" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="simulator-line-3" value="Simulated entities and events" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=14;fontColor=#344C63;fontStyle=0;connectable=0;" vertex="1" parent="simulator">
+          <mxGeometry x="14" y="81" width="242" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="pagefire" value="" style="rounded=1;arcSize=10;absoluteArcSize=1;fillColor=#FFF5E9;strokeColor=#DEB28D;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="50" y="644" width="270" height="106" as="geometry" />
+        </mxCell>
+        <mxCell id="pagefire-title" value="PageFire" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=18;fontColor=#A55024;fontStyle=1;connectable=0;" vertex="1" parent="pagefire">
+          <mxGeometry x="14" y="19" width="242" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="pagefire-line-1" value="Optional notification delivery" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=14;fontColor=#344C63;fontStyle=0;connectable=0;" vertex="1" parent="pagefire">
+          <mxGeometry x="14" y="46" width="242" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="pagefire-line-2" value="Notifications and incident updates" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=14;fontColor=#344C63;fontStyle=0;connectable=0;" vertex="1" parent="pagefire">
+          <mxGeometry x="14" y="66" width="242" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="ha-connection" value="" style="rounded=1;arcSize=10;absoluteArcSize=1;fillColor=#FFFFFF;strokeColor=#C9D8E7;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="438" y="280" width="207" height="113" as="geometry" />
+        </mxCell>
+        <mxCell id="ha-connection-title" value="HA connection" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=18;fontColor=#132A43;fontStyle=1;connectable=0;" vertex="1" parent="ha-connection">
+          <mxGeometry x="14" y="13" width="179" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="ha-connection-line-1" value="Event subscriptions" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=14;fontColor=#344C63;fontStyle=0;connectable=0;" vertex="1" parent="ha-connection">
+          <mxGeometry x="14" y="40" width="179" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="ha-connection-line-2" value="Live entity cache" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=14;fontColor=#344C63;fontStyle=0;connectable=0;" vertex="1" parent="ha-connection">
+          <mxGeometry x="14" y="60" width="179" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="ha-connection-line-3" value="Commands and cache resync" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=14;fontColor=#344C63;fontStyle=0;connectable=0;" vertex="1" parent="ha-connection">
+          <mxGeometry x="14" y="80" width="179" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="relative-timers" value="" style="rounded=1;arcSize=10;absoluteArcSize=1;fillColor=#FFFFFF;strokeColor=#C9D8E7;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="669" y="280" width="207" height="113" as="geometry" />
+        </mxCell>
+        <mxCell id="relative-timers-title" value="Relative timers" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=18;fontColor=#132A43;fontStyle=1;connectable=0;" vertex="1" parent="relative-timers">
+          <mxGeometry x="14" y="23" width="179" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="relative-timers-line-1" value="One-shot delays and resets" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=14;fontColor=#344C63;fontStyle=0;connectable=0;" vertex="1" parent="relative-timers">
+          <mxGeometry x="14" y="50" width="179" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="relative-timers-line-2" value="Example: in 5 minutes" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=14;fontColor=#344C63;fontStyle=0;connectable=0;" vertex="1" parent="relative-timers">
+          <mxGeometry x="14" y="70" width="179" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="schedules" value="" style="rounded=1;arcSize=10;absoluteArcSize=1;fillColor=#FFFFFF;strokeColor=#C9D8E7;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="900" y="280" width="207" height="113" as="geometry" />
+        </mxCell>
+        <mxCell id="schedules-title" value="Schedules" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=18;fontColor=#132A43;fontStyle=1;connectable=0;" vertex="1" parent="schedules">
+          <mxGeometry x="14" y="13" width="179" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="schedules-line-1" value="Dates and selected weekdays" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=14;fontColor=#344C63;fontStyle=0;connectable=0;" vertex="1" parent="schedules">
+          <mxGeometry x="14" y="40" width="179" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="schedules-line-2" value="Sunrise and sunset" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=14;fontColor=#344C63;fontStyle=0;connectable=0;" vertex="1" parent="schedules">
+          <mxGeometry x="14" y="60" width="179" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="schedules-line-3" value="Shabbat/holidays (Hebcal)" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=14;fontColor=#344C63;fontStyle=0;connectable=0;" vertex="1" parent="schedules">
+          <mxGeometry x="14" y="80" width="179" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="automation-apps" value="" style="rounded=1;arcSize=10;absoluteArcSize=1;fillColor=#FFFFFF;strokeColor=#789CC0;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="438" y="470" width="669" height="104" as="geometry" />
+        </mxCell>
+        <mxCell id="automation-apps-title" value="Automation app instances" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=18;fontColor=#132A43;fontStyle=1;connectable=0;" vertex="1" parent="automation-apps">
+          <mxGeometry x="14" y="18" width="641" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="automation-apps-line-1" value="Each instance runs the automation logic defined in its app type’s Go code." style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=14;fontColor=#344C63;fontStyle=0;connectable=0;" vertex="1" parent="automation-apps">
+          <mxGeometry x="14" y="45" width="641" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="automation-apps-line-2" value="Per instance: configuration, tunables, counters, and a dashboard when provided." style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=14;fontColor=#344C63;fontStyle=0;connectable=0;" vertex="1" parent="automation-apps">
+          <mxGeometry x="14" y="65" width="641" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="pagefire-client" value="" style="rounded=1;arcSize=10;absoluteArcSize=1;fillColor=#FFF5E9;strokeColor=#DEB28D;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="438" y="646" width="207" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="pagefire-client-title" value="PageFire client" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=18;fontColor=#A55024;fontStyle=1;connectable=0;" vertex="1" parent="pagefire-client">
+          <mxGeometry x="14" y="26" width="179" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="pagefire-client-line-1" value="Direct HTTP POST" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=14;fontColor=#344C63;fontStyle=0;connectable=0;" vertex="1" parent="pagefire-client">
+          <mxGeometry x="14" y="53" width="179" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="sqlite" value="" style="rounded=1;arcSize=10;absoluteArcSize=1;fillColor=#FFFFFF;strokeColor=#C9D8E7;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="669" y="646" width="207" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="sqlite-title" value="SQLite" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=18;fontColor=#132A43;fontStyle=1;connectable=0;" vertex="1" parent="sqlite">
+          <mxGeometry x="14" y="16" width="179" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="sqlite-line-1" value="Settings and configuration" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=14;fontColor=#344C63;fontStyle=0;connectable=0;" vertex="1" parent="sqlite">
+          <mxGeometry x="14" y="43" width="179" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="sqlite-line-2" value="Durable state and history" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=14;fontColor=#344C63;fontStyle=0;connectable=0;" vertex="1" parent="sqlite">
+          <mxGeometry x="14" y="63" width="179" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="web-api" value="" style="rounded=1;arcSize=10;absoluteArcSize=1;fillColor=#FFFFFF;strokeColor=#C9D8E7;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="900" y="646" width="207" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="web-api-title" value="Web UI and HTTP API" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=18;fontColor=#132A43;fontStyle=1;connectable=0;" vertex="1" parent="web-api">
+          <mxGeometry x="14" y="16" width="179" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="web-api-line-1" value="App control and status" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=14;fontColor=#344C63;fontStyle=0;connectable=0;" vertex="1" parent="web-api">
+          <mxGeometry x="14" y="43" width="179" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="web-api-line-2" value="HA reads and history" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=14;fontColor=#344C63;fontStyle=0;connectable=0;" vertex="1" parent="web-api">
+          <mxGeometry x="14" y="63" width="179" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="metrics" value="" style="rounded=1;arcSize=10;absoluteArcSize=1;fillColor=#EAF7F4;strokeColor=#8CBDB5;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="669" y="772" width="207" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="metrics-title" value="Metrics endpoint" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=18;fontColor=#12736D;fontStyle=1;connectable=0;" vertex="1" parent="metrics">
+          <mxGeometry x="14" y="6" width="179" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="metrics-line-1" value="/metrics" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=14;fontColor=#344C63;fontStyle=0;connectable=0;" vertex="1" parent="metrics">
+          <mxGeometry x="14" y="33" width="179" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="metrics-line-2" value="App and runtime counters" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=14;fontColor=#344C63;fontStyle=0;connectable=0;" vertex="1" parent="metrics">
+          <mxGeometry x="14" y="53" width="179" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="web-browser" value="" style="rounded=1;arcSize=10;absoluteArcSize=1;fillColor=#FFFFFF;strokeColor=#C9D8E7;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="1230" y="279" width="280" height="83" as="geometry" />
+        </mxCell>
+        <mxCell id="web-browser-title" value="Web browser" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=18;fontColor=#132A43;fontStyle=1;connectable=0;" vertex="1" parent="web-browser">
+          <mxGeometry x="14" y="18" width="252" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="web-browser-line-1" value="App dashboards, settings and tunables" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=14;fontColor=#344C63;fontStyle=0;connectable=0;" vertex="1" parent="web-browser">
+          <mxGeometry x="14" y="45" width="252" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="codex" value="" style="rounded=1;arcSize=10;absoluteArcSize=1;fillColor=#FFFFFF;strokeColor=#C9D8E7;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="1230" y="414" width="280" height="77" as="geometry" />
+        </mxCell>
+        <mxCell id="codex-title" value="Codex" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=18;fontColor=#132A43;fontStyle=1;connectable=0;" vertex="1" parent="codex">
+          <mxGeometry x="14" y="15" width="252" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="codex-line-1" value="AI client" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=14;fontColor=#344C63;fontStyle=0;connectable=0;" vertex="1" parent="codex">
+          <mxGeometry x="14" y="42" width="252" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="mcp-bridge" value="" style="rounded=1;arcSize=10;absoluteArcSize=1;fillColor=#FFFFFF;strokeColor=#C9D8E7;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="1230" y="539" width="280" height="142" as="geometry" />
+        </mxCell>
+        <mxCell id="mcp-bridge-title" value="AppDGo MCP bridge" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=18;fontColor=#132A43;fontStyle=1;connectable=0;" vertex="1" parent="mcp-bridge">
+          <mxGeometry x="14" y="27" width="252" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="mcp-bridge-line-1" value="Local appdgo-mcp over stdio" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=14;fontColor=#344C63;fontStyle=0;connectable=0;" vertex="1" parent="mcp-bridge">
+          <mxGeometry x="14" y="54" width="252" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="mcp-bridge-line-2" value="HA tools · inventory, states, history" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=14;fontColor=#344C63;fontStyle=0;connectable=0;" vertex="1" parent="mcp-bridge">
+          <mxGeometry x="14" y="74" width="252" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="mcp-bridge-line-3" value="Automation · discover and tune apps" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=14;fontColor=#344C63;fontStyle=0;connectable=0;" vertex="1" parent="mcp-bridge">
+          <mxGeometry x="14" y="94" width="252" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="scraper" value="" style="rounded=1;arcSize=10;absoluteArcSize=1;fillColor=#EAF7F4;strokeColor=#8CBDB5;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="1230" y="773" width="280" height="79" as="geometry" />
+        </mxCell>
+        <mxCell id="scraper-title" value="Metrics scraper" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=18;fontColor=#12736D;fontStyle=1;connectable=0;" vertex="1" parent="scraper">
+          <mxGeometry x="14" y="6" width="252" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="scraper-line-1" value="Prometheus-compatible polling" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=14;fontColor=#344C63;fontStyle=0;connectable=0;" vertex="1" parent="scraper">
+          <mxGeometry x="14" y="33" width="252" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="scraper-line-2" value="VictoriaMetrics and Grafana optional" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=14;fontColor=#344C63;fontStyle=0;connectable=0;" vertex="1" parent="scraper">
+          <mxGeometry x="14" y="53" width="252" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="ha-runtime" style="edgeStyle=segmentEdgeStyle;rounded=0;strokeWidth=2;strokeColor=#3564A5;exitX=1;exitY=0.5;entryX=0;entryY=0.25;endArrow=block;endFill=1;endSize=7;startArrow=block;startFill=1;startSize=7;" edge="1" parent="1" source="home-assistant" target="ha-connection">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="sim-runtime" style="edgeStyle=segmentEdgeStyle;rounded=0;strokeWidth=2;strokeColor=#62768A;exitX=1;exitY=0.5;entryX=0;entryY=0.75;endArrow=block;endFill=1;endSize=7;startArrow=block;startFill=1;startSize=7;dashed=1;dashPattern=5 4;" edge="1" parent="1" source="simulator" target="ha-connection">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="355" y="455" />
+              <mxPoint x="355" y="365" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ha-apps" style="edgeStyle=segmentEdgeStyle;rounded=0;strokeWidth=2;strokeColor=#3564A5;exitX=0.5;exitY=1;entryX=0.155;entryY=0;endArrow=block;endFill=1;endSize=7;startArrow=block;startFill=1;startSize=7;" edge="1" parent="1" source="ha-connection" target="automation-apps">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="timer-apps" style="edgeStyle=segmentEdgeStyle;rounded=0;strokeWidth=2;strokeColor=#3564A5;exitX=0.5;exitY=1;entryX=0.5;entryY=0;endArrow=block;endFill=1;endSize=7;" edge="1" parent="1" source="relative-timers" target="automation-apps">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="schedule-apps" style="edgeStyle=segmentEdgeStyle;rounded=0;strokeWidth=2;strokeColor=#3564A5;exitX=0.5;exitY=1;entryX=0.845;entryY=0;endArrow=block;endFill=1;endSize=7;" edge="1" parent="1" source="schedules" target="automation-apps">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="apps-pagefire" style="edgeStyle=segmentEdgeStyle;rounded=0;strokeWidth=2;strokeColor=#A55024;exitX=0.155;exitY=1;entryX=0.5;entryY=0;endArrow=block;endFill=1;endSize=7;" edge="1" parent="1" source="automation-apps" target="pagefire-client">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="pagefire-outbound" style="edgeStyle=segmentEdgeStyle;rounded=0;strokeWidth=2;strokeColor=#A55024;exitX=0;exitY=0.5;entryX=1;entryY=0.49;endArrow=block;endFill=1;endSize=7;" edge="1" parent="1" source="pagefire-client" target="pagefire">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="apps-sqlite" style="edgeStyle=segmentEdgeStyle;rounded=0;strokeWidth=2;strokeColor=#3564A5;exitX=0.5;exitY=1;entryX=0.5;entryY=0;endArrow=block;endFill=1;endSize=7;startArrow=block;startFill=1;startSize=7;" edge="1" parent="1" source="automation-apps" target="sqlite">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="apps-web" style="edgeStyle=segmentEdgeStyle;rounded=0;strokeWidth=2;strokeColor=#3564A5;exitX=0.845;exitY=1;entryX=0.5;entryY=0;endArrow=block;endFill=1;endSize=7;startArrow=block;startFill=1;startSize=7;" edge="1" parent="1" source="automation-apps" target="web-api">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="apps-metrics" style="edgeStyle=segmentEdgeStyle;rounded=0;strokeWidth=2;strokeColor=#12736D;exitX=0.328;exitY=1;entryX=0;entryY=0.5;endArrow=block;endFill=1;endSize=7;" edge="1" parent="1" source="automation-apps" target="metrics">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="657" y="812" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="browser-web" style="edgeStyle=segmentEdgeStyle;rounded=0;strokeWidth=2;strokeColor=#3564A5;exitX=0;exitY=0.5;entryX=1;entryY=0.21;endArrow=block;endFill=1;endSize=7;startArrow=block;startFill=1;startSize=7;" edge="1" parent="1" source="web-browser" target="web-api">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1178" y="321" />
+              <mxPoint x="1178" y="667" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="codex-mcp" style="edgeStyle=segmentEdgeStyle;rounded=0;strokeWidth=2;strokeColor=#3564A5;exitX=0.5;exitY=1;entryX=0.5;entryY=0;endArrow=block;endFill=1;endSize=7;startArrow=block;startFill=1;startSize=7;" edge="1" parent="1" source="codex" target="mcp-bridge">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="mcp-web" style="edgeStyle=segmentEdgeStyle;rounded=0;strokeWidth=2;strokeColor=#3564A5;exitX=0;exitY=0.74;entryX=1;entryY=0.68;endArrow=block;endFill=1;endSize=7;startArrow=block;startFill=1;startSize=7;" edge="1" parent="1" source="mcp-bridge" target="web-api">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1204" y="644" />
+              <mxPoint x="1204" y="714" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="web-ha-reads" style="edgeStyle=segmentEdgeStyle;rounded=0;strokeWidth=2;strokeColor=#3564A5;exitX=0.87;exitY=0;entryX=0.5;entryY=0;endArrow=block;endFill=1;endSize=7;dashed=1;dashPattern=5 4;" edge="1" parent="1" source="web-api" target="ha-connection">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1080" y="615" />
+              <mxPoint x="1138" y="615" />
+              <mxPoint x="1138" y="264" />
+              <mxPoint x="542" y="264" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="scraper-metrics" style="edgeStyle=segmentEdgeStyle;rounded=0;strokeWidth=2;strokeColor=#12736D;exitX=0;exitY=0.5;entryX=1;entryY=0.5;endArrow=block;endFill=1;endSize=7;" edge="1" parent="1" source="scraper" target="metrics">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ha-protocol" value="WebSocket + REST" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=12;fontColor=#3564A5;fontStyle=1;connectable=0;" vertex="1" parent="1">
+          <mxGeometry x="325" y="285" width="110" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="ha-read-path" value="On-demand HA reads" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=#E5EFF9;strokeColor=none;fontFamily=Arial;fontSize=12;fontColor=#3564A5;fontStyle=1;connectable=0;" vertex="1" parent="1">
+          <mxGeometry x="752" y="253" width="133" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="pagefire-protocol" value="HTTPS / HTTP" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=12;fontColor=#A55024;fontStyle=1;connectable=0;" vertex="1" parent="1">
+          <mxGeometry x="331" y="673" width="98" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="scraper-protocol" value="HTTP scrape" style="text;align=left;verticalAlign=middle;spacing=0;fillColor=none;strokeColor=none;fontFamily=Arial;fontSize=12;fontColor=#12736D;fontStyle=1;connectable=0;" vertex="1" parent="1">
+          <mxGeometry x="987" y="784" width="102" height="20" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
