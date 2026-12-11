@@ -87,6 +87,13 @@ func newScenario(t *testing.T, start time.Time, edit func(map[string]any)) *scen
 	states := map[string]string{
 		appdgo.HebcalEntity: "off", household: "home", resident: "home", remaining: "not_home",
 	}
+	people, _ := policy["people"].([]any)
+	for _, item := range people {
+		entity := item.(string)
+		if _, present := states[entity]; !present {
+			states[entity] = "not_home"
+		}
+	}
 	outputs := policy["outputs"].(map[string]any)
 	states[outputs["bell"].(string)] = "off"
 	states[outputs["siren"].(string)] = "off"
@@ -518,6 +525,46 @@ func TestAlarmRecoversCommittedIncidentAfterRestart(t *testing.T) {
 		t.Fatalf("restart cleared %s instead of %s", stop.IncidentKey, start.IncidentKey)
 	}
 	h.waitCheckpoint(t, func(raw string) bool { return raw == "{}" })
+}
+
+func TestDayArmingWithZeroAwayDelay(t *testing.T) {
+	zeroAway := func(config map[string]any) {
+		config["timers"].(map[string]any)["away_seconds"] = 0
+	}
+
+	t.Run("already quiet", func(t *testing.T) {
+		h := newScenario(t, date(t, 10, 0, 0), zeroAway)
+		h.Advance(30*time.Minute, true)
+		h.SetObservedState(resident, "not_home")
+		h.expect(t, "Disarmed", "idle", 0)
+		h.SetObservedState(household, "not_home")
+		h.expect(t, "Armed_day", "idle", 0)
+	})
+
+	t.Run("PIRs still qualifying", func(t *testing.T) {
+		h := newScenario(t, date(t, 10, 0, 0), zeroAway)
+		h.Advance(19*time.Minute, true)
+		h.motion("z4")
+		h.Advance(time.Minute, true)
+		h.SetObservedState("binary_sensor.alarm_example_z4_1", "off")
+		h.Advance(10*time.Minute, true)
+		h.SetObservedState(household, "not_home")
+		h.expect(t, "Disarmed", "idle", 0)
+		h.Advance(19*time.Minute+59*time.Second, true)
+		h.expect(t, "Disarmed", "idle", 0)
+		h.Advance(1100*time.Millisecond, true)
+		h.expect(t, "Armed_day", "idle", 0)
+	})
+}
+
+func TestDayArmingKeepsConfiguredAwayDelay(t *testing.T) {
+	h := newScenario(t, date(t, 10, 0, 0), nil)
+	h.Advance(30*time.Minute, true)
+	h.SetObservedState(household, "not_home")
+	h.Advance(29*time.Minute+59*time.Second, true)
+	h.expect(t, "Disarmed", "idle", 0)
+	h.Advance(1100*time.Millisecond, true)
+	h.expect(t, "Armed_day", "idle", 0)
 }
 
 func TestAlarmRestartsDisarmedBeforeFreshQualification(t *testing.T) {

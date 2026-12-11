@@ -53,12 +53,12 @@ func (a *alarmApp) loadCheckpoint(c *appdgo.AppContext) {
 		saved.Mask = max(saved.Mask, a.checkpoint.Mask)
 		now, _ := c.Now()
 		if saved.maskUntil().After(now) {
-			a.mode = masked
-			a.recordMode(now, masked, "Restored manual mask", "")
+			a.masked = true
+			a.recordSharedMode(c, now, masked, "Restored manual mask")
 			c.Log("alarm restored mask until=%s", saved.maskUntil().Format(time.RFC3339))
 		} else {
 			saved.Mask = 0
-			a.recordMode(now, disarmed, "Startup", "")
+			a.recordSharedMode(c, now, disarmed, "Startup")
 		}
 		a.checkpoint = saved
 		if saved.Incident != "" {

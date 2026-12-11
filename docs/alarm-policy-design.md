@@ -27,9 +27,11 @@ This example uses simulated data. The alarm is armed in Day mode and shows an L3
 
 Each zone can set `sensor_names` as a map from its PIR entity IDs to short display names. The dashboard uses these names in zone tooltips and issue history, with the Home Assistant friendly name or entity ID as a fallback.
 
-The dashboard shares one time range for the zone tracks and the alarm-state track. The alarm-state track shows Day and Night arming, disarmed intervals, manual masks in amber, and gaps in observations. **Latest issue** shows up to 20 rows from the armed period containing the latest L1–L3 decision in the last 24 hours. Rows are newest first and include the arm and disarm when recorded. History captures policy decisions even when notification switches are off. AppDGo checkpoints this dashboard history to SQLite hourly alongside the existing zone history.
+The dashboard shares one time range for the zone tracks and the alarm-state track. The alarm-state track shows Day and Night arming, disarmed intervals, manual masks in amber, and gaps in observations. **Recent alarm events** shows the latest 20 arm, disarm, mask and L1–L3 events, newest first. Three rows fit in the scrollable table at a time. History captures policy decisions even when notification switches are off. Alarm events, PIR zone transitions and presence changes request a SQLite history checkpoint as they occur. The snapshot includes up to six hours of household and individual tracker states and up to 24 hours of PIR zone history, subject to the history storage limits. A restart restores the latest committed history.
 
 ## Alarm state machine
+
+This diagram covers the single-mode configuration. The `policy.overnight_entry` setting enables the parallel overnight policy described below.
 
 ```mermaid
 stateDiagram-v2
@@ -126,6 +128,8 @@ Armed_night
 
 Set `policy.Armed_day.path_quiet_seconds` and `policy.Armed_night.path_quiet_seconds` independently. Each defaults to 1,800 seconds when omitted. The arming timers remain under `timers.away_seconds` and `timers.all_clear_seconds`. The offline replay uses `path_quiet_seconds.day` and `path_quiet_seconds.night`.
 
+Set `timers.away_seconds` to `0` when the household tracker already delays its `not_home` report. During the day, a confirmed `not_home` qualifies immediately for the presence condition. The alarm still waits for the full `all_clear_seconds` PIR interval. Existing positive away durations keep their separate delay. The YAML replay runs the app policy directly. The legacy JSON replay uses `away_seconds` when provided and otherwise uses its existing `qualification_seconds` for both intervals.
+
 ```yaml
 policy:
   Armed_day:
@@ -152,6 +156,8 @@ During armed monitoring, a monitored `z8` outside all starts, next steps, and ma
 For `z1 → z2 → z1 → z3`, the levels are **L1 → L2 → L0 → L0**. The first `z1` and `z2` each send their configured PageFire info event. Matching `z2` also masks `z3`. A subsequent `z4` takes L3, and a confirmed household arrival can cancel escalation under the Day disarm rule.
 
 ## Alert levels
+
+`unexpected_motion_min_sensors` sets how many distinct PIR entities must report a fresh `off → on` edge before an unexpected path applies its default alert level. It defaults to `1`, which applies the fallback immediately. At a higher threshold the first unexpected PIR starts a fixed `timers.unexpected_motion_window_seconds` window, which defaults to 30 seconds. Distinct PIRs in the same armed policy count even when they share a zone. Repeats from the same entity count once, and expiry clears the pending count. A configured path keeps its assigned level. For a confirmed L3 fallback, the silent delay starts when the threshold is met.
 
 | Level | Behavior |
 | --- | --- |
@@ -279,6 +285,35 @@ Import the [disabled example instance](examples/alarm-instance.json) through **A
 }
 ```
 
+## Parallel overnight arrival policy
+
+Set `policy.overnight_entry.path` to the two exterior zones and `policy.overnight_entry.window_seconds` to the confirmation window to enable the parallel policy. The home alarm uses `[z1, z2]` and 300 seconds. During the night window, Day and Night qualify and arm independently after 30 continuous minutes of quiet, including when residents are already home. Day evaluates exterior motion and Night evaluates interior motion with its existing path rules. At the end of the Night window, Night follows its disarm rules and a confirmed home household clears the overnight Day protection.
+
+A completed `z1 → z2` path starts a five-minute arrival window. A confirmed `not_home → home` transition from an individual resident tracker in that window disarms both policies and clears the entry match. The household tracker may stay `home` throughout. An arrival without a matching path or after the window expires leaves the current alarm state in effect.
+
+Unexpected Night motion starts L3 with the configured silent delay. A confirmed entry cancels the delay or stops an escalation whose outputs have already started. With no confirmed entry, Night continues through the normal L3 deadlines. Both policies start a fresh quiet qualification after disarming and may rearm after 30 continuous minutes with all PIRs clear while the night window is open.
+
+The dashboard shows both armed states and their histories on the same axis as household presence and the PIR tracks. Top-of-dashboard resident initials use `policy.person_names` where configured, with the Home Assistant friendly name as fallback. Each presence interval shows the observed full roster in its tooltip.
+
+| Time | Daniel replay event | Day | Night |
+| --- | --- | --- | --- |
+| 00:04:20 | `z1 → z2` completes | Armed | Armed |
+| 00:04:40 | Unexpected `z6` starts the 30-second silent delay | Armed | Armed, L3 pending |
+| 00:05:00 | Daniel joins Wi-Fi. Both policies disarm and cancel L3 | Disarmed | Disarmed |
+| 00:05:20 | All PIRs clear | Disarmed | Disarmed |
+| 00:35:20 | The fresh 30-minute quiet period completes | Armed | Armed |
+
+This example uses a one-PIR threshold. With the home's two-PIR threshold, the unexpected `z6` edge starts the confirmation window. A second distinct Night PIR must confirm it before L3 starts.
+
 ## Replay
 
 Replay timestamped PIR, Hebcal, household, and resident samples from VictoriaMetrics in ascending order. The offline replay reports each arm or disarm with the household tracker edge, resident tracker coverage, and the last observed departure or first observed return when available. [The Go replay report tool](../work/alarm-replay/mode_transitions.py) adds the same evidence alongside the name PageFire reported. It labels incomplete matches as observed candidates. Tracker states describe the devices' reports. Someone whose phone is disconnected or powered down may still be home, and PIR motion gives no resident identity.
+
+Pass the AppDGo instance manifest to run this checkout’s alarm policy against a local simulated Home Assistant. The replay writes Day and Night states, presence, zones, alert decisions, simulated outputs, and the per-policy PIR confirmation counts. The HTML report shows pending counts and the number of PIRs that confirmed a fallback. Include earlier samples to establish the input state and qualify the alarm before the requested window.
+
+```sh
+python3 work/alarm-replay/replay.py \
+  --instance-yaml examples/apps/appdgo-instances.yaml --instance-id home-alarm-review \
+  --csv input.csv --start 2026-12-09T00:00:00+02:00 --end 2026-12-09T00:36:00+02:00 \
+  --events replay.jsonl --html replay.html
+```

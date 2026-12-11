@@ -76,19 +76,20 @@ type AppInfo struct {
 	ConfigPending   bool   `json:"config_pending"`
 }
 type appInstance struct {
-	appliedConfig   json.RawMessage
-	appliedRevision int64
-	historySource   string
-	spec            AppSpec
-	generation      uint64
-	initializing    bool
-	initialized     bool
-	startupBlocker  string
-	err             string
-	stats           appStats
-	counters        *counters.CounterDbVec
-	dynamicCounters *counters.CounterDb
-	counts          map[string]*counters.CounterRec
+	appliedConfig     json.RawMessage
+	appliedRevision   int64
+	historySource     string
+	checkpointHistory bool
+	spec              AppSpec
+	generation        uint64
+	initializing      bool
+	initialized       bool
+	startupBlocker    string
+	err               string
+	stats             appStats
+	counters          *counters.CounterDbVec
+	dynamicCounters   *counters.CounterDb
+	counts            map[string]*counters.CounterRec
 }
 type listener struct {
 	spec       StateSpec
@@ -484,6 +485,14 @@ func (r *Runtime) invoke(owner string, generation uint64, fn func(*AppContext)) 
 		}
 	}()
 	fn(c)
+	if a := r.apps[owner]; a != nil && a.checkpointHistory && r.validOwner(owner, generation) {
+		a.checkpointHistory = false
+		now := r.now().In(r.location)
+		if r.retainAppDashboardHistory(owner, a, now) {
+			r.requestDashboardHistoryWrite(now)
+			r.flushDashboardHistory(now)
+		}
+	}
 }
 func (r *Runtime) dispatchState(entity string, old, new StateSnapshot) {
 	r.status.StateChanges++

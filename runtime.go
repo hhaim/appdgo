@@ -107,6 +107,7 @@ type Runtime struct {
 	dashboardHistory  map[string]storage.AppHistory
 	historyDirty      map[string]bool
 	historyDue        time.Time
+	historyWriteDue   time.Time
 	requests          chan request
 	dbJobs            chan storage.Job
 	dbResults         chan storage.Result

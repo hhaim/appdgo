@@ -16,10 +16,16 @@
       </header>
       <div id="alarm-content" hidden>
         <p class="alarm-subtle" id="alarm-status-detail" hidden></p>
+        <details id="alarm-home-now" class="alarm-home-now" hidden>
+          <summary><strong>Home now</strong> <span id="alarm-home-initials"></span></summary>
+          <p id="alarm-home-names" class="alarm-subtle"></p>
+        </details>
         <div class="alarm-state">
           <div class="alarm-badges">
             <span id="alarm-mode" class="alarm-mode"></span>
             <span id="alarm-period" class="alarm-period"></span>
+            <span id="alarm-day-mode" class="alarm-mode" hidden></span>
+            <span id="alarm-night-mode" class="alarm-mode" hidden></span>
           </div>
           <span><code id="alarm-step" class="alarm-step"></code> <span id="alarm-step-name"></span></span>
         </div>
@@ -64,29 +70,42 @@
           </div>
           <div class="alarm-zones">
             <div id="alarm-axis" class="alarm-axis" aria-hidden="true"></div>
-            <div>
+            <div id="alarm-legacy-history">
               <div class="alarm-zone-heading"><h3>Alarm state</h3><span id="alarm-history-state" class="alarm-zone-state"></span></div>
               <div id="alarm-mode-track" class="alarm-track" role="img"></div>
-              <div class="alarm-legend alarm-subtle"><span><i class="alarm-armed-day" aria-hidden="true"></i>Armed Day</span><span><i class="alarm-armed-night" aria-hidden="true"></i>Armed Night</span><span><i class="alarm-off" aria-hidden="true"></i>Disarmed</span><span><i class="alarm-masked" aria-hidden="true"></i>Masked</span><span><i class="alarm-unavailable" aria-hidden="true"></i>No data</span></div>
+            </div>
+            <div id="alarm-parallel-history" class="alarm-policy-tracks" hidden>
+              <div><div class="alarm-zone-heading"><h3>Day</h3><span id="alarm-day-history-state" class="alarm-zone-state"></span></div><div id="alarm-day-track" class="alarm-track" role="img"></div></div>
+              <div><div class="alarm-zone-heading"><h3>Night</h3><span id="alarm-night-history-state" class="alarm-zone-state"></span></div><div id="alarm-night-track" class="alarm-track" role="img"></div></div>
+            </div>
+            <div class="alarm-legend alarm-subtle"><span><i class="alarm-armed-day" aria-hidden="true"></i>Armed Day</span><span><i class="alarm-armed-night" aria-hidden="true"></i>Armed Night</span><span><i class="alarm-off" aria-hidden="true"></i>Disarmed</span><span><i class="alarm-masked" aria-hidden="true"></i>Masked</span><span><i class="alarm-unavailable" aria-hidden="true"></i>No data</span></div>
+            <div id="alarm-presence-history" hidden>
+              <div class="alarm-zone-heading"><h3>Household presence</h3><span id="alarm-presence-state" class="alarm-zone-state"></span></div>
+              <div id="alarm-presence-track" class="alarm-track" role="img"></div>
+              <div class="alarm-legend alarm-subtle"><span><i class="alarm-home" aria-hidden="true"></i>Home</span><span><i class="alarm-off" aria-hidden="true"></i>Away</span></div>
             </div>
             <h3>Zone history</h3>
             <div id="alarm-zones"></div>
           </div>
           <div class="alarm-legend alarm-subtle"><span><i class="alarm-on" aria-hidden="true"></i>On</span><span><i class="alarm-off" aria-hidden="true"></i>Off</span><span><i class="alarm-unavailable" aria-hidden="true"></i>Unavailable or no data</span></div>
         </section>
-        <section class="alarm-section" aria-labelledby="latest-issue-title">
-          <h2 id="latest-issue-title">Latest issue</h2>
-          <p id="alarm-issue-empty" class="alarm-subtle">No alarm decisions at L1 or above in the last 24 hours.</p>
-          <div id="alarm-issue-table" class="alarm-issue-table" hidden>
-            <table aria-labelledby="latest-issue-title">
+        <section class="alarm-section" aria-labelledby="alarm-history-title">
+          <h2 id="alarm-history-title">Recent alarm events</h2>
+          <p id="alarm-issue-empty" class="alarm-subtle">No alarm events recorded yet.</p>
+          <div id="alarm-issue-table" class="alarm-issue-table" role="region" aria-labelledby="alarm-history-title" tabindex="0" hidden>
+            <table aria-labelledby="alarm-history-title">
               <thead><tr><th scope="col" aria-sort="descending">Time</th><th scope="col">Event</th><th scope="col">Zone</th><th scope="col">Sensor</th><th scope="col">Details</th></tr></thead>
               <tbody id="alarm-issue-rows"></tbody>
             </table>
           </div>
         </section>
-        <section class="alarm-section alarm-incident" aria-label="Current alarm trigger and decision">
+        <section id="alarm-current-legacy" class="alarm-section alarm-incident" aria-label="Current alarm trigger and decision">
           <div><h2>Recent zone decisions</h2><div id="current-trigger"></div></div>
           <div><h2>Current decision</h2><div id="current-decision" class="alarm-decision"></div></div>
+        </section>
+        <section id="alarm-current-policies" class="alarm-section alarm-incident" aria-label="Current Day and Night decisions" hidden>
+          <div><h2>Day decision</h2><div id="day-decision" class="alarm-decision"></div><div id="day-trigger"></div></div>
+          <div><h2>Night decision</h2><div id="night-decision" class="alarm-decision"></div><div id="night-trigger"></div></div>
         </section>
       </div>
     </main>

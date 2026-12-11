@@ -15,6 +15,8 @@ Implement the agreed first Go runtime/backend and entity-control UX. The earlier
   - [x] Verify Codex can list the SolarEdge sensor registry and read recorded history through the bridge against a fixture.
   - [x] Verified live through Codex MCP and the deployed AppDGo server. Queried both SolarEdge integrations, found 50 registered sensors, and checked a 24-hour history window for every sensor.
 - [ ] Create a skill for publishing a new app, using YAML as the source of truth, merging its configuration, adding tunables, and asking the user what changes they want.
+- [ ] Add a shared secret store with explicit YAML references such as `url_ref: secure_frigate_url` and `token_ref: secure_frigate_token`. Resolve only the references assigned to each app instance. Keep resolved values out of YAML exports, dashboards, and logs. Start with mounted Docker secrets and support Vault behind the same reference format.
+- [ ] Attach a recent Frigate `person` detection image to Day L3 notifications. Prefer the camera for the triggering zone and match the image to the L3 confirmation time. Send through Telegram or PageFire with a Pushover image attachment. Fall back to the text alert when no image is available. Decide whether Day-policy L3s during the overnight window should send photos.
 
 ## Phases
 - [x] Phase 1: Plan and setup

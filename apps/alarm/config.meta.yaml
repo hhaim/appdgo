@@ -13,7 +13,13 @@ fields:
   timers:
     type: json
     label: Timers
-    help: Named durations in seconds.
+    help: Named durations in seconds. Set away_seconds to 0 to use confirmed household absence immediately. unexpected_motion_window_seconds defaults to 30.
+    apply: restart
+  unexpected_motion_min_sensors:
+    type: integer
+    label: PIRs required for a wrong path
+    help: Count distinct PIRs in the same armed policy before applying its default level. Defaults to 1.
+    minimum: 1
     apply: restart
   levels:
     type: json
@@ -23,7 +29,7 @@ fields:
   policy:
     type: json
     label: Policy
-    help: Inputs, outputs, transition notifications and rules for each armed mode.
+    help: Inputs, outputs, resident initials, transition notifications and optional parallel overnight entry rules.
     apply: restart
   notifications:
     type: json

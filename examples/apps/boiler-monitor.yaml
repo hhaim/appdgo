@@ -1,0 +1,17 @@
+# The electric limit is a provisional starting point from the winter replay.
+# Leave the solar limit unset until you choose a floor from usable measurements.
+instances:
+  - id: boiler-monitor-home
+    name: Boiler monitor
+    type: boiler-monitor
+    enabled: false
+    schema_version: 1
+    config:
+      switch: switch.b0
+      temperature: sensor.btemp0
+      water_meter: sensor.water_total
+      cloud_cover: sensor.openweathermap_cloud_coverage
+      outdoor_temperature: weather.openweathermap
+      output_prefix: sensor.boiler_monitor_home
+      electric_low_threshold: 8.9
+      # solar_low_threshold: 4.0  # Example manual floor only.

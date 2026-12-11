@@ -746,13 +746,11 @@ instances:
               binary_sensor.motion_sensor_158d0002c7165a: Upper stairs
               binary_sensor.motion_sensor_158d0002b7d548: Lower stairs
           z6:
-            name: Living room and main door
+            name: Main door
             location: in
             pirs:
-              - binary_sensor.motion_sensor_158d0002b48209 # living_room
               - binary_sensor.motion_sensor_158d0002b7f8b4 # main_door_light
             sensor_names:
-              binary_sensor.motion_sensor_158d0002b48209: Living room
               binary_sensor.motion_sensor_158d0002b7f8b4: Main door (inside)
           z_n:
             name: Neta
@@ -773,9 +771,11 @@ instances:
             sensor_names:
               binary_sensor.base_motion1_occupancy: Base motion
               binary_sensor.base_person_occupancy: Base person
+        unexpected_motion_min_sensors: 2
         timers:
-          away_seconds: 1800
+          away_seconds: 0
           all_clear_seconds: 1800
+          unexpected_motion_window_seconds: 30
           delay_seconds: 30
           bell_seconds: 60
           siren_limit_seconds: 60
@@ -809,6 +809,15 @@ instances:
             - device_tracker.person_neta
             - device_tracker.person_daniel
             - device_tracker.person_nitay
+          person_names:
+            device_tracker.person_hhaim: Hhaim
+            device_tracker.person_rivi: Rivi
+            device_tracker.person_neta: Neta
+            device_tracker.person_daniel: Daniel
+            device_tracker.person_nitay: Nitay
+          overnight_entry:
+            path: [z1, z2]
+            window_seconds: 300
           shabbat: hebcal.hebcal
           telegram_notify_entity: notify.hhaim_hass1_hhaim_smart_home_4731787354
           masks:

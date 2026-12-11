@@ -17,8 +17,9 @@ const (
 )
 
 type alarmApp struct {
-	cfg  configuration
-	mode alarmMode
+	cfg        configuration
+	day, night policyState
+	masked     bool
 
 	checkpoint     checkpoint
 	stateSaved     checkpoint
@@ -41,14 +42,14 @@ type alarmApp struct {
 	arrivalNotice      *arrivalNotice
 	arrivalTimer       appdgo.OneShotTimer
 
-	path          []zoneMotion
-	pathPositions map[pathPosition]struct{}
-	maskedZones   map[string]bool
-	decision      *alarmDecision
-	history       map[string][]zoneChange
-	historyEvents []historyEvent
+	history         map[string][]zoneChange
+	historyEvents   []historyEvent
+	presenceHistory []presenceChange
+	entryStep       int
+	entryUntil      time.Time
 
 	alert                alertPhase
+	alertOwner           *policyState
 	alertTimer           appdgo.OneShotTimer
 	bellOff, sirenOff    *appdgo.OffVerification
 	incidentToStart      *appdgo.PageFireEvent
@@ -58,6 +59,18 @@ type alarmApp struct {
 	incidentStopAttempts int
 	incidentStopRetry    appdgo.OneShotTimer
 	lastError            string
+}
+
+type policyState struct {
+	mode          alarmMode
+	armed         bool
+	alerting      bool
+	disarmedAt    time.Time
+	path          []zoneMotion
+	pathPositions map[pathPosition]struct{}
+	maskedZones   map[string]bool
+	decision      *alarmDecision
+	confirmation  *motionConfirmation
 }
 
 func (a *alarmApp) initialize(c *appdgo.AppContext) error {
@@ -136,6 +149,7 @@ func (a *alarmApp) initialize(c *appdgo.AppContext) error {
 	for _, zone := range a.cfg.zoneIDs {
 		a.recordZone(c, zone, now)
 	}
+	a.recordPresence(c, now)
 	c.Log("alarm initialized zones=%d PIRs=%d transition_info=%t; reconciling outputs and checkpoint",
 		len(a.cfg.zoneIDs), len(a.cfg.zoneByPIR), p.PageFireOnStateChange)
 	a.loadCheckpoint(c)
@@ -178,7 +192,7 @@ func (a *alarmApp) inNight(now time.Time) bool {
 
 func (a *alarmApp) evaluate(c *appdgo.AppContext) {
 	now, _ := c.Now()
-	if a.mode == masked {
+	if a.masked {
 		until := a.checkpoint.maskUntil()
 		if now.Before(until) {
 			a.scheduleEvaluation(c, now, until)
@@ -186,25 +200,27 @@ func (a *alarmApp) evaluate(c *appdgo.AppContext) {
 		}
 		a.checkpoint.Mask = 0
 		a.syncCheckpoint(c)
-		a.mode = disarmed
-		a.recordMode(now, disarmed, "Mask expired", "")
+		a.masked = false
+		a.recordSharedMode(c, now, disarmed, "Mask expired")
 		a.resetQualification()
 		c.Log("alarm mask expired; starting fresh qualification")
 	}
-	if !a.automaticAllowed(c) {
-		a.resetQualification()
-		a.scheduleEvaluation(c, now, time.Time{})
-		return
-	}
-	if a.mode == disarmed && !a.readyToArm(c) {
+	if !a.automaticAllowed(c) || (!a.isArmed() && !a.readyToArm(c)) {
 		a.resetQualification()
 		a.scheduleEvaluation(c, now, time.Time{})
 		return
 	}
 
-	if resetAt := a.pathResetAt(); !resetAt.IsZero() && !now.Before(resetAt) {
-		a.resetPaths()
-		c.Log("alarm zone paths and masks reset mode=%s quiet_seconds=%d", a.mode, a.modePolicy().PathQuietSeconds)
+	var deadline time.Time
+	for _, lane := range []*policyState{&a.day, &a.night} {
+		resetAt := lane.pathResetAt(a.quietSince, a.modePolicy(lane).PathQuietSeconds)
+		if !resetAt.IsZero() && !now.Before(resetAt) {
+			lane.resetPaths()
+			if lane == &a.day {
+				a.entryStep = 0
+			}
+			c.Log("alarm zone paths and masks reset mode=%s quiet_seconds=%d", lane.mode, a.modePolicy(lane).PathQuietSeconds)
+		}
 	}
 	if a.allClear(c) {
 		if a.quietSince.IsZero() {
@@ -213,7 +229,7 @@ func (a *alarmApp) evaluate(c *appdgo.AppContext) {
 	} else {
 		a.quietSince = time.Time{}
 	}
-	if a.mode == disarmed && value(c, a.cfg.Policy.Household) == "not_home" {
+	if !a.day.armed && value(c, a.cfg.Policy.Household) == "not_home" {
 		if a.awaySince.IsZero() {
 			a.awaySince = now
 		}
@@ -221,31 +237,50 @@ func (a *alarmApp) evaluate(c *appdgo.AppContext) {
 		a.awaySince = time.Time{}
 	}
 
-	var deadline time.Time
-	if !a.quietSince.IsZero() {
-		clearAt := a.quietSince.Add(a.cfg.duration("all_clear_seconds"))
-		switch {
-		case a.isArmed():
-			deadline = a.pathResetAt()
-		case a.inNight(now):
-			if now.Before(clearAt) {
-				deadline = clearAt
-			} else {
-				a.arm(c, armedNight, "Night window open and PIRs clear")
+	if !a.quietSince.IsZero() && a.readyToArm(c) {
+		if a.inNight(now) {
+			if a.cfg.Policy.OvernightEntry != nil {
+				deadline = a.qualify(c, &a.day, now, time.Time{}, "Overnight entry policy qualified")
+				deadline = earlier(deadline, a.qualify(c, &a.night, now, time.Time{}, "Night window open and PIRs clear"))
+			} else if !a.isArmed() {
+				deadline = a.qualify(c, &a.night, now, time.Time{}, "Night window open and PIRs clear")
 			}
-		case !a.awaySince.IsZero():
-			awayAt := a.awaySince.Add(a.cfg.duration("away_seconds"))
-			if awayAt.After(clearAt) {
-				clearAt = awayAt
-			}
-			if now.Before(clearAt) {
-				deadline = clearAt
-			} else {
-				a.arm(c, armedDay, "Household away and PIRs clear")
-			}
+		} else if !a.night.armed && !a.awaySince.IsZero() {
+			deadline = a.qualify(c, &a.day, now, a.awaySince, "Household away and PIRs clear")
 		}
 	}
+	for _, lane := range []*policyState{&a.day, &a.night} {
+		deadline = earlier(deadline, lane.pathResetAt(a.quietSince, a.modePolicy(lane).PathQuietSeconds))
+	}
 	a.scheduleEvaluation(c, now, deadline)
+}
+
+func earlier(a, b time.Time) time.Time {
+	if a.IsZero() || (!b.IsZero() && b.Before(a)) {
+		return b
+	}
+	return a
+}
+
+func (a *alarmApp) qualify(c *appdgo.AppContext, lane *policyState, now, awaySince time.Time, reason string) time.Time {
+	if lane.armed {
+		return time.Time{}
+	}
+	quiet := a.quietSince
+	if lane.disarmedAt.After(quiet) {
+		quiet = lane.disarmedAt
+	}
+	clearAt := quiet.Add(a.cfg.duration("all_clear_seconds"))
+	if !awaySince.IsZero() {
+		if awayAt := awaySince.Add(a.cfg.duration("away_seconds")); awayAt.After(clearAt) {
+			clearAt = awayAt
+		}
+	}
+	if now.Before(clearAt) {
+		return clearAt
+	}
+	a.arm(c, lane, reason)
+	return time.Time{}
 }
 
 func (a *alarmApp) readyToArm(c *appdgo.AppContext) bool {
@@ -284,71 +319,88 @@ func (a *alarmApp) scheduleEvaluation(c *appdgo.AppContext, now, at time.Time) {
 		return
 	}
 	a.evaluateAt = at
-	c.Log("alarm next evaluation mode=%s at=%s", a.mode, at.Format(time.RFC3339))
+	c.Log("alarm next evaluation mode=%s at=%s", a.mode(), at.Format(time.RFC3339))
 }
 
 func (a *alarmApp) resetQualification() {
 	a.quietSince, a.awaySince = time.Time{}, time.Time{}
 }
 
-func (a *alarmApp) isArmed() bool {
-	return a.mode == armedDay || a.mode == armedNight
+func (a *alarmApp) isArmed() bool { return a.day.armed || a.night.armed }
+
+func (a *alarmApp) mode() alarmMode {
+	if a.masked {
+		return masked
+	}
+	if a.night.armed {
+		return armedNight
+	}
+	if a.day.armed {
+		return armedDay
+	}
+	return disarmed
 }
 
-func (a *alarmApp) pathResetAt() time.Time {
-	hasPath := len(a.maskedZones) > 0 || (a.alert == alertIdle && len(a.path) > 0)
-	if !a.isArmed() || a.quietSince.IsZero() || !hasPath {
+func (p *policyState) pathResetAt(quietSince time.Time, seconds int) time.Time {
+	if !p.armed || quietSince.IsZero() || (len(p.maskedZones) == 0 && (p.alerting || len(p.path) == 0)) {
 		return time.Time{}
 	}
-	return a.quietSince.Add(time.Duration(a.modePolicy().PathQuietSeconds) * time.Second)
+	return quietSince.Add(time.Duration(seconds) * time.Second)
 }
 
-func (a *alarmApp) resetPaths() {
-	clear(a.pathPositions)
-	clear(a.maskedZones)
-	// Keep the trigger details until any active alert is cleared.
-	if a.alert == alertIdle {
-		a.path, a.decision = nil, nil
+func (p *policyState) resetPaths() {
+	clear(p.pathPositions)
+	clear(p.maskedZones)
+	if !p.alerting {
+		p.path, p.decision = nil, nil
 	}
 }
 
-func (a *alarmApp) modePolicy() modeConfig {
-	if a.mode == armedNight {
+func (a *alarmApp) modePolicy(lane *policyState) modeConfig {
+	if lane == &a.night {
 		return a.cfg.Policy.Night
 	}
 	return a.cfg.Policy.Day
 }
 
-func (a *alarmApp) arm(c *appdgo.AppContext, mode alarmMode, reason string) {
+func (a *alarmApp) arm(c *appdgo.AppContext, lane *policyState, reason string) {
 	a.flushArrivalNotice(c, "")
-	a.mode = mode
-	a.resetPaths()
+	lane.armed = true
+	lane.resetPaths()
 	_ = c.Inc("arms_total", 1)
-	c.Log("alarm disarmed -> %s reason=%s attributed=%t", mode, reason, a.lastDeparture != "")
 	now, _ := c.Now()
-	a.recordMode(now, mode, reason, a.lastDeparture)
-	a.modeNotice(c, now, mode, true, reason, a.lastDeparture)
+	person := a.lastDeparture
+	if a.cfg.Policy.OvernightEntry != nil && a.inNight(now) {
+		person = ""
+	}
+	c.Log("alarm disarmed -> %s reason=%s attributed=%t", lane.mode, reason, person != "")
+	a.recordPolicyMode(c, now, lane.mode, lane.mode, reason, person)
+	a.modeNotice(c, now, lane.mode, true, reason, person)
 }
 
-func (a *alarmApp) disarm(c *appdgo.AppContext, next alarmMode, event, reason, person string) {
-	if !a.isArmed() {
+func (a *alarmApp) disarm(c *appdgo.AppContext, lane *policyState, next alarmMode, event, reason, person string) {
+	if !lane.armed {
 		return
 	}
 	now, _ := c.Now()
-	previous := a.mode
-	a.mode = next
-	a.recordMode(now, next, reason, person)
+	lane.armed, lane.disarmedAt = false, now
+	a.recordPolicyMode(c, now, lane.mode, next, reason, person)
 	_ = c.Inc("disarms_total", 1)
-	c.Log("alarm %s -> %s reason=%s attributed=%t", previous, next, reason, person != "")
-	a.clearAlert(c, reason)
-	a.resetPaths()
-	a.resetQualification()
-	a.deferredArrival = nil
-	a.deferredNightClose = false
-	if event == householdArrived && person == "" && a.waitForArrivalNotice(c, now, previous, reason) {
+	c.Log("alarm %s -> %s reason=%s attributed=%t", lane.mode, next, reason, person != "")
+	a.clearMotionConfirmation(c, lane)
+	a.releaseAlert(c, lane, reason)
+	lane.resetPaths()
+	if lane == &a.day {
+		a.entryStep, a.entryUntil = 0, time.Time{}
+		a.awaySince = time.Time{}
+	}
+	if !a.isArmed() {
+		a.resetQualification()
+	}
+	if event == householdArrived && person == "" && a.waitForArrivalNotice(c, now, lane.mode, reason) {
 		return
 	}
-	a.modeNotice(c, now, previous, false, reason, person)
+	a.modeNotice(c, now, lane.mode, false, reason, person)
 }
 
 func (a *alarmApp) disarmForEvent(c *appdgo.AppContext, event, person string) {
@@ -356,10 +408,19 @@ func (a *alarmApp) disarmForEvent(c *appdgo.AppContext, event, person string) {
 		return
 	}
 	now, _ := c.Now()
-	for _, tree := range a.modePolicy().Trees {
-		if tree.When.matches(event, a.inNight(now)) {
-			a.disarm(c, disarmed, event, tree.Reason, person)
-			return
+	inNight := a.inNight(now)
+	if event == householdArrived && a.cfg.Policy.OvernightEntry != nil && inNight {
+		return
+	}
+	for _, lane := range []*policyState{&a.day, &a.night} {
+		if !lane.armed {
+			continue
+		}
+		for _, tree := range a.modePolicy(lane).Trees {
+			if tree.When.matches(event, inNight) {
+				a.disarm(c, lane, disarmed, event, tree.Reason, person)
+				break
+			}
 		}
 	}
 }
@@ -373,7 +434,14 @@ func (a *alarmApp) checkNightEnd(c *appdgo.AppContext) {
 		a.deferredNightClose = true
 		return
 	}
+	a.deferredNightClose = false
 	a.disarmForEvent(c, nightWindowClosed, "")
+	if a.cfg.Policy.OvernightEntry != nil {
+		a.entryStep, a.entryUntil = 0, time.Time{}
+		if value(c, a.cfg.Policy.Household) == "home" {
+			a.disarm(c, &a.day, disarmed, "", "Overnight entry policy ended", "")
+		}
+	}
 }
 
 func (a *alarmApp) hebrewCalendarChanged(c *appdgo.AppContext, event appdgo.StateChange) {
@@ -382,9 +450,11 @@ func (a *alarmApp) hebrewCalendarChanged(c *appdgo.AppContext, event appdgo.Stat
 		if a.alert == alertDelay || a.alert == alertBell {
 			a.cancelWarning(c, "Shabbat or unavailable calendar")
 		}
-		if a.alert == alertIdle {
-			a.resetPaths()
-		}
+		a.clearMotionConfirmation(c, &a.day)
+		a.clearMotionConfirmation(c, &a.night)
+		a.day.resetPaths()
+		a.night.resetPaths()
+		a.entryStep, a.entryUntil = 0, time.Time{}
 	} else {
 		c.Log("alarm automation resumed")
 		if a.deferredArrival != nil && value(c, a.cfg.Policy.Household) == "home" {
@@ -393,7 +463,7 @@ func (a *alarmApp) hebrewCalendarChanged(c *appdgo.AppContext, event appdgo.Stat
 		a.deferredArrival = nil
 		if a.deferredNightClose {
 			a.deferredNightClose = false
-			a.disarmForEvent(c, nightWindowClosed, "")
+			a.checkNightEnd(c)
 		}
 	}
 	a.evaluate(c)
@@ -450,9 +520,10 @@ func (a *alarmApp) applyMask(c *appdgo.AppContext, duration time.Duration) {
 	a.checkpoint.Mask = until.UnixMilli()
 	_ = c.Inc("masks_total", 1)
 	c.Log("alarm manual mask until=%s", until.Format(time.RFC3339))
-	a.disarm(c, masked, "", "Manual mask applied", "")
-	a.mode = masked
-	a.recordMode(now, masked, "Manual mask applied", "")
+	a.masked = true
+	a.disarm(c, &a.day, masked, "", "Manual mask applied", "")
+	a.disarm(c, &a.night, masked, "", "Manual mask applied", "")
+	a.recordSharedMode(c, now, masked, "Manual mask applied")
 	a.syncCheckpoint(c)
 	a.resetQualification()
 	a.evaluate(c)

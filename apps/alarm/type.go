@@ -44,7 +44,11 @@ func newSpec(id string, raw json.RawMessage) (appdgo.AppSpec, error) {
 }
 
 func configuredSpec(id string, cfg configuration) appdgo.AppSpec {
-	a := &alarmApp{cfg: cfg, mode: disarmed, maskedZones: map[string]bool{}, history: map[string][]zoneChange{}}
+	a := &alarmApp{
+		cfg: cfg, history: map[string][]zoneChange{},
+		day:   policyState{mode: armedDay, maskedZones: map[string]bool{}},
+		night: policyState{mode: armedNight, maskedZones: map[string]bool{}},
+	}
 	var historySources []string
 	for _, zone := range cfg.zoneIDs {
 		historySources = append(historySources, "", zone)

@@ -3,6 +3,7 @@
   "night_start": "00:00",
   "night_end": "06:00",
   "qualification_seconds": 1800,
+  "away_seconds": 0,
   "path_quiet_seconds": {"day": 1800, "night": 1800},
   "warning_seconds": 60,
   "siren_seconds": 60,

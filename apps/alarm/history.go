@@ -10,11 +10,12 @@ import (
 const (
 	modeNoData        alarmMode = "no data"
 	alarmHistoryLimit           = 512
-	issueDisplayLimit           = 20
+	eventDisplayLimit           = 20
 )
 
 type historyEvent struct {
 	At     time.Time `json:"at"`
+	Policy alarmMode `json:"policy,omitempty"`
 	Mode   alarmMode `json:"mode,omitempty"`
 	Level  int       `json:"level,omitempty"`
 	Zone   string    `json:"zone,omitempty"`
@@ -25,6 +26,7 @@ type historyEvent struct {
 
 type dashboardIssue struct {
 	At     string    `json:"at"`
+	Policy alarmMode `json:"policy,omitempty"`
 	Mode   alarmMode `json:"mode,omitempty"`
 	Level  int       `json:"level,omitempty"`
 	Zone   string    `json:"zone,omitempty"`
@@ -33,17 +35,39 @@ type dashboardIssue struct {
 	Person string    `json:"person,omitempty"`
 }
 
-func (a *alarmApp) addHistoryEvent(event historyEvent) {
+func (a *alarmApp) addHistoryEvent(c *appdgo.AppContext, event historyEvent) {
 	if len(a.historyEvents) == alarmHistoryLimit {
 		copy(a.historyEvents, a.historyEvents[1:])
 		a.historyEvents = a.historyEvents[:alarmHistoryLimit-1]
 	}
 	a.historyEvents = append(a.historyEvents, event)
+	if c != nil {
+		_ = c.CheckpointDashboardHistory()
+	}
 }
 
-func (a *alarmApp) recordMode(at time.Time, mode alarmMode, reason, person string) {
+func (a *alarmApp) historyPolicy(mode alarmMode) alarmMode {
+	if a.cfg.Policy.OvernightEntry == nil {
+		return ""
+	}
+	return mode
+}
+
+func (a *alarmApp) recordSharedMode(c *appdgo.AppContext, at time.Time, mode alarmMode, reason string) {
+	a.recordPolicyMode(c, at, armedDay, mode, reason, "")
+	if a.cfg.Policy.OvernightEntry != nil {
+		a.recordPolicyMode(c, at, armedNight, mode, reason, "")
+	}
+}
+
+func (a *alarmApp) recordPolicyMode(c *appdgo.AppContext, at time.Time, policy, mode alarmMode, reason, person string) {
+	policy = a.historyPolicy(policy)
 	for i := len(a.historyEvents) - 1; i >= 0; i-- {
-		previous := a.historyEvents[i].Mode
+		event := a.historyEvents[i]
+		if event.Policy != policy {
+			continue
+		}
+		previous := event.Mode
 		if previous == mode {
 			return
 		}
@@ -51,10 +75,10 @@ func (a *alarmApp) recordMode(at time.Time, mode alarmMode, reason, person strin
 			break
 		}
 	}
-	a.addHistoryEvent(historyEvent{At: at, Mode: mode, Reason: reason, Person: person})
+	a.addHistoryEvent(c, historyEvent{At: at, Policy: policy, Mode: mode, Reason: reason, Person: person})
 }
 
-func (a *alarmApp) attributeDisarm(at time.Time, person string) {
+func (a *alarmApp) attributeDisarm(c *appdgo.AppContext, policy alarmMode, at time.Time, person string) {
 	if person == "" {
 		return
 	}
@@ -63,8 +87,9 @@ func (a *alarmApp) attributeDisarm(at time.Time, person string) {
 		if event.At.Before(at) {
 			return
 		}
-		if event.At.Equal(at) && event.Mode == disarmed {
+		if event.At.Equal(at) && event.Mode == disarmed && event.Policy == a.historyPolicy(policy) {
 			event.Person = person
+			_ = c.CheckpointDashboardHistory()
 			return
 		}
 	}
@@ -72,13 +97,51 @@ func (a *alarmApp) attributeDisarm(at time.Time, person string) {
 
 func alarmHistoryWindow(events []historyEvent, start time.Time) []historyEvent {
 	first := sort.Search(len(events), func(i int) bool { return !events[i].At.Before(start) })
-	// Include the prior mode as the timeline's starting state.
+	// Retain the last known state at the left edge of each track.
+	var seed []historyEvent
+	seen := make(map[alarmMode]bool, 3)
 	for i := first - 1; i >= 0; i-- {
-		if events[i].Mode != "" {
-			return append([]historyEvent{events[i]}, events[first:]...)
+		event := events[i]
+		if event.Mode != "" && !seen[event.Policy] {
+			seed = append(seed, event)
+			seen[event.Policy] = true
 		}
 	}
+	if len(seed) > 0 {
+		for i, j := 0, len(seed)-1; i < j; i, j = i+1, j-1 {
+			seed[i], seed[j] = seed[j], seed[i]
+		}
+		return append(seed, events[first:]...)
+	}
 	return events[first:]
+}
+
+func (a *alarmApp) historyForCheckpoint(start time.Time) []historyEvent {
+	first, count := len(a.historyEvents), 0
+	for first > 0 && count < eventDisplayLimit {
+		first--
+		if a.historyEvents[first].Mode != modeNoData {
+			count++
+		}
+	}
+	var events []historyEvent
+	for _, event := range alarmHistoryWindow(a.historyEvents[:first], start) {
+		if event.Mode != "" {
+			event.Person = ""
+			events = append(events, event)
+		}
+	}
+	return append(events, a.historyEvents[first:]...)
+}
+
+func presenceWindow(changes []presenceChange, start time.Time) []presenceChange {
+	first := sort.Search(len(changes), func(i int) bool { return changes[i].At.After(start) })
+	if first == 0 {
+		return changes
+	}
+	seed := changes[first-1]
+	seed.At = start
+	return append([]presenceChange{seed}, changes[first:]...)
 }
 
 func (a *alarmApp) sensorName(c *appdgo.AppContext, zone, entity string) string {
@@ -92,33 +155,15 @@ func (a *alarmApp) sensorName(c *appdgo.AppContext, zone, entity string) string 
 	return entity
 }
 
-func (a *alarmApp) latestIssue(c *appdgo.AppContext, events []historyEvent, now time.Time) []dashboardIssue {
-	last := len(events) - 1
-	for last >= 0 && events[last].Level == 0 {
-		last--
-	}
-	if last < 0 {
-		return nil
-	}
-	first := last
-	for first > 0 && events[first].Mode == "" {
-		first--
-	}
-	if events[first].Mode == modeNoData {
-		first++
-	}
-	if last+1 < len(events) && (events[last+1].Mode == disarmed || events[last+1].Mode == masked) {
-		last++
-	}
-	rows := make([]dashboardIssue, 0, min(last-first+1, issueDisplayLimit))
-	for i := last; i >= first; i-- {
-		if len(rows) == issueDisplayLimit-1 && i > first {
-			// Keep the start of the issue even when the middle is truncated.
-			i = first
+func (a *alarmApp) recentEvents(c *appdgo.AppContext, now time.Time) []dashboardIssue {
+	rows := make([]dashboardIssue, 0, min(len(a.historyEvents), eventDisplayLimit))
+	for i := len(a.historyEvents) - 1; i >= 0 && len(rows) < eventDisplayLimit; i-- {
+		event := a.historyEvents[i]
+		if event.Mode == modeNoData {
+			continue
 		}
-		event := events[i]
 		row := dashboardIssue{
-			At: event.At.In(now.Location()).Format(time.RFC3339Nano), Mode: event.Mode, Level: event.Level,
+			At: event.At.In(now.Location()).Format(time.RFC3339Nano), Policy: event.Policy, Mode: event.Mode, Level: event.Level,
 			Zone: event.Zone, Reason: event.Reason, Person: event.Person,
 		}
 		if event.Entity != "" {

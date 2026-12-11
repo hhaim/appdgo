@@ -10,6 +10,7 @@ body { margin: 0; }
   --activity: light-dark(#e8b82f, #f4c84e);
   --armed-day: light-dark(#2868b6, #79b4fa);
   --armed-night: light-dark(#6151a0, #b29bec);
+  --home: light-dark(#297b62, #6ccca8);
   --masked: light-dark(#b96807, #f3ae45);
   --warm-paper: light-dark(#fff0ca, #3c3020);
   --warm-ink: light-dark(#754900, #ffda79);
@@ -28,6 +29,9 @@ body { margin: 0; }
 #alarm-dashboard .alarm-title .alarm-subtle { margin-top: 4px; }
 #alarm-dashboard .alarm-state { display: flex; flex-wrap: wrap; align-items: center; gap: 11px; margin: 22px 0 11px; }
 #alarm-dashboard .alarm-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+#alarm-dashboard .alarm-home-now { margin-top: 12px; }
+#alarm-dashboard .alarm-home-now summary { cursor: pointer; }
+#alarm-dashboard .alarm-home-now span { margin-left: 5px; }
 #alarm-dashboard .alarm-mode, #alarm-dashboard .alarm-period, #alarm-dashboard .alarm-level, #alarm-dashboard .alarm-step { display: inline-flex; align-items: center; gap: 7px; font-weight: 650; border-radius: 7px; }
 #alarm-dashboard .alarm-mode, #alarm-dashboard .alarm-level { color: var(--warm-ink); background: var(--warm-paper); padding: 5px 9px; }
 #alarm-dashboard .alarm-period { background: var(--step-paper); padding: 5px 9px; }
@@ -50,6 +54,7 @@ body { margin: 0; }
 #alarm-dashboard #alarm-notification-result { display: block; margin-top: 6px; color: var(--secondary-ink); }
 #alarm-dashboard .alarm-range { min-height: 36px; padding: 5px 8px; border: 1px solid var(--edge); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; }
 #alarm-dashboard .alarm-zones { display: grid; gap: 12px; margin-top: 12px; }
+#alarm-dashboard .alarm-policy-tracks { display: grid; gap: 12px; }
 #alarm-zones { display: grid; gap: 12px; }
 #alarm-dashboard .alarm-axis { display: flex; justify-content: space-between; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--secondary-ink); }
 #alarm-dashboard .alarm-zone-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 4px; }
@@ -66,17 +71,21 @@ body { margin: 0; }
 #alarm-dashboard .alarm-armed-day { background: var(--armed-day); }
 #alarm-dashboard .alarm-armed-night { background: var(--armed-night); }
 #alarm-dashboard .alarm-masked { background: var(--masked); }
+#alarm-dashboard .alarm-home { background: var(--home); }
 #alarm-dashboard .alarm-unavailable { background: repeating-linear-gradient(135deg, var(--track) 0 3px, var(--stripe) 3px 4px, var(--track) 4px 6px); }
 #alarm-dashboard .alarm-zone-state { color: var(--secondary-ink); font-size: 12px; }
 #alarm-dashboard .alarm-zone-state[data-on] { color: var(--warm-ink); font-weight: 650; }
 #alarm-dashboard .alarm-legend { display: flex; flex-wrap: wrap; gap: 5px 15px; margin-top: 13px; }
+#alarm-dashboard .alarm-zones > .alarm-legend { margin-top: 0; }
 #alarm-dashboard .alarm-legend span { display: inline-flex; align-items: center; gap: 6px; }
 #alarm-dashboard .alarm-legend i { width: 13px; height: 9px; border-radius: 2px; }
-#alarm-dashboard .alarm-issue-table { overflow-x: auto; }
-#alarm-dashboard .alarm-issue-table table { width: 100%; border-collapse: collapse; margin-top: 7px; text-align: left; font-size: 13px; }
+#alarm-dashboard .alarm-issue-table { overflow: auto; scrollbar-gutter: stable; margin-top: 7px; }
+#alarm-dashboard .alarm-issue-table table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: left; font-size: 13px; }
+#alarm-dashboard .alarm-issue-table th { position: sticky; top: 0; background: var(--paper); }
 #alarm-dashboard .alarm-issue-table :is(th, td) { padding: 6px 8px; border-bottom: 1px solid var(--edge); vertical-align: top; }
 #alarm-dashboard .alarm-issue-table :is(th, td):first-child { padding-left: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
 #alarm-dashboard .alarm-issue-table td:nth-child(2) { white-space: nowrap; }
+#alarm-dashboard .alarm-issue-table td:nth-child(n+3) { overflow-wrap: anywhere; }
 #alarm-dashboard #alarm-issue-empty { margin-top: 6px; }
 #alarm-dashboard .alarm-incident { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
 #alarm-dashboard .alarm-incident h2 { margin-bottom: 10px; }

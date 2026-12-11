@@ -12,18 +12,22 @@ import (
 )
 
 type configuration struct {
-	Zones         map[string]zoneConfig  `json:"zones"`
-	Timers        map[string]int         `json:"timers"`
-	Levels        map[string]alertConfig `json:"levels"`
-	Policy        policyConfig           `json:"policy"`
-	Notifications *notificationSettings  `json:"notifications"`
+	Zones                      map[string]zoneConfig  `json:"zones"`
+	Timers                     map[string]int         `json:"timers"`
+	Levels                     map[string]alertConfig `json:"levels"`
+	Policy                     policyConfig           `json:"policy"`
+	Notifications              *notificationSettings  `json:"notifications"`
+	UnexpectedMotionMinSensors int                    `json:"unexpected_motion_min_sensors"`
 
 	entities              []string
 	zoneIDs               []string
 	zoneByPIR             map[string]string
 	nightStart, nightStop time.Duration
 	delay, bell, siren    time.Duration
+	confirmationWindow    time.Duration
 }
+
+const unexpectedMotionWindowTimer = "unexpected_motion_window_seconds"
 
 type zoneConfig struct {
 	Name        string            `json:"name"`
@@ -33,14 +37,16 @@ type zoneConfig struct {
 }
 
 type policyConfig struct {
-	SabathAware           bool         `json:"Sabath_aware"`
-	PageFireOnStateChange bool         `json:"pagefire_on_state_change"`
-	Household             string       `json:"household"`
-	People                []string     `json:"people"`
-	Shabbat               string       `json:"shabbat"`
-	StateEntity           string       `json:"state_entity"`
-	TelegramNotifyEntity  string       `json:"telegram_notify_entity"`
-	Masks                 []maskConfig `json:"masks"`
+	SabathAware           bool                  `json:"Sabath_aware"`
+	PageFireOnStateChange bool                  `json:"pagefire_on_state_change"`
+	Household             string                `json:"household"`
+	People                []string              `json:"people"`
+	PersonNames           map[string]string     `json:"person_names,omitempty"`
+	OvernightEntry        *overnightEntryConfig `json:"overnight_entry,omitempty"`
+	Shabbat               string                `json:"shabbat"`
+	StateEntity           string                `json:"state_entity"`
+	TelegramNotifyEntity  string                `json:"telegram_notify_entity"`
+	Masks                 []maskConfig          `json:"masks"`
 	Outputs               struct {
 		Bell  string `json:"bell"`
 		Siren string `json:"siren"`
@@ -52,6 +58,11 @@ type policyConfig struct {
 type maskConfig struct {
 	Entity string `json:"entity"`
 	Timer  string `json:"duration_timer"`
+}
+
+type overnightEntryConfig struct {
+	Path          []string `json:"path"`
+	WindowSeconds int      `json:"window_seconds"`
 }
 
 type modeConfig struct {
@@ -169,7 +180,7 @@ func (r rule) matches(event string, night bool) bool {
 }
 
 func decodeConfig(raw json.RawMessage) (configuration, error) {
-	cfg := configuration{Policy: policyConfig{
+	cfg := configuration{UnexpectedMotionMinSensors: 1, Policy: policyConfig{
 		PageFireOnStateChange: true, Shabbat: appdgo.HebcalEntity,
 		Day: modeConfig{PathQuietSeconds: 1800}, Night: modeConfig{PathQuietSeconds: 1800},
 	}}
@@ -194,6 +205,16 @@ func decodeConfig(raw json.RawMessage) (configuration, error) {
 	cfg.nightStart, cfg.nightStop = start, stop
 	if err := cfg.validateEntities(); err != nil {
 		return cfg, err
+	}
+	if entry := p.OvernightEntry; entry != nil {
+		if len(p.People) == 0 || len(entry.Path) != 2 || entry.Path[0] == entry.Path[1] || entry.WindowSeconds <= 0 || entry.WindowSeconds > 3600 {
+			return cfg, fmt.Errorf("policy.overnight_entry requires resident trackers, two different exterior zones and a 1–3600 second window")
+		}
+		for _, zone := range entry.Path {
+			if cfg.Zones[zone].Location != "out" {
+				return cfg, fmt.Errorf("policy.overnight_entry path zone %q must be exterior", zone)
+			}
+		}
 	}
 	if err := cfg.validateAlerts(); err != nil {
 		return cfg, err
@@ -238,6 +259,11 @@ func (cfg *configuration) validateEntities() error {
 	for _, person := range p.People {
 		if err := add(person, "device_tracker", "person"); err != nil {
 			return fmt.Errorf("policy.people: %w", err)
+		}
+	}
+	for entity, name := range p.PersonNames {
+		if !slices.Contains(p.People, entity) || strings.TrimSpace(name) == "" || len(name) > 100 {
+			return fmt.Errorf("policy.person_names: %q must be a resident tracker with a name of 1–100 bytes", entity)
 		}
 	}
 	if p.StateEntity != "" {
@@ -306,8 +332,22 @@ func (cfg configuration) duration(name string) time.Duration {
 }
 
 func (cfg *configuration) validateAlerts() error {
-	if cfg.duration("away_seconds") == 0 || cfg.duration("all_clear_seconds") == 0 {
-		return fmt.Errorf("away_seconds and all_clear_seconds must be positive (up to seven days)")
+	awaySeconds, configured := cfg.Timers["away_seconds"]
+	if !configured || (awaySeconds != 0 && cfg.duration("away_seconds") == 0) {
+		return fmt.Errorf("away_seconds must be set to a value from zero through seven days")
+	}
+	if cfg.duration("all_clear_seconds") == 0 {
+		return fmt.Errorf("all_clear_seconds must be positive (up to seven days)")
+	}
+	if cfg.UnexpectedMotionMinSensors < 1 {
+		return fmt.Errorf("unexpected_motion_min_sensors must be at least one")
+	}
+	cfg.confirmationWindow = 30 * time.Second
+	if _, configured := cfg.Timers[unexpectedMotionWindowTimer]; configured {
+		cfg.confirmationWindow = cfg.duration(unexpectedMotionWindowTimer)
+		if cfg.confirmationWindow == 0 {
+			return fmt.Errorf("timers.%s must be positive (up to seven days)", unexpectedMotionWindowTimer)
+		}
 	}
 	l0, l1, l2, l3 := cfg.Levels["L0"], cfg.Levels["L1"], cfg.Levels["L2"], cfg.Levels["L3"]
 	_, hasL0 := cfg.Levels["L0"]

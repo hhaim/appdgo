@@ -28,32 +28,62 @@ type pathPosition struct {
 }
 
 type alarmDecision struct {
-	Level  int    `json:"level"`
-	Reason string `json:"reason"`
-	Time   string `json:"time"`
+	Level             int    `json:"level"`
+	Reason            string `json:"reason"`
+	Time              string `json:"time"`
+	confirmingSensors int
+}
+
+type motionDecision struct {
+	level, reason, zone, entity string
+	masked, fallback            bool
+	confirmingSensors           int
 }
 
 func (a *alarmApp) pirChanged(c *appdgo.AppContext, zone string, event appdgo.StateChange) {
 	now, _ := c.Now()
 	a.recordZone(c, zone, now)
 	a.evaluate(c)
-	if !a.isArmed() || !a.automaticAllowed(c) || a.alert != alertIdle ||
+	if !a.isArmed() || !a.automaticAllowed(c) ||
 		!event.Old.Usable || event.Old.Value != "off" || !event.New.Usable || event.New.Value != "on" {
 		return
 	}
-	level, reason, wasMasked := a.pathLevel(zone)
-	if !wasMasked {
-		if len(a.path) == 65 {
-			a.path = a.path[1:]
+	lane := a.motionPolicy(zone, now)
+	if !lane.armed {
+		return
+	}
+	if lane == &a.day && a.inNight(now) && a.cfg.Policy.OvernightEntry != nil {
+		a.observeEntry(now, zone)
+	}
+	if lane.alerting {
+		return
+	}
+	motion := lane.pathLevel(zone, a.modePolicy(lane))
+	motion.zone, motion.entity = zone, event.EntityID
+	if !motion.masked {
+		if len(lane.path) == 65 {
+			lane.path = lane.path[1:]
 		}
-		a.path = append(a.path, zoneMotion{Zone: zone, Time: now.Format(time.TimeOnly)})
+		lane.path = append(lane.path, zoneMotion{Zone: zone, Time: now.Format(time.TimeOnly)})
 		_ = c.Inc("motion_steps_total", 1)
 	}
-	a.decision = &alarmDecision{Level: int(level[1] - '0'), Reason: reason, Time: now.Format(time.TimeOnly)}
-	c.Log("alarm PIR motion mode=%s entity=%s zone=%s level=%s active_paths=%d reason=%s", a.mode, event.EntityID, zone, level, len(a.pathPositions), reason)
+	confirmed, dispatch := a.confirmFallback(c, lane, now, motion)
+	if !dispatch {
+		return
+	}
+	if confirmed.confirmingSensors > 1 && !motion.fallback && motion.level != "L0" {
+		a.dispatchMotion(c, lane, now, motion)
+	}
+	a.dispatchMotion(c, lane, now, confirmed)
+}
+
+func (a *alarmApp) dispatchMotion(c *appdgo.AppContext, lane *policyState, now time.Time, motion motionDecision) {
+	level, reason := motion.level, motion.reason
+	lane.decision = &alarmDecision{Level: int(level[1] - '0'), Reason: reason, Time: now.Format(time.TimeOnly), confirmingSensors: motion.confirmingSensors}
+	c.Log("alarm PIR motion mode=%s entity=%s zone=%s level=%s active_paths=%d reason=%s", lane.mode, motion.entity, motion.zone, level, len(lane.pathPositions), reason)
 	switch level {
 	case "L1", "L2":
-		a.addHistoryEvent(historyEvent{At: now, Level: a.decision.Level, Zone: zone, Entity: event.EntityID, Reason: reason})
+		a.addHistoryEvent(c, historyEvent{At: now, Policy: a.historyPolicy(lane.mode), Level: lane.decision.Level, Zone: motion.zone, Entity: motion.entity, Reason: reason})
 		prefs := a.notifySettings()
 		if (level == "L1" && !prefs.L1) || (level == "L2" && !prefs.L2) {
 			return
@@ -61,20 +91,21 @@ func (a *alarmApp) pirChanged(c *appdgo.AppContext, zone string, event appdgo.St
 		info := a.cfg.Levels[level].PageFire
 		a.routeInfo(c, appdgo.PageFireEvent{
 			EventID: rand.Text(), IncidentKey: "alarm-zone", Event: "info", Severity: info.Severity,
-			Summary: fmt.Sprintf("Alarm %s %s", a.mode, level), Details: a.alertDetails(c, reason),
+			Summary: fmt.Sprintf("Alarm %s %s", lane.mode, level), Details: a.alertDetails(c, lane, reason),
 		})
 	case "L3":
-		a.startWarning(c)
-		if a.alert == alertDelay {
+		a.clearMotionConfirmation(c, lane)
+		a.startWarning(c, lane)
+		if a.alert == alertDelay && a.alertOwner == lane {
 			reason += " · Silent delay started"
 		}
-		a.addHistoryEvent(historyEvent{At: now, Level: a.decision.Level, Zone: zone, Entity: event.EntityID, Reason: reason})
+		a.addHistoryEvent(c, historyEvent{At: now, Policy: a.historyPolicy(lane.mode), Level: lane.decision.Level, Zone: motion.zone, Entity: motion.entity, Reason: reason})
 	}
 }
 
-func (a *alarmApp) pathLevel(zone string) (level, reason string, wasMasked bool) {
-	policy := a.modePolicy()
-	wasMasked = a.maskedZones[zone]
+func (lane *policyState) pathLevel(zone string, policy modeConfig) motionDecision {
+	wasMasked := lane.maskedZones[zone]
+	var level string
 	next := make(map[pathPosition]struct{})
 	var expected []string
 	consider := func(position pathPosition) {
@@ -83,7 +114,7 @@ func (a *alarmApp) pathLevel(zone string) (level, reason string, wasMasked bool)
 		if slices.Contains(step.Zones, zone) {
 			level = max(level, step.Level)
 			for _, member := range step.Zones {
-				a.maskedZones[member] = true
+				lane.maskedZones[member] = true
 			}
 			if position.step+1 < len(path) {
 				next[pathPosition{path: position.path, step: position.step + 1}] = struct{}{}
@@ -102,34 +133,52 @@ func (a *alarmApp) pathLevel(zone string) (level, reason string, wasMasked bool)
 	for index := range policy.Paths {
 		consider(pathPosition{path: index})
 	}
-	for position := range a.pathPositions {
+	for position := range lane.pathPositions {
 		consider(position)
 	}
-	a.pathPositions = next
+	lane.pathPositions = next
 	if wasMasked {
-		return "L0", "Masked zone " + zone, true
+		return motionDecision{level: "L0", reason: "Masked zone " + zone, masked: true}
 	}
 	if level != "" {
-		return level, "Matched zone " + zone, false
+		return motionDecision{level: level, reason: "Matched zone " + zone}
 	}
+	reason := "Unexpected zone " + zone
 	if len(expected) != 0 {
 		slices.Sort(expected)
-		return policy.Default, fmt.Sprintf("Expected %s, observed %s", strings.Join(expected, " or "), zone), false
+		reason = fmt.Sprintf("Expected %s, observed %s", strings.Join(expected, " or "), zone)
 	}
-	return policy.Default, "Unexpected zone " + zone, false
+	return motionDecision{level: policy.Default, reason: reason, fallback: true}
 }
 
-func (a *alarmApp) startWarning(c *appdgo.AppContext) {
+func (a *alarmApp) motionPolicy(zone string, now time.Time) *policyState {
+	if a.cfg.Policy.OvernightEntry != nil && a.inNight(now) {
+		if a.cfg.Zones[zone].Location == "out" {
+			return &a.day
+		}
+		return &a.night
+	}
+	if a.night.armed {
+		return &a.night
+	}
+	return &a.day
+}
+
+func (a *alarmApp) startWarning(c *appdgo.AppContext, lane *policyState) {
+	if a.alert != alertIdle {
+		lane.alerting = true
+		return
+	}
 	if err := a.alertTimer.Start(c, a.cfg.delay, a.startBell); err != nil {
 		a.fail(c, "start alarm silent delay", err)
 		return
 	}
-	a.alert = alertDelay
+	a.alert, a.alertOwner, lane.alerting = alertDelay, lane, true
 	c.Log("alarm L3 silent delay started duration=%s", a.cfg.delay)
 }
 
 func (a *alarmApp) startBell(c *appdgo.AppContext) {
-	if a.alert != alertDelay || !a.isArmed() || !a.automaticAllowed(c) {
+	if a.alert != alertDelay || a.alertOwner == nil || !a.alertOwner.armed || !a.automaticAllowed(c) {
 		a.cancelWarning(c, "Bell guard no longer satisfied")
 		return
 	}
@@ -144,7 +193,7 @@ func (a *alarmApp) startBell(c *appdgo.AppContext) {
 }
 
 func (a *alarmApp) startSiren(c *appdgo.AppContext) {
-	if a.alert != alertBell || !a.isArmed() || !a.automaticAllowed(c) {
+	if a.alert != alertBell || a.alertOwner == nil || !a.alertOwner.armed || !a.automaticAllowed(c) {
 		a.cancelWarning(c, "Siren guard no longer satisfied")
 		return
 	}
@@ -169,7 +218,8 @@ func (a *alarmApp) cancelWarning(c *appdgo.AppContext, reason string) {
 	if previous != alertDelay && previous != alertBell {
 		return
 	}
-	a.alert = alertIdle
+	a.alert, a.alertOwner = alertIdle, nil
+	a.day.alerting, a.night.alerting = false, false
 	_, _ = a.alertTimer.Cancel(c)
 	_ = c.Inc("escalations_cancelled_total", 1)
 	c.Log("alarm L3 cancelled during %s reason=%s", previous, reason)
@@ -178,14 +228,26 @@ func (a *alarmApp) cancelWarning(c *appdgo.AppContext, reason string) {
 	}
 }
 
-func (a *alarmApp) clearAlert(c *appdgo.AppContext, reason string) {
+func (a *alarmApp) releaseAlert(c *appdgo.AppContext, lane *policyState, reason string) {
+	if !lane.alerting {
+		return
+	}
+	lane.alerting = false
+	if a.day.alerting {
+		a.alertOwner = &a.day
+		return
+	}
+	if a.night.alerting {
+		a.alertOwner = &a.night
+		return
+	}
 	a.cancelWarning(c, reason)
 	if a.alert != alertIncident {
 		return
 	}
-	a.alert = alertIdle
+	a.alert, a.alertOwner = alertIdle, nil
 	wasRunning, _ := a.alertTimer.Cancel(c)
-	a.incidentClearDetails = a.alertDetails(c, reason)
+	a.incidentClearDetails = a.alertDetails(c, lane, reason)
 	a.verifyOff(c, a.sirenOff, a.cfg.Policy.Outputs.Siren, wasRunning)
 }
 
@@ -258,10 +320,10 @@ func operationError(result appdgo.OperationResult) error {
 	return fmt.Errorf("%s: %s", result.Status, result.Error)
 }
 
-func (a *alarmApp) alertDetails(c *appdgo.AppContext, reason string) string {
+func (a *alarmApp) alertDetails(c *appdgo.AppContext, lane *policyState, reason string) string {
 	now, _ := c.Now()
-	path := make([]string, 0, len(a.path))
-	for _, step := range a.path {
+	path := make([]string, 0, len(lane.path))
+	for _, step := range lane.path {
 		path = append(path, fmt.Sprintf("%s %s", step.Time, step.Zone))
 	}
 	return fmt.Sprintf("%s. %s. Path: %s", now.Format(time.RFC3339), reason, strings.Join(path, " → "))
@@ -290,12 +352,13 @@ func (a *alarmApp) openIncident(c *appdgo.AppContext) {
 	if !prefs.L3 {
 		return
 	}
-	summary := fmt.Sprintf("Alarm triggered (%s)", a.mode)
-	details := a.alertDetails(c, a.decision.Reason)
+	lane := a.alertOwner
+	summary := fmt.Sprintf("Alarm triggered (%s)", lane.mode)
+	details := a.alertDetails(c, lane, lane.decision.Reason)
 	if prefs.Telegram {
 		_, _ = a.telegram(c, summary+"\n"+details)
 	}
-	if !prefs.PageFire {
+	if !prefs.PageFire || a.checkpoint.Incident != "" {
 		return
 	}
 	key := "alarm-" + rand.Text()
@@ -340,7 +403,7 @@ func (a *alarmApp) forgetIncident(c *appdgo.AppContext) {
 
 func (a *alarmApp) maybeStopIncident(c *appdgo.AppContext) {
 	key := a.checkpoint.Incident
-	if key == "" || !a.checkpointMatches() || a.isArmed() || a.incidentToStart != nil || a.incidentStartPending || a.incidentStopPending ||
+	if key == "" || !a.checkpointMatches() || a.alert != alertIdle || a.incidentToStart != nil || a.incidentStartPending || a.incidentStopPending ||
 		a.incidentStopRetry.Active() || a.incidentStopAttempts >= 3 || a.sirenOff.Active() ||
 		value(c, a.cfg.Policy.Outputs.Siren) != "off" {
 		return
