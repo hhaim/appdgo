@@ -7,17 +7,17 @@ Create **PIR timer off** (`pir-timer-off`) from App instances. It turns off one 
 | Entity to turn off | One light, switch, climate entity or group | Restart |
 | PIR sensors | Optional binary sensors or PIR groups | Restart |
 | Turn-off interval | Persisted slider, default range 15–30 min, default value 15 | Live, next interval |
-| PIR active times | Optional shared weekly schedule | Restart |
+| Timer and PIR active times | Optional shared weekly schedule | Restart |
 | Shabbat protection | Fixed on; SDK cached Hebcal flag | Automatic |
 
 ## Logic
 
-- A genuine OFF-to-active transition starts a full interval and clears the activity bit. Both old and new states must be usable; unknown/unavailable recovery and enabled climate mode changes are ignored.
-- Each individual PIR off-to-on or on-to-off transition sets the bit during a countdown if the schedule permits it. Omit the schedule to allow PIR at any time. The shared weekly schedule model checks start-inclusive/end-exclusive windows at the PIR event's time.
-- At expiry, the turn-off callback checks `ctx.IsSaturday()` once. During Shabbat it clears the bit, skips OFF and returns without rearming any timer.
-- For an active output, accepted activity starts a fresh interval even if the schedule closed since the event. A usable PIR that is still ON also starts a fresh interval if the schedule permits PIR at expiry. This protects occupancy pulses that span one or more full countdowns. When OFF is needed, the SDK verifier requests it and checks again five seconds later. Only the countdown or the verifier has an armed timer, so they never overlap.
+- A genuine OFF-to-active transition starts a full interval when the timer window is open and Shabbat is inactive. In normal operation, recovery from an unusable state and changes between enabled climate modes do not restart the timer.
+- A configured weekly window gates both the countdown and PIR activity. Closing the window or entering Shabbat cancels the countdown or pending verification and clears accumulated activity. Window openings include the start time and exclude the end time. Omit the schedule to remove the weekly gate.
+- When both gates allow operation, a window opening or Shabbat ending starts a fresh interval for an active output if there is no running cycle. An observed OFF clears the pause. If the output state is unusable at reopening, the app waits for a usable reading.
+- While a countdown is active, each PIR on or off transition sets the activity bit. At expiry, that bit or a usable PIR still ON starts another full interval. Otherwise the SDK verifier requests OFF and checks again five seconds later. The countdown and verification timers never overlap.
 - Observed OFF stops the timer immediately. Otherwise retry at five-second intervals, with one initial request and at most three retries. After the last verification, stop and log a latched error. A genuine active-to-OFF transition clears the failure.
-- Startup/reconnect starts a fresh interval if the synchronized output is active. The same Shabbat guard applies when that interval expires. Entering Shabbat never forces the device off.
+- Startup/reconnect reads the synchronized output and starts a fresh interval if it is active and both gates allow operation. Entering a blocked period leaves the output as observed.
 
 For climate, `heat`, `cool`, `heat_cool`, `auto`, `dry` and `fan_only` count as active. Lights, switches and climate entities use their domain's `turn_off` service. A `group.*` output uses `homeassistant/turn_off` and starts and confirms shutdown using the group's aggregate `on` and `off` states. [Home Assistant group behavior](https://www.home-assistant.io/integrations/group/#old-style-groups)
 
@@ -27,9 +27,9 @@ The duration slider uses the existing configuration/SQLite lifecycle. Its 15–3
 
 The app declares `appdgo.HebcalEntity` (`hebcal.hebcal`) as a read dependency, so startup waits for its usable state. The engine caches its on/off state as one Shabbat flag. `ctx.IsSaturday()` reads that flag and returns an error when calendar data is unavailable. The integration's state is authoritative, including any holidays it represents; start/end attributes are not reinterpreted by this automation.
 
-There are no app-owned Shabbat flags, calendar listeners, boundary timers, date parsing or replay events. The single turn-off callback checks the SDK flag before either extending an interval or issuing/retrying OFF. If Shabbat begins during verification, the next check stops the retry cycle without another OFF request.
+AppDGo reacts to changes in the retained Hebcal state and checks it again before countdown expiry or an OFF retry. Unknown or unavailable Hebcal state pauses an active cycle until the gate is usable again. A blocked period prevents new OFF requests. A command already submitted before the gate closed can still complete.
 
-Once skipped, no timer remains. A later calendar update alone does not restart the app; a new genuine output activation or app restart starts a new interval.
+Opening one gate while the other is blocked leaves the cycle paused. For example, if a Sunday–Friday window is closed at the end of Shabbat, an active output starts its fresh countdown on Sunday morning. A latched verification failure still requires a genuine active-to-OFF transition to clear it.
 
 The app opts into `AppSpec.ObserveUnavailable` so its verification deadline can finish even when a dependency becomes unavailable after initialization. Startup still waits for usable dependencies.
 

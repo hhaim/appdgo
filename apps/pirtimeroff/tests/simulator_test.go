@@ -46,14 +46,14 @@ func TestPIRTimerWithSimulatedHebcal(t *testing.T) {
 	sim.SetState(ctx, "hebcal.hebcal", "on")
 	testsupport.WaitFor(t, func() bool { return status().Shabbat })
 	sim.SetState(ctx, "switch.boiler", "on")
-	testsupport.WaitFor(t, func() bool { return status().Phase == "countdown" })
-	testsupport.WaitFor(t, func() bool { return status().Phase == "idle" })
+	testsupport.WaitFor(t, func() bool { return status().Phase == "paused" })
 	if s := status(); s.States[0].Value != "on" || s.Timer != nil || s.VerificationTimer != nil {
-		t.Fatal("Shabbat did not suppress OFF and timer rearming", s)
+		t.Fatal("Shabbat did not pause the shutoff", s)
 	}
 	sim.SetState(ctx, "hebcal.hebcal", "off")
-	testsupport.WaitFor(t, func() bool { return !status().Shabbat })
-	if s := status(); s.Phase != "idle" || s.Timer != nil {
-		t.Fatal("ending Shabbat restarted the timer without an output edge", s)
+	testsupport.WaitFor(t, func() bool { return status().Phase == "countdown" })
+	testsupport.WaitFor(t, func() bool { return status().Phase == "idle" })
+	if s := status(); s.States[0].Value != "off" || s.Timer != nil || s.VerificationTimer != nil {
+		t.Fatal("resumed timer did not confirm OFF", s)
 	}
 }

@@ -3,7 +3,7 @@ schema_version: 1
 label: PIR timer off
 tags: [timer, motion, automation]
 description: Turn off one light, switch, climate entity or group unless motion extends its timer interval.
-config_description: Choose one output and optional PIR sensors. Motion extends an existing interval. During Shabbat the turn-off handler skips OFF and stops the timer cycle. Otherwise shutdown is verified with at most three retries.
+config_description: Choose one output and optional PIR sensors. Motion extends the countdown. When the timer window closes or Shabbat begins, the app pauses. It starts a fresh countdown when both allow it and the output is still on. Shutdown is verified with at most three retries.
 fields:
   entity:
     type: entity
@@ -31,7 +31,7 @@ fields:
     ui: {widget: slider, step: 1, show_number_input: true, section: tunable}
   pir_schedule:
     type: Schedule@1
-    label: PIR active times
-    help: Optional weekly windows when PIR activity is accepted. Omit to allow PIR at any time. The countdown continues outside these windows. Window values are descriptive only.
+    label: Timer and PIR active times
+    help: Optional weekly windows for the countdown and PIR activity. Closing a window stops the timer. Opening a window starts a fresh countdown if the output is on and Shabbat has ended. Omit for no weekly time restriction.
     apply: restart
     ui: {widget: weekly_schedule, section: tunable}

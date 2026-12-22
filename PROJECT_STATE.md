@@ -14,9 +14,9 @@ Updated 2026-11-20. This handoff covers the PIR timer, Boiler automation, and SQ
 
 ## PIR timer off
 
-- The reference package is [apps/pirtimeroff](apps/pirtimeroff). It controls one light, switch, or climate output. On initialization, an already active output starts a fresh countdown. A usable OFF-to-active transition starts a countdown. An observed active-to-OFF transition cancels it. Recovery from an unusable state does not count as a transition.
-- An individual PIR OFF-to-ON edge during an allowed weekly window sets an activity bit. The countdown keeps running. At expiry, accepted activity starts another full interval. The app uses one timer for both countdown and OFF verification, with a bounded retry budget of three retries.
-- At expiry and on retries, `IsSaturday()` reads the SDK's cached Hebcal state. While Shabbat is active, the app skips OFF and stops the cycle. Earlier designs proposed forced OFF during Shabbat and automatic resumption at the end. The current PIR implementation supersedes those designs.
+- The reference package is [apps/pirtimeroff](apps/pirtimeroff). It controls one light, switch, climate entity or group. Startup with an active output and a usable OFF-to-active transition start a countdown inside an allowed window. An observed active-to-OFF transition cancels it.
+- PIR transitions during an active countdown set an activity bit. At expiry, accepted activity or a PIR still ON starts another full interval. The countdown and OFF verification timers never overlap. Verification has a bounded retry budget of three retries.
+- The optional weekly mask and retained Hebcal state gate the cycle. Mask closure or Shabbat cancels the countdown or verification. A fresh interval starts when both gates allow operation and the output is still active. An unavailable output defers that decision until it becomes usable.
 - The canonical checkout has the later PIR diagnostic logging changes. Logs include the app instance ID and distinguish PIR activity, actual timer restart, OFF request, observed OFF, and errors. The PIR app itself was not retrofitted with new counters. The new skill asks future app implementations to add a small set of meaningful per-instance counters.
 - Earlier simulation work verified the PIR countdown, motion extension, observed OFF, and Hebcal ON/OFF behavior. Those checks predate the Boiler tab integration.
 

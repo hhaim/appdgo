@@ -5,6 +5,15 @@ Implement the agreed first Go runtime/backend and entity-control UX. The earlier
 
 ## Follow-up tasks
 
+- [ ] Add a boiler boost before Saturday.
+- [ ] Move alarm notifications to PageFire.
+- [ ] Add Frigate support for alarm notifications.
+- [ ] Support images in PageFire notifications.
+- [ ] Change AC/light auto-off timers to stop them after one hour, all day.
+- [ ] Split YAML configuration by subject.
+- [ ] Add two more water sensors.
+- [ ] Add AC control for the bedroom.
+- [ ] When someone becomes `not_home`, send a PageFire notification and close all windows.
 - [ ] Add a watchdog that reports any operation taking more than 1 second on the G1 event loop. Treat overruns as bugs and split the work into smaller jobs when needed.
 - [ ] Add a Grafana dashboard for app counters with a tab per app type and a consistent view across all its instances; create a skill that builds one Grafana JSON dashboard and pushes it to Grafana.
 - [ ] Add an app that watches water and fire sensors and raises high-severity alerts.

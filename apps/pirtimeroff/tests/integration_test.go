@@ -89,35 +89,38 @@ func TestPIRTimerOffActivityBitAndIndividualEdges(t *testing.T) {
 	}
 }
 
-func TestPIRTimerOffScheduleOnlyMasksMotionAtExactBoundaries(t *testing.T) {
-	config := pirtimeroff.Config{Entity: "switch.room", DurationMinutes: 15, PIREntities: []string{"binary_sensor.a"}, PIRSchedule: &ada.ScheduleConfig{
-		Rules: []ada.Rule{{Start: ada.Point{Day: 1, Time: "12:00"}, End: ada.Point{Day: 1, Time: "12:10"}}},
+func TestPIRTimerOffScheduleCancelsAtNightAndRestartsInMorning(t *testing.T) {
+	config := pirtimeroff.Config{Entity: "switch.room", DurationMinutes: 68, PIREntities: []string{"binary_sensor.a"}, PIRSchedule: &ada.ScheduleConfig{
+		Rules: []ada.Rule{
+			{Start: ada.Point{Day: 1, Time: "08:00"}, End: ada.Point{Day: 1, Time: "22:00"}},
+			{Start: ada.Point{Day: 2, Time: "08:00"}, End: ada.Point{Day: 2, Time: "22:00"}},
+		},
 	}}
-	h := newPIRTimerHarness(t, time.Date(2026, 11, 22, 11, 59, 59, 0, time.UTC), config, "on", "off")
+	h := newPIRTimerHarness(t, time.Date(2026, 11, 22, 21, 59, 59, 0, time.UTC), config, "on", "off")
 	h.SetObservedState("binary_sensor.a", "on")
-	if pirStatus(t, h.Runtime).Activity {
-		t.Fatal("motion before schedule start was accepted")
+	if status := pirStatus(t, h.Runtime); status.Phase != "countdown" || !status.Activity {
+		t.Fatal("did not accept motion during the open window", status)
 	}
-	h.SetObservedState("binary_sensor.a", "off")
 	h.Advance(time.Second, true)
-	h.SetObservedState("binary_sensor.a", "on")
-	if !pirStatus(t, h.Runtime).Activity {
-		t.Fatal("motion at inclusive start was rejected")
+	if status := pirStatus(t, h.Runtime); status.Phase != "paused" || status.Timer != nil || status.Activity || status.PIRPermitted {
+		t.Fatal("closing the window did not cancel the timer and clear motion", status)
 	}
-	h.Advance(15*time.Minute, true)
-	status := pirStatus(t, h.Runtime)
-	if status.Phase != "countdown" || status.Activity || status.PIRPermitted {
-		t.Fatal("schedule closing paused the countdown or lost accepted activity", status)
+	h.SetObservedState("binary_sensor.a", "off") // Overnight motion cannot carry into the morning.
+	h.Advance(10*time.Hour-time.Second, true)
+	if status := pirStatus(t, h.Runtime); status.Phase != "paused" || status.Activity || h.HA.ServiceCount.Load() != 0 {
+		t.Fatal("the masked cycle ran overnight", status)
 	}
-	h.SetObservedState("binary_sensor.a", "off")
-	h.SetObservedState("binary_sensor.a", "on")
-	if pirStatus(t, h.Runtime).Activity {
-		t.Fatal("motion outside schedule was accepted")
+	h.Advance(time.Second, true)
+	deadline := time.Date(2026, 11, 23, 9, 8, 0, 0, time.UTC)
+	if status := pirStatus(t, h.Runtime); status.Phase != "countdown" || status.Timer == nil || !status.Timer.Deadline.Equal(deadline) || status.Activity || !status.PIRPermitted {
+		t.Fatal("opening the window did not start a fresh 68-minute interval", status)
 	}
-	h.Advance(15*time.Minute+200*time.Millisecond, true)
+	h.Advance(68*time.Minute+200*time.Millisecond, true)
+	h.RequireService("switch", "turn_off", config.Entity)
+	h.WaitForState(config.Entity, "off")
 	waitPIRPhase(t, h.Runtime, "idle")
 	if h.HA.ServiceCount.Load() != 1 {
-		t.Fatal("auto-off did not run outside the PIR window")
+		t.Fatal("expected one OFF request in the morning")
 	}
 }
 
@@ -248,25 +251,83 @@ func TestPIRTimerOffUnavailableStateDoesNotBypassRetryLimit(t *testing.T) {
 	}
 }
 
-func TestPIRTimerOffShabbatSkipsOffAndRearming(t *testing.T) {
+func TestPIRTimerOffResumesAfterShabbatWithOutputStillActive(t *testing.T) {
 	config := pirtimeroff.Config{Entity: "climate.room", DurationMinutes: 15, PIREntities: []string{"binary_sensor.a"}}
-	h := newPIRTimerHarness(t, time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC), config, "cool", "on")
+	start := time.Date(2026, 12, 18, 17, 11, 0, 0, time.UTC)
+	h := newPIRTimerHarness(t, start, config, "off", "on")
 	if !pirStatus(t, h.Runtime).Shabbat {
 		t.Fatal("SDK did not load the retained Shabbat flag")
 	}
+	h.SetObservedState(config.Entity, "auto")
 	h.SetObservedState("binary_sensor.a", "on")
 	h.Advance(15*time.Minute+200*time.Millisecond, true)
 	status := pirStatus(t, h.Runtime)
-	if status.Timer != nil || status.VerificationTimer != nil || status.Activity || status.Phase != "idle" || h.HA.ServiceCount.Load() != 0 {
-		t.Fatal("Shabbat did not skip OFF and timer rearming", status)
+	if status.Timer != nil || status.VerificationTimer != nil || status.Activity || status.Phase != "paused" || h.HA.ServiceCount.Load() != 0 {
+		t.Fatal("expected a pause with no OFF request or timer during Shabbat", status)
 	}
+	h.SetObservedState("binary_sensor.a", "off")
+	h.SetObservedState(config.Entity, "heat")
+	h.Advance(24*time.Hour-15*time.Minute-200*time.Millisecond, true)
 	h.SetObservedState(appdgo.HebcalEntity, "off")
-	h.Advance(31*time.Minute, true)
-	if h.HA.ServiceCount.Load() != 0 || pirStatus(t, h.Runtime).Timer != nil {
-		t.Fatal("calendar update restarted automation")
+	status = pirStatus(t, h.Runtime)
+	if status.Phase != "countdown" || status.Activity || status.Timer == nil || !status.Timer.Deadline.Equal(start.Add(24*time.Hour+15*time.Minute)) {
+		t.Fatal("Shabbat end did not start a full countdown for the active AC", status)
 	}
+	h.Advance(14*time.Minute, true)
+	if h.HA.ServiceCount.Load() != 0 {
+		t.Fatal("sent OFF before the fresh countdown expired")
+	}
+	h.Advance(time.Minute+200*time.Millisecond, true)
+	h.RequireService("climate", "turn_off", config.Entity)
+	h.WaitForState(config.Entity, "off")
+	waitPIRPhase(t, h.Runtime, "idle")
 	if h.HA.FireCount.Load() != 0 {
 		t.Fatal("published a synthetic event")
+	}
+}
+
+func TestPIRTimerOffWaitsForSundayWindowAfterShabbat(t *testing.T) {
+	config := pirtimeroff.Config{Entity: "climate.room", DurationMinutes: 68, PIRSchedule: &ada.ScheduleConfig{
+		Rules: []ada.Rule{
+			{Start: ada.Point{Day: 6, Time: "08:00"}, End: ada.Point{Day: 6, Time: "22:00"}},
+			{Start: ada.Point{Day: 1, Time: "08:00"}, End: ada.Point{Day: 1, Time: "22:00"}},
+		},
+	}}
+	start := time.Date(2026, 12, 18, 19, 11, 0, 0, time.UTC)
+	h := newPIRTimerHarness(t, start, config, "auto", "on")
+	saturdayEnd := time.Date(2026, 12, 19, 17, 29, 0, 0, time.UTC)
+	h.Advance(saturdayEnd.Sub(start), true)
+	h.SetObservedState(appdgo.HebcalEntity, "off")
+	if status := pirStatus(t, h.Runtime); status.Shabbat || status.Phase != "paused" || status.Timer != nil {
+		t.Fatal("Shabbat end resumed the timer with the window closed", status)
+	}
+	sundayOpen := time.Date(2026, 12, 20, 8, 0, 0, 0, time.UTC)
+	h.Advance(sundayOpen.Sub(saturdayEnd), true)
+	if status := pirStatus(t, h.Runtime); status.Phase != "countdown" || status.Timer == nil || !status.Timer.Deadline.Equal(sundayOpen.Add(68*time.Minute)) || h.HA.ServiceCount.Load() != 0 {
+		t.Fatal("the Sunday window did not resume the still-active AC", status)
+	}
+	h.Advance(68*time.Minute+200*time.Millisecond, true)
+	h.RequireService("climate", "turn_off", config.Entity)
+	h.WaitForState(config.Entity, "off")
+}
+
+func TestPIRTimerOffResumeWaitsForUsableStates(t *testing.T) {
+	for _, next := range []struct{ state, phase string }{{"on", "countdown"}, {"off", "idle"}} {
+		t.Run(next.state, func(t *testing.T) {
+			config := pirtimeroff.Config{Entity: "switch.room", DurationMinutes: 15}
+			h := newPIRTimerHarness(t, time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC), config, "on", "on")
+			h.Advance(15*time.Minute+200*time.Millisecond, true)
+			h.SetObservedState(config.Entity, "unavailable")
+			h.SetObservedState(appdgo.HebcalEntity, "unavailable")
+			h.SetObservedState(appdgo.HebcalEntity, "off")
+			if status := pirStatus(t, h.Runtime); status.Phase != "paused" || status.Timer != nil {
+				t.Fatal("resumed without a usable output state", status)
+			}
+			h.SetObservedState(config.Entity, next.state)
+			if status := pirStatus(t, h.Runtime); status.Phase != next.phase || (status.Timer != nil) != (next.phase == "countdown") || h.HA.ServiceCount.Load() != 0 {
+				t.Fatal("did not reconcile the recovered output", status)
+			}
+		})
 	}
 }
 
@@ -279,8 +340,19 @@ func TestPIRTimerOffShabbatStopsVerification(t *testing.T) {
 	h.SetObservedState(appdgo.HebcalEntity, "on")
 	h.Advance(6*time.Second, true)
 	status := pirStatus(t, h.Runtime)
-	if h.HA.ServiceCount.Load() != 1 || status.VerificationTimer != nil || status.Timer != nil || status.LastError != "" {
+	if h.HA.ServiceCount.Load() != 1 || status.Phase != "paused" || status.VerificationTimer != nil || status.Timer != nil || status.LastError != "" {
 		t.Fatal("retry continued into Shabbat", status)
+	}
+	h.HA.HoldServiceState.Store(false)
+	h.SetObservedState(appdgo.HebcalEntity, "off")
+	if status := pirStatus(t, h.Runtime); status.Phase != "countdown" || status.Timer == nil || status.VerificationTimer != nil || h.HA.ServiceCount.Load() != 1 {
+		t.Fatal("Shabbat end did not start a fresh countdown after interrupted verification", status)
+	}
+	h.Advance(15*time.Minute+200*time.Millisecond, true)
+	h.WaitForState(config.Entity, "off")
+	waitPIRPhase(t, h.Runtime, "idle")
+	if h.HA.ServiceCount.Load() != 2 {
+		t.Fatal("resumed countdown did not turn the switch off")
 	}
 }
 
