@@ -957,3 +957,32 @@ instances:
           - name: a
             cool: {midpoint: 24, half_band: 0.5, setpoint: 22}
             heat: {midpoint: 20.5, half_band: 0.5, setpoint: 23}
+
+    # Close the shutters and switch off selected AC and lights when the day alarm arms, outside Hebcal periods.
+    - id: day-armed-shutdown
+      name: Day Armed Shutdown
+      type: binary-state-actions
+      enabled: true
+      schema_version: 1
+      config:
+        trigger_entity: binary_sensor.appd_home_alarm_review_day_armed
+        transition: off_to_on
+        pause_for_hebcal: true
+        turn_off_entities:
+          - input_boolean.ac1_input
+          - input_boolean.ac2_input
+          - input_boolean.base_ac_input
+          - switch.ac1
+          - climate.150633095197966_climate
+          - climate.150633095226767_climate
+          - climate.150633095740830_climate
+          - climate.151732606823085_climate
+          - group.lamps_r0
+          - group.base_light
+          - switch.neta_light
+        turn_on_entities:
+          - group.shutter_r0
+        notify_if:
+          entity_id: group.shutter_r0
+          state: "off"
+          message: House was left with the shutters open.

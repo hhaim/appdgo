@@ -1,0 +1,61 @@
+id: binary-state-actions
+schema_version: 1
+label: Binary state actions
+tags: [events, automation]
+description: Turn selected Home Assistant entities on or off when an input changes between off and on.
+config_description: Select one input and a transition. Both ordered entity lists run on each matching transition. Changes require an app restart.
+fields:
+  trigger_entity:
+    type: entity
+    required: true
+    label: Trigger entity
+    help: Home Assistant entity with on and off states.
+    ui: {widget: entity_picker}
+    apply: restart
+  transition:
+    type: select
+    required: true
+    label: Input transition
+    help: Choose off to on, on to off, or either direction.
+    options: [off_to_on, on_to_off, any]
+    apply: restart
+  turn_off_entities:
+    type: entity_list
+    label: Entities to turn off
+    help: OFF requests are submitted in list order, followed by ON requests.
+    ui: {widget: entity_multi_picker}
+    apply: restart
+  turn_on_entities:
+    type: entity_list
+    label: Entities to turn on
+    help: ON requests are submitted in list order after the OFF requests.
+    ui: {widget: entity_multi_picker}
+    apply: restart
+  pause_for_hebcal:
+    type: boolean
+    label: Pause during Hebcal periods
+    help: Skip actions during an active Hebcal period or while the calendar state is unavailable.
+    default: true
+    apply: restart
+  notify_if:
+    type: object
+    label: Conditional notification
+    help: Send a Home Assistant notification if the entity has the expected state before commands are submitted.
+    apply: restart
+    fields:
+      entity_id:
+        type: entity
+        required: true
+        label: Entity to check
+        help: Read this entity before sending any ON or OFF requests.
+        ui: {widget: entity_picker}
+      state:
+        type: string
+        required: true
+        label: Expected state
+        help: Exact Home Assistant state, such as off.
+      message:
+        type: string
+        required: true
+        label: Notification message
+        help: Message sent through the Home Assistant notification service.
