@@ -26,6 +26,7 @@ async function setup(t,{trackedEntities=[],appEntities,entityDomains,backupReque
   const console=new VirtualConsole();console.on('jsdomError',error=>errors.push(error));
   const dom=new JSDOM(fs.readFileSync(path.join(assets,'index.html'),'utf8'),{url:`http://localhost:8080/${view?`?view=${view}`:''}`,runScripts:'outside-only',virtualConsole:console});
   const w=dom.window,d=w.document;
+  let frigate={revision:0,url:'',telegram_chat_id:'',telegram_bot_token_configured:false};
   w.structuredClone=copy;w.HTMLElement.prototype.scrollIntoView=()=>{};w.confirm=()=>true;
   w.setInterval=fn=>{polls.push(fn);return polls.length;};
   const snapshot=()=>({settings:{revision:1,hass_url:'http://localhost:18123',timezone:'UTC'},status:{phase:'ready',ready:true,active_timers:activeTimers,local_time:'2026-11-20T10:00:00Z',...runtimeStatus},entities:trackedEntities,app_entities:appEntities,timers:[],operations,apps:instances.map(instance=>({id:instance.id,title:instance.name,enabled:instance.enabled,ready:instance.enabled,revision:instance.revision,applied_revision:instance.enabled?instance.revision:0}))});
@@ -49,10 +50,18 @@ async function setup(t,{trackedEntities=[],appEntities,entityDomains,backupReque
       else if(url==='/api/app-instances')result=instances;
       else if(url==='/api/dashboards')result={revision:'',entries:[]};
       else if(url==='/api/settings/pagefire')result={revision:0,url:'',enabled:false,key_configured:false};
+      else if(url==='/api/settings/frigate')result=frigate;
       else throw new Error(`Unexpected GET ${url}`);
     }else{
       writes.push({url,method,body:copy(body)});
       if(url.endsWith('/restart'))result={status:'completed'};
+      else if(method==='POST'&&url==='/api/settings/frigate/test')result={status:'completed'};
+      else if(method==='PUT'&&url==='/api/settings/frigate'){
+        assert.equal(body.expected_revision,frigate.revision);
+        frigate={revision:frigate.revision+1,url:body.url,telegram_chat_id:body.telegram_chat_id,
+          telegram_bot_token_configured:body.telegram_bot_token===undefined?frigate.telegram_bot_token_configured:!!body.telegram_bot_token};
+        result={status:'completed'};
+      }
       else if(method==='POST'&&url==='/api/entities'){trackedEntities.push({entity_id:body.entity_id,name:body.name,state:{usable:false,value:''}});result={status:'completed'};}
       else if(method==='POST'&&url==='/api/app-instances'){
         if(instances.some(instance=>instance.id===body.id))return {ok:false,status:409,json:async()=>({error:`Instance ID "${body.id}" already exists. Choose a different ID or edit the existing instance.`})};
@@ -82,6 +91,22 @@ test('dashboard shows the runtime timer count without manual turn-offs',async t=
   const {get}=await setup(t,{activeTimers:1,view:'entities'});
   assert.equal(get('timer-count').textContent,'1');
   assert.match(get('timer-list').textContent,/No scheduled turn-offs/);
+});
+
+test('Frigate Settings can test a draft and save a write-only Telegram token',async t=>{
+  const {d,get,input,writes}=await setup(t,{view:'settings'});
+  assert.equal(get('test-frigate').disabled,true);
+  input('frigate-url','http://frigate:5000');
+  input('frigate-telegram-chat','-123456');
+  input('frigate-telegram-token','12345:mock-token');
+  get('test-frigate').click();
+  await settle();
+  assert.deepEqual(writes[0],{url:'/api/settings/frigate/test',method:'POST',body:{url:'http://frigate:5000'}});
+  d.querySelector('#frigate-form button[type=submit]').click();
+  await settle();
+  assert.deepEqual(writes[1].body,{url:'http://frigate:5000',expected_revision:0,telegram_chat_id:'-123456',telegram_bot_token:'12345:mock-token'});
+  assert.equal(get('frigate-telegram-token').value,'');
+  assert.match(get('frigate-telegram-token').placeholder,/Saved token/);
 });
 
 test('Dashboards is first in both menus and opens at the root URL',async t=>{

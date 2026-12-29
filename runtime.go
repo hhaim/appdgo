@@ -150,6 +150,9 @@ type Runtime struct {
 	instanceErrors    map[string]string
 	instancePending   map[string]bool
 	pagefire          model.PageFireSettings
+	frigate           model.FrigateSettings
+	frigateJobs       chan frigateNotificationJob
+	frigateTesting    bool
 	mqttSettings      model.MQTTSettings
 	mqttStatus        mqttpublish.Status
 	mqttBatchTimer    timerRecord
@@ -164,9 +167,10 @@ type Runtime struct {
 	sessionContext    context.Context
 }
 type probeResult struct {
-	id   string
-	err  error
-	mqtt bool
+	id      string
+	err     error
+	mqtt    bool
+	frigate bool
 }
 
 func New(databasePath string) (*Runtime, error) {
@@ -218,6 +222,12 @@ func NewWithBackup(databasePath, backupDir, profile string) (*Runtime, error) {
 	}
 	r.historyDirty = make(map[string]bool)
 	r.pagefire = pagefire
+	r.frigate, err = store.LoadFrigate()
+	if err != nil {
+		store.Close()
+		return nil, err
+	}
+	r.frigateJobs = make(chan frigateNotificationJob, 4)
 	r.mqttSettings, err = store.LoadMQTT()
 	if err != nil {
 		store.Close()
@@ -266,6 +276,13 @@ func (r *Runtime) Run(ctx context.Context) {
 		defer r.networkWorkers.Done()
 		runNotifications(ctx, r.notifyJobs, r.notifyResults, r.notifyEpochs, r.serviceNotifyJobs)
 	}()
+	for range 2 {
+		r.networkWorkers.Add(1)
+		go func() {
+			defer r.networkWorkers.Done()
+			runFrigateNotifications(ctx, r.frigateJobs, r.notifyResults)
+		}()
+	}
 	r.networkWorkers.Add(1)
 	go func() {
 		defer r.networkWorkers.Done()
@@ -374,9 +391,12 @@ func (r *Runtime) handleDBResult(result storage.Result) {
 }
 
 func (r *Runtime) handleProbeResult(result probeResult) {
-	if result.mqtt {
+	switch {
+	case result.frigate:
+		r.frigateTesting = false
+	case result.mqtt:
 		r.mqttProbeRunning = false
-	} else {
+	default:
 		r.probeRunning = false
 	}
 	if result.err != nil {
@@ -414,6 +434,9 @@ func (r *Runtime) redact(s string) string {
 	}
 	if r.pagefire.Key != "" {
 		s = strings.ReplaceAll(s, r.pagefire.Key, "[redacted]")
+	}
+	if r.frigate.TelegramToken != "" {
+		s = strings.ReplaceAll(s, r.frigate.TelegramToken, "[redacted]")
 	}
 	if r.mqttSettings.Password != "" {
 		s = strings.ReplaceAll(s, r.mqttSettings.Password, "[redacted]")

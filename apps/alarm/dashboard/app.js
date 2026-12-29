@@ -319,8 +319,8 @@
     return data;
   }
 
-  async function waitForOperation(id, success) {
-    for (let attempt = 0; attempt < 60; attempt++) {
+  async function waitForOperation(id, success, attempts = 60) {
+    for (let attempt = 0; attempt < attempts; attempt++) {
       const state = await requestJSON(`/api/operations/${encodeURIComponent(id)}`);
       if (state.finished_at) {
         if (state.status !== success) throw new Error(state.error || "The request failed.");
@@ -379,7 +379,8 @@
           method: "POST",
           headers: { "X-AppDGo": "1" },
         });
-        await waitForOperation(operation.operation_id, "acknowledged");
+        await waitForOperation(operation.operation_id, "acknowledged", channel === "image" ? 125 : 60);
+        if (channel === "image") return "PageFire accepted the Frigate test image.";
         return channel === "telegram" ? "Home Assistant acknowledged the Telegram test." : "PageFire accepted the test notification.";
       });
     });

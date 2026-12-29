@@ -89,10 +89,15 @@ func (a *alarmApp) dispatchMotion(c *appdgo.AppContext, lane *policyState, now t
 			return
 		}
 		info := a.cfg.Levels[level].PageFire
-		a.routeInfo(c, appdgo.PageFireEvent{
+		event := appdgo.PageFireEvent{
 			EventID: rand.Text(), IncidentKey: "alarm-zone", Event: "info", Severity: info.Severity,
 			Summary: fmt.Sprintf("Alarm %s %s", lane.mode, level), Details: a.alertDetails(c, lane, reason),
-		})
+		}
+		if level == "L2" {
+			_, _ = a.snapshotNotice(c, event, prefs, nil)
+		} else {
+			a.routeInfo(c, event)
+		}
 	case "L3":
 		a.clearMotionConfirmation(c, lane)
 		a.startWarning(c, lane)
@@ -355,10 +360,12 @@ func (a *alarmApp) openIncident(c *appdgo.AppContext) {
 	lane := a.alertOwner
 	summary := fmt.Sprintf("Alarm triggered (%s)", lane.mode)
 	details := a.alertDetails(c, lane, lane.decision.Reason)
-	if prefs.Telegram {
-		_, _ = a.telegram(c, summary+"\n"+details)
-	}
 	if !prefs.PageFire || a.checkpoint.Incident != "" {
+		if prefs.Telegram {
+			_, _ = a.snapshotNotice(c, appdgo.PageFireEvent{
+				IncidentKey: "alarm", Event: "info", Severity: "high", Summary: summary, Details: details,
+			}, notificationSettings{Telegram: true}, nil)
+		}
 		return
 	}
 	key := "alarm-" + rand.Text()
@@ -381,9 +388,10 @@ func (a *alarmApp) sendPendingIncident(c *appdgo.AppContext) {
 		a.forgetIncident(c)
 		return
 	}
-	_, err := a.pageFire(c, event, func(c *appdgo.AppContext, result appdgo.OperationResult) {
+	prefs := notificationSettings{PageFire: true, Telegram: a.notifySettings().Telegram}
+	_, err := a.snapshotNotice(c, event, prefs, func(c *appdgo.AppContext, result appdgo.OperationResult) {
 		a.incidentStartPending = false
-		if result.Status == "failed" {
+		if result.Status == "failed" || result.Status == "cancelled" {
 			a.forgetIncident(c)
 			return
 		}
@@ -437,8 +445,14 @@ func (a *alarmApp) retryIncidentStop(c *appdgo.AppContext) {
 }
 
 func (a *alarmApp) pageFire(c *appdgo.AppContext, event appdgo.PageFireEvent, done appdgo.Completion) (appdgo.OperationHandle, error) {
+	return a.observePageFire(c, event, done, func(callback appdgo.Completion) (appdgo.OperationHandle, error) {
+		return c.NotifyPageFire(event, callback)
+	})
+}
+
+func (a *alarmApp) observePageFire(c *appdgo.AppContext, event appdgo.PageFireEvent, done appdgo.Completion, send func(appdgo.Completion) (appdgo.OperationHandle, error)) (appdgo.OperationHandle, error) {
 	label := "alarm PageFire " + event.Event + " " + event.IncidentKey
-	id, err := c.NotifyPageFire(event, func(c *appdgo.AppContext, result appdgo.OperationResult) {
+	id, err := send(func(c *appdgo.AppContext, result appdgo.OperationResult) {
 		if result.Status == "acknowledged" {
 			c.Log("%s acknowledged", label)
 			if event.Event == "info" {

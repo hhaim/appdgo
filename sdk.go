@@ -94,6 +94,8 @@ type appInstance struct {
 	dynamicCounters   *counters.CounterDb
 	counts            map[string]*counters.CounterRec
 	published         map[string]*mqttpublish.Entity
+	frigateContext    context.Context
+	cancelFrigate     context.CancelFunc
 }
 type listener struct {
 	spec       StateSpec
@@ -449,9 +451,14 @@ func (r *Runtime) firstUnavailableReadDependency(a *appInstance) string {
 	return ""
 }
 func (r *Runtime) removeOwned(owner string) {
-	if a := r.apps[owner]; a != nil && len(a.spec.published) != 0 {
-		a.published = nil
-		r.scheduleMQTTBatch()
+	if a := r.apps[owner]; a != nil {
+		if len(a.spec.published) != 0 {
+			a.published = nil
+			r.scheduleMQTTBatch()
+		}
+		if a.cancelFrigate != nil {
+			a.cancelFrigate()
+		}
 	}
 	for handle, registration := range r.schedules {
 		if registration.owner == owner {

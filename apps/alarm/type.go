@@ -54,8 +54,17 @@ func configuredSpec(id string, cfg configuration) appdgo.AppSpec {
 		historySources = append(historySources, "", zone)
 		historySources = append(historySources, cfg.Zones[zone].PIRs...)
 	}
+	published := []appdgo.PublishedEntitySpec{
+		{Key: "day_armed", Component: "binary_sensor", Name: "Alarm Day Armed"},
+		{Key: "night_armed", Component: "binary_sensor", Name: "Alarm Night Armed"},
+	}
+	if id == "home-alarm" {
+		for i := range published {
+			published[i].EntityID = "binary_sensor.appd_alarm_" + published[i].Key
+		}
+	}
 	return appdgo.AppSpec{
-		ID: id, ReadDependencies: cfg.entities,
+		ID: id, ReadDependencies: cfg.entities, PublishedEntities: published,
 		AllowUnavailableInputs: true,
 		Initialize:             a.initialize, HTTP: a.handleHTTP, PrepareConfig: a.prepareConfig,
 		DashboardHistory: &appdgo.DashboardHistory{

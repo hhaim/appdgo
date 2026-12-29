@@ -6,6 +6,8 @@ import (
 	"appdgo/internal/testsupport"
 	"database/sql"
 	"encoding/json"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -40,8 +42,14 @@ type status struct {
 type scenario struct {
 	*testsupport.SystemHarness
 	notices <-chan appdgo.PageFireEvent
+	photos  <-chan alarmPhotoNotice
 	dbPath  string
 	stop    func()
+}
+
+type alarmPhotoNotice struct {
+	event appdgo.PageFireEvent
+	jpeg  []byte
 }
 
 func date(t *testing.T, hour, minute, second int) time.Time {
@@ -114,15 +122,38 @@ func newScenario(t *testing.T, start time.Time, edit func(map[string]any)) *scen
 	ha.SetAttributes(resident, map[string]any{"friendly_name": "Alex Example"})
 	ha.SetAttributes(remaining, map[string]any{"friendly_name": "Casey Example"})
 	notices := make(chan appdgo.PageFireEvent, 32)
+	photos := make(chan alarmPhotoNotice, 32)
 	pageFire := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var event appdgo.PageFireEvent
-		if err := json.NewDecoder(r.Body).Decode(&event); err != nil {
+		var photo []byte
+		var err error
+		if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data;") {
+			err = r.ParseMultipartForm(6 << 20)
+			if err == nil {
+				defer r.MultipartForm.RemoveAll()
+				err = json.Unmarshal([]byte(r.FormValue("event")), &event)
+			}
+			if err == nil {
+				var file multipart.File
+				file, _, err = r.FormFile("image")
+				if err == nil {
+					defer file.Close()
+					photo, err = io.ReadAll(file)
+				}
+			}
+		} else {
+			err = json.NewDecoder(r.Body).Decode(&event)
+		}
+		if err != nil {
 			t.Error(err)
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
 		if strings.HasPrefix(event.IncidentKey, instance+"/") {
 			notices <- event
+			if photo != nil {
+				photos <- alarmPhotoNotice{event, photo}
+			}
 		}
 		_ = json.NewEncoder(w).Encode(map[string]string{"event_id": event.EventID, "status": "applied"})
 	}))
@@ -148,7 +179,7 @@ func newScenario(t *testing.T, start time.Time, edit func(map[string]any)) *scen
 	testsupport.Configure(t, r, ha)
 	testsupport.WaitAppReady(t, r, instance)
 	h.SuspendKeepalive()
-	s := &scenario{SystemHarness: h, notices: notices, dbPath: dbPath, stop: stop}
+	s := &scenario{SystemHarness: h, notices: notices, photos: photos, dbPath: dbPath, stop: stop}
 	s.waitCheckpoint(t, func(raw string) bool { return raw == "{}" })
 	s.waitStartup(t)
 	return s

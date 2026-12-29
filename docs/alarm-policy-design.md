@@ -80,6 +80,8 @@ The dashboard offers five live switches. **L1**, **L2**, and **L3** control aler
 
 **Test Telegram** and **Test PageFire** each send one labeled test message while the alarm is disarmed, including while masked. These actions work independently of the switches. Telegram uses the Home Assistant `notify.send_message` action with `policy.telegram_notify_entity`. The alarm renders format-sensitive punctuation as literal text for the notifier's configured Markdown mode. The Telegram test includes a sample arm message. PageFire uses the AppDGo PageFire settings. The dashboard reports Home Assistant acknowledgement or PageFire ingestion acceptance.
 
+**Test Image** sends one PageFire test alert with the newest saved Frigate `person` snapshot from the last 24 hours across all cameras. Use it while the alarm is disarmed to check that Frigate lookup and JPEG delivery work. If the worker cannot find or retrieve a snapshot, the dashboard shows the error.
+
 Save `config.notifications` to set the initial switches for an instance. A notification test can start with all five off.
 
 ```yaml
@@ -93,6 +95,8 @@ notifications:
 
 Older configurations without `notifications` retain their existing defaults, including `policy.pagefire_on_state_change`. The first dashboard save takes over routing and applies both destinations to mode changes. Notification controls govern delivery. L3 still runs its configured bell and siren sequence, and PageFire incidents already opened still close using their original incident ID.
 
+**L2 motion alerts and confirmed L3 incidents** share the SDK's Frigate snapshot worker. Set the Frigate base URL under **Settings → Frigate** and enable the desired alarm notification destinations. The worker sends each saved `person` snapshot from all Frigate cameras in the preceding ten minutes. Each alert runs its own lookup, so a photo can accompany both L2 and L3. Enable the Pushover plugin in PageFire for iPhone delivery and configure a bot token and chat ID in Frigate settings for direct Telegram photos. PageFire sends one JPEG per notification. L3 opens one emergency incident, and any additional photographs are ordinary info notifications. Alarm decisions and output changes proceed while the worker looks up and delivers photos.
+
 | Transition | Default reason | Resident to report |
 | --- | --- | --- |
 | `Disarmed → Armed_day` | Household away and PIRs clear | Last resident to leave, if confirmed for the current away period |
@@ -102,6 +106,10 @@ Older configurations without `notifications` retain their existing defaults, inc
 | Either armed mode → masked | Manual mask applied | None for a mask |
 
 For either arming mode, correlate the individual `home → not_home` edge with the household departure that began the current away period. Retain that attribution through the arming delay and clear it when the household returns or its presence becomes unusable. For any disarm triggered by `household_arrived`, use the individual `not_home → home` edge associated with that household arrival. Use the resident's Home Assistant display name in the event. The household and resident edges must be observed within five seconds of each other. If the household reports arrival first and all resident trackers still report away, the alarm disarms immediately and allows up to five seconds for the matching resident edge before sending PageFire. If the trackers are unavailable, recover without a confirmed edge, or leave the order ambiguous, send the event without a resident. Notification admission or delivery does not affect the alarm transition.
+
+### MQTT armed states
+
+With **Settings → MQTT** enabled, the `home-alarm` instance publishes `binary_sensor.appd_alarm_day_armed` and `binary_sensor.appd_alarm_night_armed`. Each is `on` when its own policy is armed and `off` when disarmed. The two states can be `on` simultaneously. Other instance IDs use the standard `binary_sensor.appd_<instance>_day_armed` and `binary_sensor.appd_<instance>_night_armed` names.
 
 ## Day and night paths
 

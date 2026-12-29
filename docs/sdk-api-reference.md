@@ -225,6 +225,17 @@ operation, err = c.NotifyPageFire(appdgo.PageFireEvent{
 
 In **Settings → PageFire notifications**, enable notifications and save the PageFire base URL and event ingestion key. Calls submit directly to PageFire using these shared settings. Pass `nil` if you do not need a completion callback. Completion reports PageFire ingestion, which is separate from delivery to the recipient.
 
+```go
+operation, telegramQueued, err := c.NotifyWithFrigateSnapshots(appdgo.FrigateNotification{
+    Event: appdgo.PageFireEvent{IncidentKey: "motion", Event: "info", Summary: "Unexpected motion"},
+    PageFire: true, Telegram: true,
+}, 10*time.Minute, done)
+```
+
+`NotifyWithFrigateSnapshots` returns immediately. A bounded worker searches every Frigate camera for completed `person` events with saved JPEGs within the lookback window. It sends snapshots newest first and includes the camera name and event time. The primary PageFire event carries the first available JPEG. Additional images use low-severity `info` events on the same incident key. Completion reports the primary PageFire receipt and lets the app continue its incident lifecycle while additional photos are sent. In Telegram-only mode, completion reports the bot delivery result.
+
+In **Settings → Frigate**, save the Frigate base URL as reached from AppDGo. Enable Telegram photo delivery by saving a Telegram chat ID and bot token there. `telegramQueued` tells the caller whether the worker owns Telegram delivery. A caller can use its existing text route when the flag is false. The PageFire worker sends a text alert if the first photo takes longer than two seconds to arrive. Later photos can go out as follow-ups. A blank Frigate URL or a full snapshot queue uses the text notification path.
+
 ## 10. Counters and Grafana
 
 ```go

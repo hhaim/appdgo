@@ -17,6 +17,7 @@ const views={
 };
 let snapshot, initialized=false, dirty=false, polling=false, pendingSettings=false, formRevision=0;
 let mqttRevision=0, mqttDirty=false, mqttBusy=false;
+let frigateRevision=0, frigateDirty=false, frigateBusy=false;
 const busyEntities=new Set();
 
 api("/api/profile").then(value=>{
@@ -37,6 +38,7 @@ function showView(view) {
   $("page-name").textContent=$("page-title").textContent=title;
   $("page-description").textContent=description;
   if(view==="dashboards") window.loadDashboards?.();
+  if(view==="settings") loadFrigate();
 }
 async function api(path,method="GET",body,contentType="application/json") {
   const response=await fetch(path,{method,headers:{"Content-Type":contentType,"X-AppdGo":"1"},body:contentType==="application/json"?JSON.stringify(body):body});
@@ -167,6 +169,58 @@ async function refresh() {
   if(polling) return; polling=true;
   try { snapshot=await api("/api/snapshot"); render(); } catch(err) { $("header-status").textContent="Service unavailable"; notice(err.message,true); } finally { polling=false; }
 }
+async function loadFrigate() {
+  if (!$('frigate-form') || frigateDirty || frigateBusy) return;
+  try {
+    const view=await api('/api/settings/frigate');
+    if (frigateDirty || frigateBusy) return;
+    frigateRevision=view.revision;
+    $('frigate-url').value=view.url;
+    $('frigate-telegram-chat').value=view.telegram_chat_id;
+    $('frigate-telegram-token').placeholder=view.telegram_bot_token_configured ? 'Saved token · enter only to replace' : 'Bot token';
+    $('frigate-clear-label').hidden=!view.telegram_bot_token_configured;
+    $('test-frigate').disabled=!view.url;
+  } catch (err) { notice(err.message,true); }
+}
+async function submitFrigate(test) {
+  const form=$('frigate-form');
+  if (frigateBusy || !form.reportValidity()) return;
+  const input={url:$('frigate-url').value.trim()};
+  if (test && !input.url) return;
+  if (!test) {
+    input.expected_revision=frigateRevision;
+    input.telegram_chat_id=$('frigate-telegram-chat').value.trim();
+    if ($('frigate-clear').checked) input.telegram_bot_token='';
+    else if ($('frigate-telegram-token').value) input.telegram_bot_token=$('frigate-telegram-token').value;
+  }
+  frigateBusy=true;
+  for (const field of form.elements) field.disabled=true;
+  try {
+    const op=await command(test ? '/api/settings/frigate/test' : '/api/settings/frigate', test ? 'POST' : 'PUT', input);
+    if (op.status==='pending') notice('Frigate operation is still pending. Check recent activity.');
+    else if (test) notice('Frigate connection test passed.');
+    else {
+      frigateDirty=false;
+      $('frigate-telegram-token').value='';
+      $('frigate-clear').checked=false;
+      notice('Frigate settings saved.');
+    }
+  } catch (err) { notice(err.message,true); }
+  finally {
+    frigateBusy=false;
+    for (const field of form.elements) field.disabled=false;
+    $('test-frigate').disabled=!$('frigate-url').value.trim();
+    await loadFrigate();
+  }
+}
+$('frigate-form')?.addEventListener('input',event=>{
+  frigateDirty=true;
+  $('test-frigate').disabled=!$('frigate-url').value.trim();
+  if (event.target.id==='frigate-telegram-token') $('frigate-clear').checked=false;
+  if (event.target.id==='frigate-clear' && event.target.checked) $('frigate-telegram-token').value='';
+});
+$('frigate-form')?.addEventListener('submit',event=>{event.preventDefault();submitFrigate(false);});
+$('test-frigate')?.addEventListener('click',()=>submitFrigate(true));
 document.querySelectorAll("[data-view]").forEach(el=>el.addEventListener("click",()=>showView(el.dataset.view)));
 $("settings-form").addEventListener("input",()=>{dirty=true;});
 $("settings-form").addEventListener("submit",async event=>{

@@ -74,6 +74,12 @@ type policyState struct {
 }
 
 func (a *alarmApp) initialize(c *appdgo.AppContext) error {
+	if err := c.SetPublishedState("day_armed", "off"); err != nil {
+		return err
+	}
+	if err := c.SetPublishedState("night_armed", "off"); err != nil {
+		return err
+	}
 	for _, counter := range []struct{ name, help string }{
 		{"arms_total", "Automatic transitions into an armed mode."},
 		{"disarms_total", "Transitions out of an armed mode."},
@@ -366,6 +372,7 @@ func (a *alarmApp) modePolicy(lane *policyState) modeConfig {
 func (a *alarmApp) arm(c *appdgo.AppContext, lane *policyState, reason string) {
 	a.flushArrivalNotice(c, "")
 	lane.armed = true
+	a.publishArmed(c, lane)
 	lane.resetPaths()
 	_ = c.Inc("arms_total", 1)
 	now, _ := c.Now()
@@ -384,6 +391,7 @@ func (a *alarmApp) disarm(c *appdgo.AppContext, lane *policyState, next alarmMod
 	}
 	now, _ := c.Now()
 	lane.armed, lane.disarmedAt = false, now
+	a.publishArmed(c, lane)
 	a.recordPolicyMode(c, now, lane.mode, next, reason, person)
 	_ = c.Inc("disarms_total", 1)
 	c.Log("alarm %s -> %s reason=%s attributed=%t", lane.mode, next, reason, person != "")
@@ -401,6 +409,19 @@ func (a *alarmApp) disarm(c *appdgo.AppContext, lane *policyState, next alarmMod
 		return
 	}
 	a.modeNotice(c, now, lane.mode, false, reason, person)
+}
+
+func (a *alarmApp) publishArmed(c *appdgo.AppContext, lane *policyState) {
+	key, state := "day_armed", "off"
+	if lane.mode == armedNight {
+		key = "night_armed"
+	}
+	if lane.armed {
+		state = "on"
+	}
+	if err := c.SetPublishedState(key, state); err != nil {
+		a.fail(c, "publish alarm armed state", err)
+	}
 }
 
 func (a *alarmApp) disarmForEvent(c *appdgo.AppContext, event, person string) {

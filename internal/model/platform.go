@@ -27,3 +27,10 @@ type PageFireSettings struct {
 	Key           string `json:"-"`
 	Enabled       bool   `json:"enabled"`
 }
+
+type FrigateSettings struct {
+	Revision      int64  `json:"revision"`
+	URL           string `json:"url"`
+	TelegramChat  string `json:"telegram_chat_id"`
+	TelegramToken string `json:"-"`
+}

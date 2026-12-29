@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 )
 
 type notificationSettings struct {
@@ -31,6 +32,26 @@ func (a *alarmApp) routeInfo(c *appdgo.AppContext, event appdgo.PageFireEvent) {
 	if prefs.PageFire {
 		_, _ = a.pageFire(c, event, nil)
 	}
+}
+
+func (a *alarmApp) snapshotNotice(c *appdgo.AppContext, event appdgo.PageFireEvent, prefs notificationSettings, done appdgo.Completion) (appdgo.OperationHandle, error) {
+	send := func(callback appdgo.Completion) (appdgo.OperationHandle, error) {
+		id, telegramQueued, err := c.NotifyWithFrigateSnapshots(appdgo.FrigateNotification{
+			Event: event, PageFire: prefs.PageFire, Telegram: prefs.Telegram,
+		}, 10*time.Minute, callback)
+		if prefs.Telegram && !telegramQueued {
+			_, _ = a.telegram(c, event.Summary+"\n"+event.Details)
+		}
+		return id, err
+	}
+	if prefs.PageFire {
+		return a.observePageFire(c, event, done, send)
+	}
+	return send(func(c *appdgo.AppContext, result appdgo.OperationResult) {
+		if result.Status != "acknowledged" {
+			a.fail(c, "alarm Telegram snapshot notification", operationError(result))
+		}
+	})
 }
 
 // The notify entity inherits the bot's parse mode. Use literal punctuation
@@ -80,6 +101,10 @@ func (a *alarmApp) testNotification(c *appdgo.AppContext, request appdgo.AppRequ
 		id, err = a.pageFire(c, appdgo.PageFireEvent{
 			EventID: rand.Text(), IncidentKey: "alarm-notification-test", Event: "info", Severity: "low", Summary: summary,
 		}, nil)
+	case "test-notification/image":
+		id, err = c.NotifyPageFireWithFrigateImage(appdgo.PageFireEvent{
+			EventID: rand.Text(), IncidentKey: "alarm-image-test", Event: "info", Severity: "low", Summary: "AppDGo alarm test image",
+		}, 24*time.Hour, nil)
 	}
 	if err != nil {
 		return appdgo.JSONResponse(http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})

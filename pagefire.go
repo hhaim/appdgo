@@ -54,6 +54,8 @@ type notificationResult struct {
 	epoch             uint64
 	id, status, error string
 	receipt           json.RawMessage
+	backgroundLog     string
+	httpStatus        int
 }
 
 func validatePageFireURL(raw string) error {
@@ -157,32 +159,41 @@ func (c *AppContext) NotifyHigh(summary, details string, done Completion) (Opera
 // NotifyPageFire namespaces incident/event IDs by app instance. The copied job
 // runs on an HTTP worker; a later G1 completion reports the ingestion receipt.
 func (c *AppContext) NotifyPageFire(event PageFireEvent, done Completion) (OperationHandle, error) {
-	if err := c.check(); err != nil {
+	event, err := c.prepareNotification(event)
+	if err != nil {
 		return "", err
+	}
+	id, err := c.runtime.notify(event)
+	if err != nil {
+		return "", err
+	}
+	return c.notificationHandle(id, done), nil
+}
+
+func (c *AppContext) prepareNotification(event PageFireEvent) (PageFireEvent, error) {
+	if err := c.check(); err != nil {
+		return event, err
 	}
 	if !c.runtime.status.Ready {
-		return "", ErrNotReady
-	}
-	if err := c.check(); err != nil {
-		return "", err
+		return event, ErrNotReady
 	}
 	if strings.TrimSpace(event.IncidentKey) == "" {
-		return "", errors.New("incident key is required")
+		return event, errors.New("incident key is required")
 	}
 	if event.EventID == "" {
 		event.EventID = c.runtime.id("notice")
 	}
 	event.EventID = c.owner + "/" + event.EventID
 	event.IncidentKey = c.owner + "/" + event.IncidentKey
-	id, err := c.runtime.notify(event)
-	if err != nil {
-		return "", err
-	}
+	return event, nil
+}
+
+func (c *AppContext) notificationHandle(id string, done Completion) OperationHandle {
 	c.count("notify")
 	if done != nil {
 		c.runtime.completions[id] = completionRecord{c.owner, c.generation, done}
 	}
-	return OperationHandle(id), nil
+	return OperationHandle(id)
 }
 func (r *Runtime) notify(event PageFireEvent) (string, error) {
 	return r.admitNotification(event, false)
@@ -236,8 +247,12 @@ func (r *Runtime) TestPageFire(ctx context.Context) (string, error) {
 	return v.(string), nil
 }
 
+func newNotificationClient() *http.Client {
+	return &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+}
+
 func runNotifications(ctx context.Context, jobs <-chan notificationJob, results chan<- notificationResult, epochs <-chan uint64, serviceJobs <-chan notificationJob) {
-	client := &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := newNotificationClient()
 	defer client.CloseIdleConnections()
 	var epoch uint64
 	process := func(job notificationJob) bool {
@@ -246,7 +261,7 @@ func runNotifications(ctx context.Context, jobs <-chan notificationJob, results 
 		}
 		result := notificationResult{epoch: job.epoch, id: job.id, status: "cancelled", error: "obsolete automation execution"}
 		if job.epoch == 0 || job.epoch >= epoch {
-			result = sendNotification(ctx, client, job)
+			result = sendNotification(ctx, client, job, nil)
 			result.epoch = job.epoch
 		}
 		select {
@@ -281,16 +296,20 @@ func runNotifications(ctx context.Context, jobs <-chan notificationJob, results 
 		}
 	}
 }
-func sendNotification(ctx context.Context, client *http.Client, job notificationJob) notificationResult {
-	result := notificationResult{id: job.id, status: "unknown"}
-	body, _ := json.Marshal(job.event)
+func sendNotification(ctx context.Context, client *http.Client, job notificationJob, jpeg []byte) notificationResult {
+	result := notificationResult{id: job.id, epoch: job.epoch, status: "unknown"}
+	body, contentType, err := pageFireBody(job.event, jpeg)
+	if err != nil {
+		result.status, result.error = "failed", "could not encode PageFire notification"
+		return result
+	}
 	request, err := http.NewRequestWithContext(ctx, "POST", job.settings.URL+"/api/v1/events", bytes.NewReader(body))
 	if err != nil {
 		result.status = "failed"
 		result.error = "invalid PageFire endpoint"
 		return result
 	}
-	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Content-Type", contentType)
 	request.Header.Set("Authorization", "Bearer "+job.settings.Key)
 	response, err := client.Do(request)
 	if err != nil {
@@ -298,6 +317,7 @@ func sendNotification(ctx context.Context, client *http.Client, job notification
 		return result
 	}
 	defer response.Body.Close()
+	result.httpStatus = response.StatusCode
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		result.status = "failed"
 		result.error = fmt.Sprintf("PageFire rejected notification (HTTP %d)", response.StatusCode)
@@ -317,6 +337,12 @@ func slicesContainsReceipt(status string) bool {
 	return status == "applied" || status == "already_seen" || status == "duplicate_active" || status == "not_active"
 }
 func (r *Runtime) handleNotificationResult(result notificationResult) {
+	if result.backgroundLog != "" {
+		if result.epoch == r.epoch {
+			r.log("%s", result.backgroundLog)
+		}
+		return
+	}
 	r.releaseCommandTransport(result.id)
 	if result.id == r.recoveryNotification && result.status != "acknowledged" {
 		r.status.RecoveryNotificationError = r.redact(result.error)

@@ -16,7 +16,7 @@ import (
 
 var ErrConflict = errors.New("settings changed; reload the current revision before saving")
 
-const latestSchemaVersion = 9
+const latestSchemaVersion = 10
 
 type Store struct {
 	DB     *sql.DB
@@ -233,6 +233,26 @@ id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, publisher_id TEXT
 enabled INTEGER NOT NULL, host TEXT NOT NULL, port INTEGER NOT NULL, tls INTEGER NOT NULL,
 username TEXT NOT NULL, password TEXT NOT NULL, discovery_prefix TEXT NOT NULL, birth_topic TEXT NOT NULL);
 PRAGMA user_version=9;`)
+		if err == nil {
+			err = tx.Commit()
+		} else {
+			tx.Rollback()
+		}
+		if err != nil {
+			db.Close()
+			return nil, err
+		}
+	}
+	if version < 10 {
+		tx, err := db.Begin()
+		if err != nil {
+			db.Close()
+			return nil, err
+		}
+		_, err = tx.Exec(`CREATE TABLE frigate_settings(
+id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, url TEXT NOT NULL,
+telegram_chat_id TEXT NOT NULL, telegram_bot_token TEXT NOT NULL);
+PRAGMA user_version=10;`)
 		if err == nil {
 			err = tx.Commit()
 		} else {

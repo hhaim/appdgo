@@ -220,7 +220,8 @@ type dashboardPath struct {
 }
 
 func (a *alarmApp) handleHTTP(c *appdgo.AppContext, request appdgo.AppRequest) (appdgo.AppResponse, error) {
-	if request.Path == "test-notification/telegram" || request.Path == "test-notification/pagefire" {
+	switch request.Path {
+	case "test-notification/telegram", "test-notification/pagefire", "test-notification/image":
 		return a.testNotification(c, request)
 	}
 	if request.Path != "status" && request.Path != "dashboard-status" {

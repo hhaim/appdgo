@@ -270,6 +270,27 @@ func (s *Server) Handler() http.Handler {
 		id, err := s.Runtime.TestPageFire(r.Context())
 		return operation(id), err
 	}))
+	mux.HandleFunc("GET /api/settings/frigate", wrap(200, func(w http.ResponseWriter, r *http.Request) (any, error) {
+		return s.Runtime.FrigateSettings(r.Context())
+	}))
+	mux.HandleFunc("PUT /api/settings/frigate", wrap(202, func(w http.ResponseWriter, r *http.Request) (any, error) {
+		var in appdgo.FrigateInput
+		if err := decode(w, r, &in); err != nil {
+			return nil, err
+		}
+		id, err := s.Runtime.SaveFrigateSettings(r.Context(), in)
+		return operation(id), err
+	}))
+	mux.HandleFunc("POST /api/settings/frigate/test", wrap(202, func(w http.ResponseWriter, r *http.Request) (any, error) {
+		var in struct {
+			URL string `json:"url"`
+		}
+		if err := decode(w, r, &in); err != nil {
+			return nil, err
+		}
+		id, err := s.Runtime.TestFrigateConnection(r.Context(), in.URL)
+		return operation(id), err
+	}))
 	mux.HandleFunc("/api/apps/{app}/{path...}", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 		defer cancel()
