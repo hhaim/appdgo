@@ -179,6 +179,7 @@ func (r *Runtime) recalculateCalendar(now time.Time) {
 		}
 	}
 	r.refreshSunTimers(now)
+	r.refreshHebcalTimers(now)
 	r.recalculateSchedules(now)
 }
 
@@ -187,7 +188,7 @@ func (r *Runtime) recalculateCalendar(now time.Time) {
 // timers retain the existing one-wheel-advance-per-tick policy.
 func (r *Runtime) queueCalendarDue(now time.Time) {
 	for h, t := range r.timers {
-		if (t.calendar != nil || t.wallClock || t.solar != nil) && !t.info.Waiting && !t.calendarQueued && !now.Before(t.info.Deadline) {
+		if t.usesWallTime() && !t.info.Waiting && !t.calendarQueued && !now.Before(t.info.Deadline) {
 			r.wheel.Stop(&t.wheel)
 			t.calendarQueued = true
 			r.due = append(r.due, dueRecord{h, t.version})

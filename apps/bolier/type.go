@@ -2,15 +2,19 @@ package boilerautomation
 
 import (
 	"appdgo"
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"slices"
 	"strings"
 )
 
 //go:embed config.meta.yaml
 var metadata []byte
+
+//go:embed dashboard
+var dashboardFiles embed.FS
 
 type Config struct {
 	Switch          string `json:"switch"`
@@ -32,6 +36,10 @@ func Type() appdgo.AppType {
 		}
 		return New(id, config)
 	})
+	if err != nil {
+		panic(err)
+	}
+	typ.Dashboard, err = fs.Sub(dashboardFiles, "dashboard")
 	if err != nil {
 		panic(err)
 	}
@@ -90,12 +98,19 @@ func New(id string, config Config) (appdgo.AppSpec, error) {
 		optional = append(optional, config.InputSensor)
 	}
 	return appdgo.AppSpec{
-		ID: id, Title: "Boiler automation", ReadDependencies: dependencies,
+		ID: id, Title: "Boiler", ReadDependencies: dependencies,
 		AllowUnavailableReadDependencies: optional,
 		ObserveUnavailable:               true,
 		Initialize:                       a.initialize,
+		HTTP:                             a.handleHTTP,
 		PrepareConfig:                    a.prepareConfig,
-		Recreate:                         func() (appdgo.AppSpec, error) { return New(id, config) },
+		DashboardHistory: &appdgo.DashboardHistory{
+			Version:  1,
+			Source:   strings.Join([]string{config.Switch, config.Temp, config.InputTempMin, config.InputTempMax, config.InputSensor}, "\x00"),
+			Snapshot: a.history.snapshot,
+			Restore:  a.history.restore,
+		},
+		Recreate: func() (appdgo.AppSpec, error) { return New(id, config) },
 	}, nil
 }
 

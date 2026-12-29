@@ -1,6 +1,6 @@
-# Boiler automation
+# Boiler
 
-Create **Boiler automation** (`boiler-automation`) from App instances. It is a Go port of the `boiler_automation` / `CBoilerAutomation` Home Assistant app.
+Create **Boiler** (`boiler-automation`) from App instances. It is a Go port of the `boiler_automation` / `CBoilerAutomation` Home Assistant app.
 
 The [Boiler monitor](boiler-monitor-design.md) measures electric and solar heating and can send an evening notification.
 
@@ -30,6 +30,22 @@ The legacy `sensor_eff_solar` variable remains an optional compatibility field. 
 Startup OFF and Shabbat protection can run while the temperature sensor is unavailable. Automatic heating starts require a valid temperature reading. The runtime waits for the other required inputs, including `hebcal.hebcal` and `sun.sun`, to have usable cached state before initialization. The solar sensor remains tracked and can recover while the app runs. After startup, missing or unusable Hebcal state causes a safety OFF request and skips normal control.
 
 The app logs solar-gate changes, service requests, and observed switch transitions. The per-instance counters `boiler_starts_total` and `boiler_stops_total` increment when Home Assistant reports an OFF-to-ON or ON-to-OFF transition.
+
+## Hebcal boost
+
+The SDK enables boost two hours before the period start published by `hebcal.hebcal`. The same rule applies to Shabbat and holidays on any day of the week. The existing one-minute temperature check applies the boost target while the mode is active.
+
+During boost, the target is the existing HA maximum plus 15°C. The boiler starts below that target and stops at or above it. Automatic control, valid temperature readings, and the watchdog still apply. A target at or above the 100°C watchdog limit keeps the boiler OFF during boost. The normal lower threshold and solar start limit are bypassed during boost.
+
+Hebcal `pre` clears boost and requests OFF immediately. Its shutdown block lasts until Hebcal `off`, including during multi-day holidays. On startup, the app requests OFF and begins with boost inactive. Missed boost callbacks are skipped. The retained Hebcal state controls whether a restart can resume normal heating.
+
+## Dashboard
+
+The **Boiler** dashboard shows the last 24 hours of tank temperature and high and low settings, with aligned timelines for the observed boiler switch and Shabbat boost. The live boost indicator stays active while the switch is off at the boost target. Scrub the chart to see readings and heating rates at a selected time.
+
+Red marks a temperature rise while the electric switch reported ON. Yellow marks a likely solar rise, inferred from the switch being OFF, daylight, and a positive reading from the optional solar power sensor. Each rate is the observed temperature change divided by the elapsed hours over a run of at least five minutes. Rates split at source changes, observation gaps, and abrupt temperature drops. The dashboard shows observed tank warming. The [Boiler monitor](boiler-monitor-design.md#measurement-windows) uses separate measurement windows with stronger checks for isolating the heat source.
+
+The app samples each minute and records switch and boost changes as they happen. History starts when the updated app runs and checkpoints hourly. The dashboard shows gaps where observations were unavailable.
 
 ## Example instance values
 

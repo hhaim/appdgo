@@ -978,7 +978,7 @@ func (r *Runtime) applyDelta(raw json.RawMessage, initial bool) error {
 			Plus  map[string]json.RawMessage `json:"+"`
 			Minus struct {
 				Attributes []string `json:"a"`
-			} `json:"-"`
+			} `json:"-,"`
 		} `json:"c"`
 		Removed []string `json:"r"`
 	}
@@ -1000,8 +1000,11 @@ func (r *Runtime) applyDelta(raw json.RawMessage, initial bool) error {
 		s.ReceivedAt = r.now().UTC()
 		s.Usable = !removed && s.Value != "unknown" && s.Value != "unavailable"
 		r.cache[id] = s
-		if id == HebcalEntity && s.Usable {
-			r.saturday = s.Value == "on"
+		if id == HebcalEntity {
+			if s.Usable {
+				r.saturday = s.Value == "on"
+			}
+			r.refreshHebcalTimers(r.now())
 		}
 		if id == "sun.sun" {
 			r.refreshSunTimers(r.now())

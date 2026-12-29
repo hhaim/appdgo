@@ -109,7 +109,13 @@ type timerRecord struct {
 	calendarQueued      bool
 	wallClock           bool
 	solar               *solarSchedule
+	hebcal              *hebcalSchedule
 }
+
+func (t *timerRecord) usesWallTime() bool {
+	return t.calendar != nil || t.wallClock || t.solar != nil || t.hebcal != nil
+}
+
 type dueRecord struct {
 	handle  TimerHandle
 	version uint64
@@ -247,7 +253,7 @@ func (c *AppContext) ResetTimer(h TimerHandle, delay time.Duration) error {
 	if t.owner != c.owner || t.generation != c.generation {
 		return errors.New("timer belongs to another app")
 	}
-	if t.calendar != nil || t.wallClock || t.solar != nil {
+	if t.usesWallTime() {
 		return errors.New("cancel and recreate a time-of-day schedule instead of resetting it")
 	}
 	c.runtime.wheel.Stop(&t.wheel)
@@ -565,7 +571,7 @@ func (r *Runtime) arm(h TimerHandle, t *timerRecord) error {
 	version := t.version
 	engine := r.timerEngineFor(t)
 	return engine.wheel.Start(&t.wheel, delay, timerwheel.Event{Callback: func(any, any) {
-		if t.calendar != nil || t.wallClock || t.solar != nil {
+		if t.usesWallTime() {
 			if t.calendarQueued {
 				return
 			}
@@ -622,8 +628,14 @@ func (r *Runtime) dispatchDue(limit int) {
 			}
 		} else if t.solar != nil {
 			t.solar.lastBase = t.solar.base
-			r.waitForSun(t)
+			r.waitForEventTimer(t)
 			r.refreshSunTimer(d.handle, t, r.now())
+		} else if t.hebcal != nil {
+			t.hebcal.lastStart = t.hebcal.start
+			r.waitForEventTimer(t)
+			if t.hebcal.offset < 0 && !r.now().Before(t.hebcal.start) {
+				continue
+			}
 		} else {
 			delete(r.timers, d.handle)
 		}

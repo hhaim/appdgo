@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Boiler</title>
+  <link rel="stylesheet" href="app.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <main id="boiler-dashboard" aria-labelledby="boiler-24h-title">
+    <header class="boiler-heading">
+      <div>
+        <h2 id="boiler-24h-title">Boiler</h2>
+        <p id="boiler-24h-period" class="boiler-range">Last 24 hours</p>
+      </div>
+      <span id="boiler-24h-live" class="boiler-live" role="status">Loading…</span>
+    </header>
+  
+    <div class="boiler-history">
+      <header class="boiler-chart-heading">
+        <h3>Tank temperature</h3>
+        <p id="boiler-24h-boost-span" hidden></p>
+      </header>
+      <ul class="boiler-legend" aria-label="Chart legend">
+        <li><span class="boiler-key tank"></span>Tank</li>
+        <li><span class="boiler-key solar"></span>Likely solar rise</li>
+        <li><span class="boiler-key electric"></span>Electric ON rise</li>
+        <li><span class="boiler-key high"></span>High setting</li>
+        <li><span class="boiler-key low"></span>Low setting</li>
+        <li><span class="boiler-key target"></span>Boost target</li>
+        <li><span class="boiler-key unobserved"></span>No data</li>
+      </ul>
+  
+      <svg id="boiler-24h-chart" class="boiler-chart" role="img" aria-labelledby="boiler-24h-chart-title boiler-24h-chart-desc"></svg>
+  
+      <div class="boiler-inspect">
+        <div class="boiler-inspect-row">
+          <label for="boiler-24h-scrub">Inspect time</label>
+          <output id="boiler-24h-time" for="boiler-24h-scrub">—</output>
+        </div>
+        <input id="boiler-24h-scrub" type="range" min="0" max="86400" step="60" value="86400">
+        <dl class="boiler-readings" aria-label="Readings at selected time">
+          <div><dt>Tank</dt><dd id="boiler-24h-temp">—</dd></div>
+          <div><dt>Boiler switch</dt><dd id="boiler-24h-power">—</dd></div>
+          <div><dt>Boost</dt><dd id="boiler-24h-boost">—</dd></div>
+          <div><dt>Heat source</dt><dd id="boiler-24h-source">—</dd></div>
+          <div class="boiler-rate-readout">
+            <dt>Average heating rate</dt>
+            <dd id="boiler-24h-rate">—</dd>
+            <dd id="boiler-24h-rate-detail"></dd>
+          </div>
+        </dl>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

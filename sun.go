@@ -108,12 +108,12 @@ func (c *AppContext) runSolar(event string, offset time.Duration, callback Timer
 	}
 	t := r.timers[h]
 	t.solar = &solarSchedule{event: event, offset: offset}
-	r.waitForSun(t)
+	r.waitForEventTimer(t)
 	r.refreshSunTimer(h, t, c.runtime.now())
 	return h, nil
 }
 
-func (r *Runtime) waitForSun(t *timerRecord) {
+func (r *Runtime) waitForEventTimer(t *timerRecord) {
 	r.wheel.Stop(&t.wheel)
 	t.version++
 	t.calendarQueued = false

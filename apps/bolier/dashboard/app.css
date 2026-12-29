@@ -1,0 +1,107 @@
+html { color-scheme: light dark; }
+body { margin: 0; }
+[hidden] { display: none !important; }
+
+#boiler-dashboard {
+  --boiler-surface: light-dark(#fff, #172126);
+  --boiler-ink: light-dark(#18282e, #e8f0f3);
+  --boiler-muted: light-dark(#465c65, #adc0c7);
+  --boiler-border: light-dark(#dce5e8, #35464e);
+  --boiler-track: light-dark(#edf2f4, #28363d);
+  --boiler-tank: light-dark(#456772, #a5bfc9);
+  --boiler-solar: light-dark(#a37100, #f8c64b);
+  --boiler-electric: light-dark(#bd382e, #ff8175);
+  --boiler-boost: light-dark(#6646a6, #bc9cff);
+  --boiler-high: light-dark(#2b7286, #77c1d5);
+  --boiler-low: light-dark(#748185, #aab9bd);
+  --boiler-boost-wash: color-mix(in srgb, var(--boiler-boost) 9%, var(--boiler-surface));
+  border: 1px solid var(--boiler-border);
+  border-radius: 12px;
+  background: var(--boiler-surface);
+  color: var(--boiler-ink);
+  overflow: hidden;
+  font: 14px/1.45 system-ui, sans-serif;
+}
+#boiler-dashboard * { box-sizing: border-box; }
+#boiler-dashboard h2, #boiler-dashboard h3, #boiler-dashboard p,
+#boiler-dashboard ul, #boiler-dashboard dl, #boiler-dashboard dd { margin: 0; }
+#boiler-dashboard h2 { font-size: 19px; font-weight: 650; }
+#boiler-dashboard h3 { font-size: 15px; font-weight: 650; }
+#boiler-dashboard .boiler-heading, #boiler-dashboard .boiler-chart-heading {
+  display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 5px 16px;
+}
+#boiler-dashboard .boiler-heading { padding: 14px 18px; border-bottom: 1px solid var(--boiler-border); }
+#boiler-dashboard .boiler-range { font-size: 12px; color: var(--boiler-muted); }
+#boiler-dashboard .boiler-live {
+  background: var(--boiler-track); color: var(--boiler-muted); font-weight: 550;
+  font-size: 11px; padding: 3px 8px; border-radius: 4px; white-space: nowrap;
+}
+#boiler-dashboard .boiler-history { padding: 14px 18px 16px; }
+#boiler-dashboard .boiler-chart-heading p { color: var(--boiler-boost); font-size: 12px; }
+#boiler-dashboard .boiler-chart-heading strong { font-variant-numeric: tabular-nums; }
+#boiler-dashboard .boiler-boost-mark {
+  display: inline-block; vertical-align: 1px; margin-right: 5px;
+  width: 7px; height: 7px; background: var(--boiler-boost); border-radius: 2px;
+}
+#boiler-dashboard .boiler-legend {
+  display: flex; flex-wrap: wrap; gap: 4px 13px; padding: 0; list-style: none;
+  color: var(--boiler-muted); font-size: 11px; margin-block: 10px 5px;
+}
+#boiler-dashboard .boiler-legend li { display: flex; gap: 5px; align-items: center; white-space: nowrap; }
+#boiler-dashboard .boiler-key { display: inline-block; width: 15px; border-top: 2px solid currentColor; }
+#boiler-dashboard .boiler-key.tank { color: var(--boiler-tank); }
+#boiler-dashboard .boiler-key.solar { color: var(--boiler-solar); border-top-width: 3px; }
+#boiler-dashboard .boiler-key.electric { color: var(--boiler-electric); border-top-width: 3px; }
+#boiler-dashboard .boiler-key.high { color: var(--boiler-high); border-top-style: dashed; }
+#boiler-dashboard .boiler-key.low { color: var(--boiler-low); border-top-style: dotted; }
+#boiler-dashboard .boiler-key.target { color: var(--boiler-boost); border-top-style: dashed; }
+#boiler-dashboard .boiler-chart { display: block; width: 100%; height: 300px; }
+#boiler-dashboard svg text { fill: var(--boiler-muted); font: 11px system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+#boiler-dashboard svg .grid { stroke: var(--boiler-border); }
+#boiler-dashboard svg .wash { fill: var(--boiler-boost-wash); }
+#boiler-dashboard svg .track { fill: var(--boiler-track); }
+#boiler-dashboard svg .power-fill { fill: var(--boiler-electric); }
+#boiler-dashboard svg .boost-fill { fill: var(--boiler-boost); }
+#boiler-dashboard svg .tank-path { stroke: var(--boiler-tank); stroke-width: 2; }
+#boiler-dashboard svg .solar-path { stroke: var(--boiler-solar); stroke-width: 3; }
+#boiler-dashboard svg .electric-path { stroke: var(--boiler-electric); stroke-width: 3; }
+#boiler-dashboard svg .high-rule { stroke: var(--boiler-high); stroke-dasharray: 6 4; }
+#boiler-dashboard svg .low-rule { stroke: var(--boiler-low); stroke-dasharray: 2 4; }
+#boiler-dashboard svg .target-rule { stroke: var(--boiler-boost); stroke-dasharray: 6 3; }
+#boiler-dashboard svg .pre-rule { stroke: var(--boiler-boost); stroke-dasharray: 2 4; }
+#boiler-dashboard svg .pre-label { fill: var(--boiler-boost); }
+#boiler-dashboard svg .rate-label { font-weight: 650; }
+#boiler-dashboard svg .rate-label.solar { fill: var(--boiler-solar); }
+#boiler-dashboard svg .rate-label.electric { fill: var(--boiler-electric); }
+#boiler-dashboard svg .rate-leader.solar { stroke: var(--boiler-solar); }
+#boiler-dashboard svg .rate-leader.electric { stroke: var(--boiler-electric); }
+#boiler-dashboard svg .cursor { stroke: var(--boiler-ink); stroke-dasharray: 2 4; opacity: .65; }
+#boiler-dashboard svg .cursor-point { fill: var(--boiler-surface); stroke: var(--boiler-ink); stroke-width: 2; }
+#boiler-dashboard .boiler-inspect { border-top: 1px solid var(--boiler-border); padding-top: 9px; }
+#boiler-dashboard .boiler-inspect-row { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; }
+#boiler-dashboard .boiler-inspect-row output { font-weight: 650; font-variant-numeric: tabular-nums; }
+#boiler-dashboard input[type="range"] { display: block; width: 100%; min-height: 28px; margin: 0; accent-color: var(--boiler-boost); }
+#boiler-dashboard .boiler-readings { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.4fr); gap: 8px; padding: 4px 0 0; }
+#boiler-dashboard .boiler-readings dt { color: var(--boiler-muted); font-size: 11px; }
+#boiler-dashboard .boiler-readings dd { font-weight: 640; font-variant-numeric: tabular-nums; }
+#boiler-dashboard #boiler-24h-rate-detail { color: var(--boiler-muted); font-weight: 400; font-size: 11px; }
+#boiler-dashboard [data-reading="electric"] { color: var(--boiler-electric); }
+#boiler-dashboard [data-reading="solar"] { color: var(--boiler-solar); }
+#boiler-dashboard [data-reading="boost"] { color: var(--boiler-boost); }
+@media (max-width: 480px) {
+  #boiler-dashboard .boiler-heading, #boiler-dashboard .boiler-history { padding-inline: 12px; }
+  #boiler-dashboard .boiler-readings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #boiler-dashboard .boiler-rate-readout { grid-column: span 2; }
+}
+@media (pointer: coarse) {
+  #boiler-dashboard input[type="range"] { min-height: 44px; }
+}
+#boiler-dashboard .boiler-key.unobserved {
+  border: 0; height: 7px;
+  background: repeating-linear-gradient(130deg, var(--boiler-track) 0 3px, var(--boiler-low) 3px 4px);
+}
+#boiler-dashboard svg .gap-stroke { stroke: var(--boiler-low); opacity: .46; }
+#boiler-dashboard svg .gap-background { fill: var(--boiler-track); }
+#boiler-dashboard svg .idle-fill { fill: var(--boiler-track); }
+#boiler-dashboard svg .empty { font-size: 13px; }
+#boiler-dashboard .boiler-live[data-active="true"] { color: var(--boiler-boost); background: var(--boiler-boost-wash); }

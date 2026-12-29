@@ -1,6 +1,10 @@
 package appdgo
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
+	"time"
+)
 
 func TestIsSaturdayReadsCachedEntityFlag(t *testing.T) {
 	r, c := sdkFixture(t)
@@ -67,5 +71,68 @@ func TestIsSaturdayRequiresUsableDeclaredCalendar(t *testing.T) {
 	c.active = false
 	if _, err := c.IsSaturday(); err == nil {
 		t.Fatal("expired callback context was accepted")
+	}
+}
+
+func TestHebcalStartTimerFollowsRetainedForecast(t *testing.T) {
+	r, c := sdkFixture(t)
+	r.trackedEntities[HebcalEntity] = true
+	now := time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC)
+	r.now = func() time.Time { return now }
+	delivered := 0
+	h, err := c.RunAtHebcalStart(-2*time.Hour, func(*AppContext, TimerEvent) { delivered++ })
+	if err != nil {
+		t.Fatal(err)
+	}
+	timer := r.timers[h]
+	if !timer.info.Waiting {
+		t.Fatal("timer armed without a Hebcal prediction")
+	}
+
+	publish := func(start string) {
+		t.Helper()
+		delta := map[string]any{"a": map[string]any{
+			HebcalEntity: map[string]any{"s": "off", "a": map[string]any{"start": start}},
+		}}
+		raw, err := json.Marshal(delta)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := r.applyDelta(raw, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	publish("2026-11-22T13:00:00")
+	if !timer.info.Waiting {
+		t.Fatal("timer armed an already missed onset")
+	}
+	publish("2026-11-22T16:00:00")
+	originalVersion := timer.version
+	r.due = append(r.due, dueRecord{h, originalVersion})
+	// The same Sunday period moves two hours later, expressed with an offset.
+	publish("2026-11-22T20:00:00+02:00")
+	now = now.Add(2 * time.Hour)
+	r.dispatchDue(64)
+	if delivered != 0 || timer.info.Waiting || !timer.info.Deadline.Equal(now.Add(2*time.Hour)) {
+		t.Fatalf("updated prediction did not replace old deadline: fired=%d, timer=%+v", delivered, timer.info)
+	}
+
+	now = timer.info.Deadline
+	r.queueCalendarDue(now)
+	r.dispatchDue(64)
+	publish("2026-11-22T18:00:00")
+	if delivered != 1 || !timer.info.Waiting {
+		t.Fatalf("Sunday period did not fire exactly once: fired=%d, timer=%+v", delivered, timer.info)
+	}
+
+	publish("2026-11-23T18:00:00")
+	if timer.info.Waiting || timer.info.Deadline.Weekday() != time.Monday || timer.info.Deadline.Hour() != 16 {
+		t.Fatalf("Monday prediction did not arm: %+v", timer.info)
+	}
+	if err := r.applyDelta([]byte(`{"c":{"hebcal.hebcal":{"-":{"a":["start"]}}}}`), false); err != nil {
+		t.Fatal(err)
+	}
+	if !timer.info.Waiting || !timer.info.Deadline.IsZero() {
+		t.Fatalf("removed prediction left a timer armed: %+v", timer.info)
 	}
 }

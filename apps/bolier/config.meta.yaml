@@ -1,6 +1,6 @@
 id: boiler-automation
 schema_version: 1
-label: Boiler automation
+label: Boiler
 tags: [boiler, heating, safety]
 description: Control the boiler with temperature hysteresis, solar power and a runtime watchdog.
 config_description: HA entities remain the live temperature, solar and enable inputs. Set the solar start threshold with the slider.

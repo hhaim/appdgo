@@ -82,6 +82,12 @@ RFC3339 offsets are preserved as instants. Legacy timestamps without offsets use
 
 Event delivery is transient. After process restart, dated templates need another `pre` event from the producer. HA recovery recreates the controller and discards old dated windows; a fresh producer event is required. Events missed while disconnected are not replayed. Domain-wide state subscriptions are not needed by this adapter.
 
+### Hebcal start offsets
+
+Declare `appdgo.HebcalEntity` in the app's read dependencies and use `c.RunAtHebcalStart(-2*time.Hour, callback)` to run two hours before each start published in the retained `hebcal.hebcal` entity's `start` attribute. Hebcal supplies the dates for Shabbat and holidays. The offset must be strictly between -24h and +24h. RFC3339 timestamps preserve their instant, and timestamps without an offset use the configured timezone.
+
+The owned timer handle waits for a usable prediction, updates when the retained start changes, and fires at most once per start timestamp. An offset missed at registration or on a prediction update is skipped. `InfoTimer` reports whether the handle is waiting and `CancelTimer` removes the registration. The live `hebcal.event` transitions and `IsSaturday()` remain the inputs for app shutdown and recovery decisions.
+
 ## HA event publication
 
 ```go
