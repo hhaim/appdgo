@@ -5,27 +5,35 @@ Implement the agreed first Go runtime/backend and entity-control UX. The earlier
 
 ## Follow-up tasks
 
-- [ ] Add a boiler boost before Saturday.
+- [x] Add a [Hebcal boiler boost](docs/boiler-automation.md#hebcal-boost). It starts two hours before Shabbat or a holiday and ends when Hebcal sends `pre`.
 - [ ] Move alarm notifications to PageFire.
-- [ ] Add Frigate support for alarm notifications.
-- [ ] Support images in PageFire notifications.
+  - [x] Implement PageFire routing for alarm alerts and arm/disarm messages, with dashboard controls and a test action. [Alarm notification controls](docs/alarm-policy-design.md#notification-controls)
+  - [ ] Enable and verify alarm delivery through PageFire. The checked-in `home-alarm-review` instance enables Telegram and sets `notifications.pagefire: false`. [Instance manifest](examples/apps/appdgo-instances.yaml)
+- [x] Add Frigate support for alarm notifications. L2 and confirmed L3 can send recent `person` snapshots, and the alarm dashboard exposes **Test Image**. [Alarm notification controls](docs/alarm-policy-design.md#notification-controls)
+- [x] Support JPEG attachments in PageFire notifications for Pushover delivery. [Notification SDK](docs/sdk-api-reference.md#9-notifications)
 - [ ] Change AC/light auto-off timers to stop them after one hour, all day.
+  - The instance manifest includes 60-minute Neta AC and basement light timers. Neta AC still has daytime schedule gates, basement AC uses 30 minutes, and PIR motion can extend a timer. The current working copy adds ordered downstairs AC shutdown with a 30-minute timer. [PIR timer behavior](docs/pir-timer-off.md) · [Instance manifest](examples/apps/appdgo-instances.yaml)
 - [ ] Split YAML configuration by subject.
-- [ ] Add two more water sensors.
-- [ ] Add AC control for the bedroom.
+- [x] Configure two water leak sensors, `water_2` and `water_5`, in `home-safety-monitor`. The manifest scenario exercises both sensors and their incident recovery. [Instance manifest](examples/apps/appdgo-instances.yaml) · [Safety monitor tests](apps/generalmonitornotification/tests/scenario_test.go)
+- [x] Configure bedroom AC control with the `inverter_ac_parent_room` instance, including overnight and Hebcal comfort windows. [Inverter AC behavior](docs/inverter-ac-app.md) · [Instance manifest](examples/apps/appdgo-instances.yaml)
 - [ ] When someone becomes `not_home`, send a PageFire notification and close all windows.
+  - The alarm publishes Day and Night armed sensors through MQTT. A working-copy design proposes using the Day armed transition to close shutters and notify. The shutdown app remains to be implemented. [MQTT entity support](docs/mqtt-published-entities-design.md) · [Day armed shutdown design](docs/day-armed-shutdown-design.md)
 - [ ] Add a watchdog that reports any operation taking more than 1 second on the G1 event loop. Treat overruns as bugs and split the work into smaller jobs when needed.
-- [ ] Add a Grafana dashboard for app counters with a tab per app type and a consistent view across all its instances; create a skill that builds one Grafana JSON dashboard and pushes it to Grafana.
-- [ ] Add an app that watches water and fire sensors and raises high-severity alerts.
-- [ ] Add an app for local SolarEdge integration.
+- [x] Add the **AppDGo Instances** Grafana dashboard with a shared view per app type and a skill that builds and publishes one dashboard JSON. Live publication is unverified here. [Dashboard design](docs/grafana-app-counters-design.md) · [Publishing skill](.agent/skills/grafana-app-dashboards/SKILL.md)
+- [x] Add the General Monitor Notification app and configure high-severity PageFire incidents for water leaks, smoke, and carbon monoxide. [Monitor behavior](docs/general-monitor-notification.md) · [Instance manifest](examples/apps/appdgo-instances.yaml)
+- [x] Add the local SolarEdge Monitor app for inverter, grid, and telemetry issues. The instance manifest starts with production alerts muted for commissioning. [SolarEdge Monitor](docs/solaredge-monitor-plan.md)
 - [x] Deliver the [Home Assistant MCP bridge](docs/home-assistant-mcp-bridge-design.md) through AppDGo using its saved HA URL and token.
   - [x] Add bounded, read-only AppDGo API queries and register the tools in `appdgo-mcp`.
   - [x] Install the AppDGo Home Assistant skill with browser use as the last resort.
   - [x] Verify Codex can list the SolarEdge sensor registry and read recorded history through the bridge against a fixture.
   - [x] Verified live through Codex MCP and the deployed AppDGo server. Queried both SolarEdge integrations, found 50 registered sensors, and checked a 24-hour history window for every sensor.
 - [ ] Create a skill for publishing a new app, using YAML as the source of truth, merging its configuration, adding tunables, and asking the user what changes they want.
+  - [x] Add the `push-appdgo-instance` skill to deploy registered types from the canonical YAML and sync saved tunables back into it. [Instance publishing skill](.agents/skills/push-appdgo-instance/SKILL.md)
+  - [ ] Cover publishing a new app type and guiding the user through configuration and tunable choices.
 - [ ] Add a shared secret store with explicit YAML references such as `url_ref: secure_frigate_url` and `token_ref: secure_frigate_token`. Resolve only the references assigned to each app instance. Keep resolved values out of YAML exports, dashboards, and logs. Start with mounted Docker secrets and support Vault behind the same reference format.
-- [ ] Attach a recent Frigate `person` detection image to Day L3 notifications. Prefer the camera for the triggering zone and match the image to the L3 confirmation time. Send through Telegram or PageFire with a Pushover image attachment. Fall back to the text alert when no image is available. Decide whether Day-policy L3s during the overnight window should send photos.
+- [ ] Finish Day L3 snapshot selection and overnight policy.
+  - [x] Deliver recent `person` snapshots through Telegram or PageFire and fall back to text when photos are unavailable. The worker searches all cameras over the preceding ten minutes. [Alarm notification controls](docs/alarm-policy-design.md#notification-controls)
+  - [ ] Prefer the triggering zone’s camera and match its snapshot to the L3 confirmation time. Decide whether Day-policy L3 events should send photos during the overnight window.
 
 ## Phases
 - [x] Phase 1: Plan and setup

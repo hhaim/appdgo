@@ -97,7 +97,7 @@ instances:
     - id: acroom0off
       name: Room 0 AC shutoff
       type: outdoor-lamp-with-pir
-      enabled: true
+      enabled: false
       schema_version: 1
       config:
         output: switch.ac1
@@ -111,7 +111,7 @@ instances:
     - id: acroom0off1
       name: Room 0 AC input shutoff
       type: outdoor-lamp-with-pir
-      enabled: true
+      enabled: false
       schema_version: 1
       config:
         output: input_boolean.ac1_input
@@ -957,6 +957,26 @@ instances:
           - name: a
             cool: {midpoint: 24, half_band: 0.5, setpoint: 22}
             heat: {midpoint: 20.5, half_band: 0.5, setpoint: 23}
+
+    # Clear the downstairs AC request before turning off AC1.
+    - id: pirtimeoff-ac1
+      name: Downstairs AC1 PIR timer
+      type: pir-timer-off
+      enabled: true
+      schema_version: 1
+      config:
+        entities:
+          - input_boolean.ac1_input
+          - switch.ac1
+        duration_minutes: 30
+        pir_entities:
+          - binary_sensor.motion_sensor_158d000ab710b1 # back_main_door
+          - binary_sensor.motion_sensor_158d000ab71195 # basement_stairs
+          - binary_sensor.motion_sensor_158d0002b7d400 # up_parent
+          - binary_sensor.motion_sensor_158d0002b75423 # m_stair
+          - binary_sensor.motion_sensor_158d0002c7165a # up_stair
+          - binary_sensor.motion_sensor_158d0002b7d548 # down_stair
+          - binary_sensor.motion_sensor_158d0002b7f8b4 # main_door_light
 
     # Close the shutters and switch off selected AC and lights when the day alarm arms, outside Hebcal periods.
     - id: day-armed-shutdown

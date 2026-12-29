@@ -3,9 +3,11 @@ package pirtimeroff
 import (
 	"appdgo"
 	"appdgo/ada"
+	"appdgo/internal/model"
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -13,7 +15,8 @@ import (
 var metadata []byte
 
 type Config struct {
-	Entity          string              `json:"entity"`
+	Entity          string              `json:"entity,omitempty"`
+	Entities        []string            `json:"entities,omitempty"`
 	PIREntities     []string            `json:"pir_entities,omitempty"`
 	DurationMinutes int                 `json:"duration_minutes"`
 	PIRSchedule     *ada.ScheduleConfig `json:"pir_schedule,omitempty"`
@@ -33,11 +36,28 @@ func Type() appdgo.AppType {
 	return typ
 }
 
+func (config Config) outputEntities() []string {
+	if config.Entity != "" {
+		return []string{config.Entity}
+	}
+	return config.Entities
+}
+
 func validate(config Config) error {
-	parts := strings.Split(config.Entity, ".")
-	if len(parts) != 2 || parts[1] == "" ||
-		(parts[0] != "light" && parts[0] != "switch" && parts[0] != "climate" && parts[0] != "group") {
-		return fmt.Errorf("entity must be one light, switch, climate or group entity")
+	outputs := config.outputEntities()
+	if len(outputs) == 0 || (config.Entity != "" && config.Entities != nil) {
+		return fmt.Errorf("set either entity or a non-empty entities list")
+	}
+	seen := make(map[string]bool, len(outputs))
+	for _, entity := range outputs {
+		domain, _, _ := strings.Cut(entity, ".")
+		if !model.ValidEntity(entity) || !slices.Contains([]string{"light", "switch", "climate", "group", "input_boolean"}, domain) {
+			return fmt.Errorf("output %q must be a light, switch, climate, group or input_boolean entity", entity)
+		}
+		if seen[entity] {
+			return fmt.Errorf("output %q appears more than once", entity)
+		}
+		seen[entity] = true
 	}
 	for _, entity := range config.PIREntities {
 		domain, name, ok := strings.Cut(entity, ".")
@@ -62,15 +82,22 @@ func New(id string, config Config) (appdgo.AppSpec, error) {
 	if err := validate(config); err != nil {
 		return appdgo.AppSpec{}, err
 	}
-	config.PIREntities = append([]string(nil), config.PIREntities...)
+	config.Entities = slices.Clone(config.Entities)
+	config.PIREntities = slices.Clone(config.PIREntities)
 	if config.PIRSchedule != nil {
 		copy := *config.PIRSchedule
 		copy.Rules = append([]ada.Rule(nil), copy.Rules...)
 		config.PIRSchedule = &copy
 	}
 	a := &app{config: config, phase: idle}
-	dependencies := []string{config.Entity, appdgo.HebcalEntity}
-	seen := map[string]bool{config.Entity: true, appdgo.HebcalEntity: true}
+	var dependencies []string
+	seen := map[string]bool{appdgo.HebcalEntity: true}
+	for _, entity := range config.outputEntities() {
+		a.outputs = append(a.outputs, output{entity: entity})
+		dependencies = append(dependencies, entity)
+		seen[entity] = true
+	}
+	dependencies = append(dependencies, appdgo.HebcalEntity)
 	for _, entity := range config.PIREntities {
 		if !seen[entity] {
 			dependencies = append(dependencies, entity)

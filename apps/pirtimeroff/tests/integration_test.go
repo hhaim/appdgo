@@ -434,7 +434,12 @@ func TestPIRTimerOffMetadataLiveSliderAndValidation(t *testing.T) {
 	for _, invalid := range []string{
 		`{"entity":"climate.room","duration_minutes":15.5}`,
 		`{"entity":["light.a","light.b"],"duration_minutes":15}`,
-		`{"entity":"input_boolean.room","duration_minutes":15}`,
+		`{"entity":"sensor.room","duration_minutes":15}`,
+		`{"duration_minutes":15}`,
+		`{"entities":[],"duration_minutes":15}`,
+		`{"entity":"switch.room","entities":["input_boolean.room"],"duration_minutes":15}`,
+		`{"entities":["switch.room","switch.room"],"duration_minutes":15}`,
+		`{"entities":["input_boolean.room","sensor.room"],"duration_minutes":15}`,
 		`{"entity":"light.room","pir_entities":["switch.motion"],"duration_minutes":15}`,
 		`{"entity":"light.room","duration_minutes":15,"auto_start":true}`,
 		`{"entity":"light.room","duration_minutes":15,"shabbat_enabled":false}`,
