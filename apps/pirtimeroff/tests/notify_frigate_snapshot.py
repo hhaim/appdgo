@@ -14,6 +14,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 TELEGRAM_URL = "https://api.telegram.org"
 MAX_PHOTO_BYTES = 10_000_000
+PAGEFIRE_MAX_PHOTO_BYTES = 5 * 1024 * 1024
 MAX_JSON_BYTES = 256 * 1024
 
 
@@ -67,95 +68,123 @@ def required_env(name, pattern):
     return value
 
 
-def snapshot(frigate, camera, event_id):
+def snapshot(frigate, camera, event_id, label):
     filters = {
         "camera": camera, "limit": 1, "has_snapshot": 1,
         "include_thumbnails": 0, "in_progress": 0, "sort": "date_desc",
     }
     if event_id:
         filters["event_id"] = event_id
+    if label:
+        filters["label"] = label
     events = request_json("Frigate events", f"{frigate}/api/events?{urlencode(filters)}")
     if events == []:
-        raise RuntimeError(f"Frigate has no matching saved snapshot for {camera}")
+        target = f"{camera} ({label})" if label else camera
+        raise RuntimeError(f"Frigate has no matching saved snapshot for {target}")
     if not isinstance(events, list) or len(events) != 1 or not isinstance(events[0], dict):
         raise RuntimeError("Frigate returned an unexpected event list")
     event = events[0]
     selected_id = event.get("id")
     if (event.get("camera") != camera or event.get("has_snapshot") is not True
+            or (label and event.get("label") != label)
             or not isinstance(selected_id, str) or not re.fullmatch(r"[\w.-]{1,128}", selected_id, re.ASCII)
             or selected_id in {".", ".."} or (event_id and selected_id != event_id)):
         raise RuntimeError("Frigate returned an event that did not match the snapshot request")
-    path = f"/api/events/{selected_id}/snapshot.jpg"
-    photo, content_type = request("Frigate snapshot", frigate + path, limit=MAX_PHOTO_BYTES)
+    snapshot_url = f"{frigate}/api/events/{selected_id}/snapshot.jpg"
+    photo, content_type = request("Frigate snapshot", snapshot_url, limit=MAX_PHOTO_BYTES)
     if content_type not in {"image/jpeg", "image/jpg"} or not photo.startswith(b"\xff\xd8\xff"):
         raise RuntimeError("Frigate snapshot was not a JPEG")
-    return path, photo
+    return selected_id, snapshot_url, photo
+
+
+def multipart(parts):
+    boundary = uuid.uuid4().hex
+    chunks = []
+    for disposition, content_type, data in parts:
+        headers = f"--{boundary}\r\nContent-Disposition: form-data; {disposition}\r\n"
+        if content_type:
+            headers += f"Content-Type: {content_type}\r\n"
+        chunks.extend(((headers + "\r\n").encode("ascii"), data, b"\r\n"))
+    chunks.append(f"--{boundary}--\r\n".encode("ascii"))
+    return b"".join(chunks), f"multipart/form-data; boundary={boundary}"
 
 
 def send_telegram(token, chat_id, caption, photo):
-    boundary = uuid.uuid4().hex
-    parts = (
-        f'--{boundary}\r\nContent-Disposition: form-data; name="chat_id"\r\n\r\n{chat_id}\r\n'
-        f'--{boundary}\r\nContent-Disposition: form-data; name="caption"\r\n\r\n{caption}\r\n'
-        f'--{boundary}\r\nContent-Disposition: form-data; name="photo"; filename="pir.jpg"\r\n'
-        "Content-Type: image/jpeg\r\n\r\n"
-    ).encode("utf-8")
+    body, content_type = multipart((
+        ('name="chat_id"', None, chat_id.encode("ascii")),
+        ('name="caption"', None, caption.encode("utf-8")),
+        ('name="photo"; filename="pir.jpg"', "image/jpeg", photo),
+    ))
     result = request_json(
         "Telegram", f"{TELEGRAM_URL}/bot{token}/sendPhoto",
-        body=parts + photo + f"\r\n--{boundary}--\r\n".encode("ascii"),
-        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        body=body, headers={"Content-Type": content_type},
     )
     if not isinstance(result, dict) or result.get("ok") is not True:
         raise RuntimeError("Telegram did not confirm the photo")
-    print("Telegram accepted the photo.")
+    message = result.get("result")
+    if not isinstance(message, dict) or not message.get("photo") or not isinstance(message.get("message_id"), int):
+        raise RuntimeError("Telegram did not return a photo message receipt")
+    print(f"Telegram accepted the photo in message {message['message_id']}.")
 
 
-def send_pagefire(url, key, camera, summary, snapshot_url):
-    event_id = f"pir-snapshot-poc-{uuid.uuid4().hex}"
+def send_pagefire(url, key, camera, summary, frigate_event_id, photo):
+    if len(photo) > PAGEFIRE_MAX_PHOTO_BYTES:
+        raise RuntimeError("JPEG exceeds PageFire's 5 MiB attachment limit")
+    incident_key = f"pir-snapshot-poc/{camera}"
+    capture_id = uuid.uuid5(uuid.NAMESPACE_URL, f"{incident_key}/{frigate_event_id}")
+    event_id = f"pir-snapshot-poc-{capture_id.hex}"
     event = {
-        "event_id": event_id, "incident_key": f"pir-snapshot-poc/{camera}",
+        "event_id": event_id, "incident_key": incident_key,
         "event": "info", "severity": "low", "summary": summary,
-        "details": f"Frigate snapshot: {snapshot_url}",
+        "details": f"Frigate event {frigate_event_id}",
     }
+    body, content_type = multipart((
+        ('name="event"', "application/json", json.dumps(event).encode("utf-8")),
+        ('name="image"; filename="pir.jpg"', "image/jpeg", photo),
+    ))
     result = request_json(
-        "PageFire", url + "/api/v1/events", body=json.dumps(event).encode("utf-8"),
-        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+        "PageFire", url + "/api/v1/events", body=body,
+        headers={"Authorization": f"Bearer {key}", "Content-Type": content_type},
     )
     if (not isinstance(result, dict) or result.get("event_id") != event_id
             or result.get("status") not in ("applied", "already_seen")):
         raise RuntimeError("PageFire did not confirm the event")
-    print(f"PageFire accepted the info event {event_id}.")
+    print(f"PageFire event {event_id} returned {result['status']}.")
+    return event_id
 
 
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__,
         epilog=("Set TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, PAGEFIRE_URL and PAGEFIRE_INGESTION_KEY "
-                "to send. FRIGATE_URL defaults to http://frigate:5000. Set FRIGATE_VIEW_URL "
-                "if PageFire readers use a different Frigate base URL."),
+                "to send. FRIGATE_URL defaults to http://frigate:5000."),
     )
     parser.add_argument("camera", help="Frigate camera name for the PIR area")
+    parser.add_argument("--label", help="Select snapshots with this Frigate object label, such as person")
     parser.add_argument("--event-id", help="Select a specific saved Frigate event")
     parser.add_argument("--dry-run", action="store_true", help="Fetch and check the JPEG without sending")
     args = parser.parse_args()
     if args.camera == "all" or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", args.camera):
         parser.error("provide one Frigate camera name")
+    if args.label is not None and (args.label == "all" or not args.label.strip() or "," in args.label):
+        parser.error("provide one Frigate object label")
 
     frigate = base_url("FRIGATE_URL", os.environ.get("FRIGATE_URL", "http://frigate:5000"))
-    view_url = base_url("FRIGATE_VIEW_URL", os.environ.get("FRIGATE_VIEW_URL", frigate))
     if not args.dry_run:
         token = required_env("TELEGRAM_BOT_TOKEN", r"[0-9]+:[A-Za-z0-9_-]+")
         chat_id = required_env("TELEGRAM_CHAT_ID", r"-?[0-9]+|@[A-Za-z0-9_]+")
         key = required_env("PAGEFIRE_INGESTION_KEY", r"[\x21-\x7e]+")
         pagefire = base_url("PAGEFIRE_URL", os.environ.get("PAGEFIRE_URL", ""))
 
-    path, photo = snapshot(frigate, args.camera, args.event_id)
-    snapshot_url = view_url + path
+    event_id, snapshot_url, photo = snapshot(frigate, args.camera, args.event_id, args.label)
+    print(f"Frigate event {event_id} ({len(photo)} JPEG bytes)")
     if args.dry_run:
-        print(f"Frigate JPEG verified ({len(photo)} bytes)\n{snapshot_url}")
+        print(snapshot_url)
         return 0
 
     summary = f"PIR snapshot POC · {args.camera}"
+    if args.label:
+        summary += f" · {args.label}"
     status = 0
     try:
         send_telegram(token, chat_id, summary, photo)
@@ -163,7 +192,7 @@ def main():
         print(error, file=sys.stderr)
         status = 1
     try:
-        send_pagefire(pagefire, key, args.camera, summary, snapshot_url)
+        send_pagefire(pagefire, key, args.camera, summary, event_id, photo)
     except RuntimeError as error:
         print(error, file=sys.stderr)
         status = 1

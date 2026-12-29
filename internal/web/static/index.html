@@ -113,6 +113,25 @@
             <section class="panel settings-panel"><div class="panel-heading"><div><h2>Home Assistant</h2><p>Save your connection details and preferred timezone.</p></div></div><form id="settings-form"><label>Server URL<input id="hass-url" type="url" required placeholder="http://homeassistant.local:8123" autocomplete="off"></label><p class="field-help">Enter the base URL. Changing servers reinitializes apps and cancels their timers.</p><label>Access token<input id="access-token" type="password" placeholder="Enter a long-lived access token" autocomplete="new-password"></label><p class="field-help" id="token-help">Required for the first connection. The saved token is never shown.</p><label>Timezone<input id="timezone" required list="timezone-options" placeholder="Asia/Jerusalem"></label><datalist id="timezone-options"><option value="Asia/Jerusalem"><option value="UTC"><option value="Europe/London"><option value="America/New_York"><option value="America/Los_Angeles"></datalist><div class="form-actions"><button id="test-button" type="button" data-icon="check" aria-label="Test connection" title="Test connection">Test connection</button><button class="primary-button" id="save-button" type="submit" data-icon="save" aria-label="Save and connect" title="Save and connect">Save and connect</button></div></form></section>
             <section class="panel"><div class="panel-heading"><h2>Live connection</h2><button id="reconnect-button" data-icon="restart" aria-label="Reconnect" title="Reconnect">Reconnect</button></div><dl class="connection-details" id="connection-details"></dl></section>
             <section class="panel settings-panel"><div class="panel-heading"><div><h2>PageFire notifications</h2><p>Connect the PageFire Home Events interface for app notifications.</p></div></div><form id="pagefire-form" class="platform-form"><label class="checkbox-label"><span class="mac-switch"><input type="checkbox" id="pagefire-enabled" class="ios-switch" role="switch"><span class="switch-track" aria-hidden="true"></span></span> Enable PageFire notifications</label><label>PageFire base URL<input id="pagefire-url" type="url" placeholder="http://pagefire:3000"></label><label>Event ingestion key<input id="pagefire-key" type="password" autocomplete="new-password" placeholder="Enter ingestion key"></label><p id="pagefire-help" class="field-help">The saved key is never returned. Leave blank to keep it.</p><div class="form-actions"><button class="primary-button" id="save-pagefire" data-icon="save" aria-label="Save notifications" title="Save notifications">Save notifications</button><button type="button" id="test-pagefire" disabled data-icon="send" aria-label="Send test notification" title="Send test notification">Send test notification</button></div><p class="field-help">The test sends an info event using the saved settings.</p></form></section>
+            <section class="panel settings-panel" aria-labelledby="mqtt-heading">
+              <div class="panel-heading"><h2 id="mqtt-heading">MQTT</h2></div>
+              <form id="mqtt-form" class="platform-form">
+                <label class="checkbox-label"><input id="mqtt-enabled" type="checkbox"> Enable MQTT entity publishing</label>
+                <label>Broker host<input id="mqtt-host" placeholder="mqtt.example.local" autocomplete="off" maxlength="253"></label>
+                <label>Port<input id="mqtt-port" type="number" min="1" max="65535" step="1" value="1883"></label>
+                <label class="checkbox-label"><input id="mqtt-tls" type="checkbox"> Use TLS</label>
+                <label>Username<input id="mqtt-username" autocomplete="off" maxlength="256"></label>
+                <label>Password<input id="mqtt-password" type="password" autocomplete="new-password" maxlength="4096"></label>
+                <label class="checkbox-label" id="mqtt-clear-label" hidden><input id="mqtt-clear" type="checkbox"> Clear saved password</label>
+                <label>Home Assistant discovery prefix<input id="mqtt-prefix" value="homeassistant" maxlength="128"></label>
+                <label>Home Assistant birth topic<input id="mqtt-birth" placeholder="homeassistant/status" maxlength="256"></label>
+                <div class="form-actions">
+                  <button type="button" id="test-mqtt" data-icon="check">Test connection</button>
+                  <button type="submit" class="primary-button" data-icon="save">Save MQTT settings</button>
+                </div>
+                <p class="field-help" id="mqtt-status">Loading MQTT settings…</p>
+              </form>
+            </section>
             <section class="panel settings-panel" aria-labelledby="backup-heading">
               <div class="panel-heading"><div><h2 id="backup-heading">Backup and restore</h2><p>Back up the current profile, including saved credentials. Keep the file private.</p></div></div>
               <form class="platform-form" id="backup-form">

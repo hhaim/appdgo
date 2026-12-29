@@ -91,6 +91,25 @@ func (s *Server) Handler() http.Handler {
 		id, err := s.Runtime.TestConnection(r.Context(), in)
 		return operation(id), err
 	}))
+	mux.HandleFunc("GET /api/settings/mqtt", wrap(200, func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		return s.Runtime.MQTTSettings(r.Context())
+	}))
+	mux.HandleFunc("PUT /api/settings/mqtt", wrap(202, func(w http.ResponseWriter, r *http.Request) (any, error) {
+		var in appdgo.MQTTSettingsInput
+		if err := decode(w, r, &in); err != nil {
+			return nil, err
+		}
+		id, err := s.Runtime.SaveMQTTSettings(r.Context(), in)
+		return operation(id), err
+	}))
+	mux.HandleFunc("POST /api/settings/mqtt/test", wrap(202, func(w http.ResponseWriter, r *http.Request) (any, error) {
+		var in appdgo.MQTTSettingsInput
+		if err := decode(w, r, &in); err != nil {
+			return nil, err
+		}
+		id, err := s.Runtime.TestMQTTConnection(r.Context(), in)
+		return operation(id), err
+	}))
 	mux.HandleFunc("GET /api/runtime/status", wrap(200, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		snap, err := snapshot(r)
 		return snap.Status, err

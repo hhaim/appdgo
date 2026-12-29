@@ -16,6 +16,7 @@ const views={
   settings:["Settings","Connect Home Assistant and choose how time is displayed."]
 };
 let snapshot, initialized=false, dirty=false, polling=false, pendingSettings=false, formRevision=0;
+let mqttRevision=0, mqttDirty=false, mqttBusy=false;
 const busyEntities=new Set();
 
 api("/api/profile").then(value=>{
@@ -64,6 +65,52 @@ function settingsInput() {
   if($("access-token").value) result.access_token=$("access-token").value;
   return result;
 }
+function renderMQTT(view) {
+  if(!view||!$("mqtt-form")) return;
+  if(!mqttDirty&&!mqttBusy) {
+    mqttRevision=view.revision;
+    $("mqtt-enabled").checked=view.enabled;
+    $("mqtt-host").value=view.host;
+    $("mqtt-port").value=view.port;
+    $("mqtt-tls").checked=view.tls;
+    $("mqtt-username").value=view.username;
+    $("mqtt-prefix").value=view.discovery_prefix;
+    $("mqtt-birth").value=view.birth_topic;
+  }
+  $("mqtt-password").placeholder=view.password_configured?"Saved password · enter only to replace":"Optional";
+  $("mqtt-clear-label").hidden=!view.password_configured;
+  const status=view.status;
+  const phases={disabled:"Disabled",connecting:"Connecting",connected:"Connected",waiting_for_ha:"Connected · waiting for Home Assistant",reconnecting:"Reconnecting"};
+  $("mqtt-status").textContent=[phases[status.phase]||status.phase, `Saved revision ${view.revision} / applied ${status.applied_revision}`, status.last_sync&&`Last sync ${time(status.last_sync)}`, status.error].filter(Boolean).join(" · ");
+}
+function mqttSettingsInput() {
+  const input={expected_revision:mqttRevision,enabled:$("mqtt-enabled").checked,host:$("mqtt-host").value,port:Number($("mqtt-port").value),tls:$("mqtt-tls").checked,username:$("mqtt-username").value,discovery_prefix:$("mqtt-prefix").value,birth_topic:$("mqtt-birth").value};
+  if($("mqtt-clear").checked) input.password="";
+  else if($("mqtt-password").value) input.password=$("mqtt-password").value;
+  return input;
+}
+async function submitMQTT(test) {
+  const form=$("mqtt-form");
+  if(mqttBusy||!form.reportValidity()) return;
+  mqttBusy=true;
+  for(const field of form.elements) field.disabled=true;
+  try {
+    const op=await command(test?"/api/settings/mqtt/test":"/api/settings/mqtt",test?"POST":"PUT",mqttSettingsInput());
+    if(op.status==="pending") notice("MQTT operation is still pending. Check recent activity.");
+    else if(test) notice("Draft MQTT connection test passed.");
+    else {
+      mqttDirty=false;
+      $("mqtt-password").value="";
+      $("mqtt-clear").checked=false;
+      notice("MQTT settings saved. Connection progress is shown below.");
+    }
+  } catch(err) { notice(err.message,true); }
+  finally {
+    mqttBusy=false;
+    for(const field of form.elements) field.disabled=false;
+    await refresh();
+  }
+}
 function renderEntities() {
   const rows=new Map((snapshot.app_entities??[]).map(e=>[e.entity_id,e]));
   for(const manual of snapshot.entities) {
@@ -106,6 +153,7 @@ function render() {
   $("token-help").textContent=settings.token_configured?"Token saved. Leave blank to keep it, or enter a replacement.":"Required for the first connection. The saved token is never shown.";
   $("access-token").placeholder=settings.token_configured?"Saved token · enter only to replace":"Enter a long-lived access token";
   AppDGoIcons.set($("save-button"),"save",settings.revision?"Save and apply":"Save and connect"); $("reconnect-button").disabled=!settings.revision;
+  renderMQTT(snapshot.mqtt);
   renderEntities();
   if(window.renderAppInstances) window.renderAppInstances(snapshot.apps);
   else $("app-list").textContent="Loading apps…";
@@ -132,6 +180,13 @@ $("test-button").addEventListener("click",async()=>{
   finally { $("test-button").disabled=false; await refresh(); }
 });
 $("reconnect-button").addEventListener("click",async()=>{try { await command("/api/runtime/reconnect"); notice("Reconnect requested."); await refresh(); } catch(err) { notice(err.message,true); }});
+$("mqtt-form")?.addEventListener("input",event=>{
+  mqttDirty=true;
+  if(event.target.id==="mqtt-password") $("mqtt-clear").checked=false;
+  if(event.target.id==="mqtt-clear"&&event.target.checked) $("mqtt-password").value="";
+});
+$("mqtt-form")?.addEventListener("submit",event=>{event.preventDefault();submitMQTT(false);});
+$("test-mqtt")?.addEventListener("click",()=>submitMQTT(true));
 $("entity-form").addEventListener("submit",async event=>{
   event.preventDefault(); const button=event.submitter; button.disabled=true;
   try { await command("/api/entities","POST",{entity_id:$("entity-id").value.trim(),name:$("entity-name").value.trim()}); $("entity-form").reset(); notice("Entity saved. Its state stream is synchronizing."); await refresh(); } catch(err) { notice(err.message,true); } finally { button.disabled=false; }

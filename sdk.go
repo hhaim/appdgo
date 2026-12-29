@@ -12,6 +12,7 @@ import (
 
 	"appdgo/counters"
 	"appdgo/internal/model"
+	"appdgo/internal/mqttpublish"
 	"appdgo/internal/timerwheel"
 )
 
@@ -37,10 +38,12 @@ type Completion func(*AppContext, OperationResult)
 type OperationResult = Operation
 type AppSpec struct {
 	// Recreate constructs a fresh object on HA recovery. It must not capture this app.
-	Recreate         AppFactory
-	ID               string
-	Title            string
-	ReadDependencies []string
+	Recreate          AppFactory
+	ID                string
+	Title             string
+	ReadDependencies  []string
+	PublishedEntities []PublishedEntitySpec
+	published         []publishedDefinition
 	// AllowUnavailableReadDependencies names tracked ReadDependencies that do
 	// not gate readiness when missing or unusable.
 	AllowUnavailableReadDependencies []string
@@ -90,6 +93,7 @@ type appInstance struct {
 	counters          *counters.CounterDbVec
 	dynamicCounters   *counters.CounterDb
 	counts            map[string]*counters.CounterRec
+	published         map[string]*mqttpublish.Entity
 }
 type listener struct {
 	spec       StateSpec
@@ -310,6 +314,9 @@ func (r *Runtime) RegisterApp(ctx context.Context, spec AppSpec) error {
 	}
 	spec.ReadDependencies = append([]string(nil), spec.ReadDependencies...)
 	spec.AllowUnavailableReadDependencies = slices.Clone(spec.AllowUnavailableReadDependencies)
+	if err := preparePublished(&spec); err != nil {
+		return err
+	}
 	_, err := r.call(ctx, func() (any, error) {
 		if err := validateCounters(spec.Counters); err != nil {
 			return nil, err
@@ -333,6 +340,9 @@ func (r *Runtime) RegisterApp(ctx context.Context, spec AppSpec) error {
 			if !model.ValidEntity(id) {
 				return nil, errors.New("invalid app read dependency")
 			}
+		}
+		if err := r.publishedCapacity(spec.ID, spec); err != nil {
+			return nil, err
 		}
 		before := r.entityIDs()
 		r.appGeneration++
@@ -418,6 +428,9 @@ func (r *Runtime) initializeApps() {
 			}
 		})
 		a.initializing = false
+		if len(a.spec.published) != 0 {
+			r.scheduleMQTTBatch()
+		}
 	}
 }
 func (r *Runtime) appReady(a *appInstance) bool {
@@ -436,6 +449,10 @@ func (r *Runtime) firstUnavailableReadDependency(a *appInstance) string {
 	return ""
 }
 func (r *Runtime) removeOwned(owner string) {
+	if a := r.apps[owner]; a != nil && len(a.spec.published) != 0 {
+		a.published = nil
+		r.scheduleMQTTBatch()
+	}
 	for handle, registration := range r.schedules {
 		if registration.owner == owner {
 			r.removeSchedule(handle)

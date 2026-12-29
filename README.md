@@ -31,7 +31,7 @@ AppDGo stores its configuration and dashboard history in its own SQLite database
 - **Recover after a disconnect or restore from backup.** On reconnect, AppDGo resynchronizes with Home Assistant and starts fresh app instances using their startup policies. Back up and restore saved SQLite configuration from Settings or the CLI. [Runtime recovery](docs/runtime-reference.md#ha-recovery-and-command-admission) · [Backup and restore](docs/sqlite-disaster-recovery.md)
 - **Monitor automations.** Send notifications and incident updates directly to PageFire. Inspect app counters in the UI or collect them with a Prometheus compatible scraper. Use the `grafana-app-dashboards` skill to build and publish the AppDGo Instances dashboard with a tab for each app type that defines panels. [Notifications](docs/app-platform.md#pagefire-delivery) · [Counters](docs/app-platform.md#dynamic-sdk-counters) · [Grafana publishing skill](.agent/skills/grafana-app-dashboards/SKILL.md)
 
-Lower runtime overhead and potential energy savings are goals for the Go implementation. MQTT integration is a future goal.
+Lower runtime overhead and potential energy savings are goals for the Go implementation.
 
 ## Architecture
 
@@ -155,6 +155,7 @@ Choose a type under **App instances → New instance** to configure it for your 
 - [Grafana dashboard definitions](docs/app-dashboards.md#grafana-dashboard-definition-format) explains per-app metric panels and how they are merged into the AppDGo Instances dashboard.
 - [SolarEdge Monitor](docs/solaredge-monitor-plan.md) describes its Home Assistant inputs, alert conditions, issue dashboard, and commissioning guidance.
 - [Go SDK reference](docs/sdk-api-reference.md) covers callbacks, timers, and services.
+- [App-owned MQTT entities](docs/mqtt-published-entities-design.md) covers entity declarations, MQTT settings, and the Heat Index publisher and listener.
 - [Runtime reference](docs/runtime-reference.md) covers multi-app hosting, the HTTP API, recovery, and test commands.
 
 ## Codex skills

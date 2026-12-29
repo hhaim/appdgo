@@ -104,6 +104,9 @@ func (r *Runtime) buildInstance(a AppConfig) (spec AppSpec, err error) {
 			return spec, errors.New("invalid read dependency")
 		}
 	}
+	if err := preparePublished(&spec); err != nil {
+		return spec, err
+	}
 	spec.Title = a.Name
 	return spec, nil
 }
@@ -261,7 +264,7 @@ func (r *Runtime) appCapacity(replaceID string, additions ...AppSpec) error {
 	if len(set) > 512 {
 		return ErrBusy
 	}
-	return nil
+	return r.publishedCapacity(replaceID, additions...)
 }
 
 func (r *Runtime) installInstance(a AppConfig, spec AppSpec) error {
@@ -280,6 +283,9 @@ func (r *Runtime) installInstance(a AppConfig, spec AppSpec) error {
 		r.apps[a.ID] = r.newAppInstance(spec, r.appGeneration)
 		r.apps[a.ID].appliedConfig = append(json.RawMessage(nil), a.Config...)
 		r.apps[a.ID].appliedRevision = a.Revision
+		if len(spec.published) != 0 {
+			r.scheduleMQTTBatch()
+		}
 	}
 	r.refreshTrackedEntities()
 	return nil

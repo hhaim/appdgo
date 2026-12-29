@@ -19,6 +19,7 @@ import (
 
 	"appdgo/internal/hass"
 	"appdgo/internal/model"
+	"appdgo/internal/mqttpublish"
 	"appdgo/internal/storage"
 )
 
@@ -76,13 +77,14 @@ type AppEntityView struct {
 	Apps     []AppEntityOwner `json:"apps"`
 }
 type Snapshot struct {
-	Status      Status          `json:"status"`
-	Settings    SettingsView    `json:"settings"`
-	Entities    []EntityView    `json:"entities"`
-	AppEntities []AppEntityView `json:"app_entities"`
-	Operations  []Operation     `json:"operations"`
-	Timers      []TimerInfo     `json:"timers"`
-	Apps        []AppInfo       `json:"apps"`
+	Status      Status           `json:"status"`
+	Settings    SettingsView     `json:"settings"`
+	MQTT        MQTTSettingsView `json:"mqtt"`
+	Entities    []EntityView     `json:"entities"`
+	AppEntities []AppEntityView  `json:"app_entities"`
+	Operations  []Operation      `json:"operations"`
+	Timers      []TimerInfo      `json:"timers"`
+	Apps        []AppInfo        `json:"apps"`
 }
 
 type Runtime struct {
@@ -148,6 +150,13 @@ type Runtime struct {
 	instanceErrors    map[string]string
 	instancePending   map[string]bool
 	pagefire          model.PageFireSettings
+	mqttSettings      model.MQTTSettings
+	mqttStatus        mqttpublish.Status
+	mqttBatchTimer    timerRecord
+	mqttUpdates       chan mqttpublish.Snapshot
+	mqttStatuses      chan mqttpublish.Status
+	mqttCommands      chan mqttpublish.Command
+	mqttProbeRunning  bool
 	notifyJobs        chan notificationJob
 	notifyResults     chan notificationResult
 	stateWriteJobs    chan hass.StateWriteJob
@@ -155,8 +164,9 @@ type Runtime struct {
 	sessionContext    context.Context
 }
 type probeResult struct {
-	id  string
-	err error
+	id   string
+	err  error
+	mqtt bool
 }
 
 func New(databasePath string) (*Runtime, error) {
@@ -208,6 +218,19 @@ func NewWithBackup(databasePath, backupDir, profile string) (*Runtime, error) {
 	}
 	r.historyDirty = make(map[string]bool)
 	r.pagefire = pagefire
+	r.mqttSettings, err = store.LoadMQTT()
+	if err != nil {
+		store.Close()
+		return nil, err
+	}
+	r.mqttStatus.Phase = "disabled"
+	if r.mqttSettings.Enabled {
+		r.mqttStatus.Phase = "connecting"
+	}
+	r.mqttBatchTimer = timerRecord{info: TimerInfo{Handle: mqttBatchHandle}, owner: "system", callback: r.sendMQTTSnapshot}
+	r.mqttUpdates = make(chan mqttpublish.Snapshot, 1)
+	r.mqttStatuses = make(chan mqttpublish.Status, 4)
+	r.mqttCommands = make(chan mqttpublish.Command, 64)
 	r.serviceNotifyJobs = make(chan notificationJob, serviceCommandReserve)
 	r.notifyJobs = make(chan notificationJob, r.commandLimits.MaxOutstanding)
 	r.notifyResults = make(chan notificationResult, r.commandLimits.MaxOutstanding)
@@ -235,6 +258,8 @@ func NewWithBackup(databasePath, backupDir, profile string) (*Runtime, error) {
 // the store. Commands in flight are never replayed after a session is replaced.
 func (r *Runtime) Run(ctx context.Context) {
 	r.ctx = ctx
+	r.startMQTTWorker(ctx)
+	r.refreshMQTT()
 	r.historyDue = r.now().Add(time.Hour)
 	r.networkWorkers.Add(1)
 	go func() {
@@ -297,6 +322,10 @@ func (r *Runtime) Run(ctx context.Context) {
 			r.handleNotificationResult(result)
 		case result := <-r.stateWriteResults:
 			r.handleStateWrite(result)
+		case status := <-r.mqttStatuses:
+			r.mqttStatus = status
+		case command := <-r.mqttCommands:
+			r.handleMQTTCommand(command)
 		case <-ticks:
 			r.handleTick()
 		}
@@ -345,7 +374,11 @@ func (r *Runtime) handleDBResult(result storage.Result) {
 }
 
 func (r *Runtime) handleProbeResult(result probeResult) {
-	r.probeRunning = false
+	if result.mqtt {
+		r.mqttProbeRunning = false
+	} else {
+		r.probeRunning = false
+	}
 	if result.err != nil {
 		r.finish(result.id, "failed", result.err.Error())
 	} else {
@@ -381,6 +414,9 @@ func (r *Runtime) redact(s string) string {
 	}
 	if r.pagefire.Key != "" {
 		s = strings.ReplaceAll(s, r.pagefire.Key, "[redacted]")
+	}
+	if r.mqttSettings.Password != "" {
+		s = strings.ReplaceAll(s, r.mqttSettings.Password, "[redacted]")
 	}
 	if len(s) > 500 {
 		s = s[:500]
@@ -547,7 +583,7 @@ func (r *Runtime) TestConnection(ctx context.Context, in SettingsInput) (string,
 			defer cancel()
 			err := hass.Probe(ctx, s)
 			select {
-			case r.probeResults <- probeResult{id, err}:
+			case r.probeResults <- probeResult{id: id, err: err}:
 			case <-r.ctx.Done():
 			}
 		}()
@@ -659,9 +695,13 @@ func (r *Runtime) entityIDs() []string {
 	return ids
 }
 func (r *Runtime) invalidate() {
+	wasReady := r.status.Ready
 	r.status.Ready = false
 	r.status.Authenticated = false
 	r.status.TransportConnected = false
+	if wasReady && r.mqttSettings.Enabled {
+		r.refreshMQTT()
+	}
 }
 func (r *Runtime) clearSession() {
 	r.invalidate()
@@ -835,6 +875,7 @@ func (r *Runtime) maybeReady() {
 		r.executionLive = true
 		r.status.RecoveryPhase = "initializing"
 		r.initializeApps()
+		r.scheduleMQTTBatch()
 		r.reportRecovery()
 	}
 }
@@ -1176,7 +1217,7 @@ func (r *Runtime) Snapshot(ctx context.Context) (Snapshot, error) {
 				*field = &t
 			}
 		}
-		snap := Snapshot{Status: s, Settings: r.settings.View(), Entities: []EntityView{}, Operations: []Operation{}, Timers: []TimerInfo{}, Apps: []AppInfo{}}
+		snap := Snapshot{Status: s, Settings: r.settings.View(), MQTT: r.mqttSettingsView(), Entities: []EntityView{}, Operations: []Operation{}, Timers: []TimerInfo{}, Apps: []AppInfo{}}
 		ids := make([]string, 0, len(r.entities))
 		for id := range r.entities {
 			ids = append(ids, id)

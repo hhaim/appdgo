@@ -148,6 +148,10 @@ func (r *Runtime) rebuildApps() {
 		if err == nil {
 			spec.ReadDependencies = append([]string(nil), spec.ReadDependencies...)
 			spec.AllowUnavailableReadDependencies = slices.Clone(spec.AllowUnavailableReadDependencies)
+			err = preparePublished(&spec)
+		}
+		if err == nil {
+			err = r.publishedCapacity(id, spec)
 		}
 		if err != nil {
 			r.instanceErrors[id] = r.redact(err.Error())

@@ -16,7 +16,7 @@ import (
 
 var ErrConflict = errors.New("settings changed; reload the current revision before saving")
 
-const latestSchemaVersion = 8
+const latestSchemaVersion = 9
 
 type Store struct {
 	DB     *sql.DB
@@ -212,6 +212,27 @@ PRAGMA user_version=7;`)
 app_id TEXT PRIMARY KEY NOT NULL REFERENCES app_instances(id) ON DELETE CASCADE,
 payload_json TEXT NOT NULL CHECK(length(CAST(payload_json AS BLOB))<=16384 AND json_valid(payload_json)));
 PRAGMA user_version=8;`)
+		if err == nil {
+			err = tx.Commit()
+		} else {
+			tx.Rollback()
+		}
+		if err != nil {
+			db.Close()
+			return nil, err
+		}
+	}
+	if version < 9 {
+		tx, err := db.Begin()
+		if err != nil {
+			db.Close()
+			return nil, err
+		}
+		_, err = tx.Exec(`CREATE TABLE mqtt_settings(
+id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, publisher_id TEXT NOT NULL,
+enabled INTEGER NOT NULL, host TEXT NOT NULL, port INTEGER NOT NULL, tls INTEGER NOT NULL,
+username TEXT NOT NULL, password TEXT NOT NULL, discovery_prefix TEXT NOT NULL, birth_topic TEXT NOT NULL);
+PRAGMA user_version=9;`)
 		if err == nil {
 			err = tx.Commit()
 		} else {
