@@ -90,10 +90,9 @@ func (r *Runtime) TestMQTTConnection(ctx context.Context, in MQTTSettingsInput) 
 			ctx, cancel := context.WithTimeout(r.ctx, 6*time.Second)
 			defer cancel()
 			err := mqttpublish.Probe(ctx, s, "appdgo-test-"+newMQTTClientSuffix()[:10])
-			select {
-			case r.probeResults <- probeResult{id: id, err: err, mqtt: true}:
-			case <-r.ctx.Done():
-			}
+			r.postCompletion(r.ctx, func() {
+				r.handleProbeResult(probeResult{id: id, err: err, mqtt: true})
+			})
 		}()
 		return id, nil
 	})

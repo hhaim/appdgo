@@ -1,17 +1,57 @@
 package appdgo_test
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"appdgo"
 	"appdgo/internal/testsupport"
 )
+
+func TestFrigateProbeTimeoutAllowsNextProbe(t *testing.T) {
+	r, _ := testsupport.StartRuntime(t, filepath.Join(t.TempDir(), "frigate.sqlite"))
+	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+	defer cancel()
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if requests.Add(1) == 1 {
+			select {
+			case <-req.Context().Done():
+			case <-ctx.Done():
+			}
+			return
+		}
+		_, _ = io.WriteString(w, "0.18.0-test")
+	}))
+	defer server.Close()
+
+	id, err := r.TestFrigateConnection(ctx, server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.TestFrigateConnection(ctx, server.URL); !errors.Is(err, appdgo.ErrBusy) {
+		t.Fatalf("overlapping probe error = %v, want ErrBusy", err)
+	}
+	if op := testsupport.WaitOperation(t, r, id); op.Status != "failed" || !strings.Contains(op.Error, "timed out") {
+		t.Fatalf("timed-out probe result = %+v", op)
+	}
+	id, err = r.TestFrigateConnection(ctx, server.URL)
+	if err != nil {
+		t.Fatalf("probe admission after timeout: %v", err)
+	}
+	if op := testsupport.WaitOperation(t, r, id); op.Status != "completed" {
+		t.Fatalf("second probe result = %+v", op)
+	}
+}
 
 func TestFrigateSettingsPersistAndKeepTelegramTokenWriteOnly(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "frigate.sqlite")

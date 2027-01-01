@@ -116,10 +116,9 @@ func (r *Runtime) TestFrigateConnection(ctx context.Context, rawURL string) (str
 			if err == nil && !frigateVersionPattern.MatchString(strings.TrimSpace(string(version))) {
 				err = errors.New("the endpoint did not return a Frigate version")
 			}
-			select {
-			case r.probeResults <- probeResult{id: id, err: err, frigate: true}:
-			case <-r.ctx.Done():
-			}
+			r.postCompletion(r.ctx, func() {
+				r.handleProbeResult(probeResult{id: id, err: err, frigate: true})
+			})
 		}()
 		return id, nil
 	})

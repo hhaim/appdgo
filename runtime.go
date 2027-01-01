@@ -111,6 +111,7 @@ type Runtime struct {
 	historyDue        time.Time
 	historyWriteDue   time.Time
 	requests          chan request
+	mailbox           chan func()
 	dbJobs            chan storage.Job
 	dbResults         chan storage.Result
 	wsEvents          chan hass.Event
@@ -241,6 +242,8 @@ func NewWithBackup(databasePath, backupDir, profile string) (*Runtime, error) {
 	r.mqttUpdates = make(chan mqttpublish.Snapshot, 1)
 	r.mqttStatuses = make(chan mqttpublish.Status, 4)
 	r.mqttCommands = make(chan mqttpublish.Command, 64)
+	// MQTT and Frigate each admit one connection probe at a time.
+	r.mailbox = make(chan func(), 2)
 	r.serviceNotifyJobs = make(chan notificationJob, serviceCommandReserve)
 	r.notifyJobs = make(chan notificationJob, r.commandLimits.MaxOutstanding)
 	r.notifyResults = make(chan notificationResult, r.commandLimits.MaxOutstanding)
@@ -329,6 +332,8 @@ func (r *Runtime) Run(ctx context.Context) {
 			return
 		case q := <-r.requests:
 			r.handleRequest(q)
+		case complete := <-r.mailbox:
+			complete()
 		case result := <-r.dbResults:
 			r.handleDBResult(result)
 		case ev := <-r.wsEvents:
@@ -346,6 +351,16 @@ func (r *Runtime) Run(ctx context.Context) {
 		case <-ticks:
 			r.handleTick()
 		}
+	}
+}
+
+// postCompletion is called only by workers, using their shutdown context.
+func (r *Runtime) postCompletion(ctx context.Context, complete func()) bool {
+	select {
+	case r.mailbox <- complete:
+		return true
+	case <-ctx.Done():
+		return false
 	}
 }
 
