@@ -37,7 +37,12 @@ func (r *Runtime) resizeCommandChannels() {
 	r.stateWriteJobs = make(chan hass.StateWriteJob, r.commandLimits.MaxOutstanding)
 	r.stateWriteResults = make(chan hass.StateWriteResult, r.commandLimits.MaxOutstanding)
 	r.notifyJobs = make(chan notificationJob, r.commandLimits.MaxOutstanding)
-	r.notifyResults = make(chan notificationResult, r.commandLimits.MaxOutstanding)
+	// MQTT and Frigate each have one probe slot. Service jobs can also occupy
+	// the worker's active slot. Frigate jobs can emit one extra diagnostic.
+	const probeSlots = 2
+	serviceSlots := cap(r.serviceNotifyJobs) + 1
+	frigateDiagnostics := cap(r.frigateJobs) + frigateNotificationWorkers
+	r.mailbox = make(chan func(), probeSlots+r.commandLimits.MaxOutstanding+serviceSlots+frigateDiagnostics)
 }
 
 type commandLease struct {

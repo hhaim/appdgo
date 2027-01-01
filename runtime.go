@@ -162,7 +162,6 @@ type Runtime struct {
 	mqttCommands      chan mqttpublish.Command
 	mqttProbeRunning  bool
 	notifyJobs        chan notificationJob
-	notifyResults     chan notificationResult
 	stateWriteJobs    chan hass.StateWriteJob
 	stateWriteResults chan hass.StateWriteResult
 	sessionContext    context.Context
@@ -242,13 +241,8 @@ func NewWithBackup(databasePath, backupDir, profile string) (*Runtime, error) {
 	r.mqttUpdates = make(chan mqttpublish.Snapshot, 1)
 	r.mqttStatuses = make(chan mqttpublish.Status, 4)
 	r.mqttCommands = make(chan mqttpublish.Command, 64)
-	// MQTT and Frigate each admit one connection probe at a time.
-	r.mailbox = make(chan func(), 2)
 	r.serviceNotifyJobs = make(chan notificationJob, serviceCommandReserve)
-	r.notifyJobs = make(chan notificationJob, r.commandLimits.MaxOutstanding)
-	r.notifyResults = make(chan notificationResult, r.commandLimits.MaxOutstanding)
-	r.stateWriteJobs = make(chan hass.StateWriteJob, r.commandLimits.MaxOutstanding)
-	r.stateWriteResults = make(chan hass.StateWriteResult, r.commandLimits.MaxOutstanding)
+	r.resizeCommandChannels()
 	r.hassReads = make(chan struct{}, 4)
 	r.bootID = cryptorand.Text()
 	r.location = time.UTC
@@ -274,16 +268,19 @@ func (r *Runtime) Run(ctx context.Context) {
 	r.startMQTTWorker(ctx)
 	r.refreshMQTT()
 	r.historyDue = r.now().Add(time.Hour)
+	postNotification := func(result notificationResult) bool {
+		return r.postCompletion(ctx, func() { r.handleNotificationResult(result) })
+	}
 	r.networkWorkers.Add(1)
 	go func() {
 		defer r.networkWorkers.Done()
-		runNotifications(ctx, r.notifyJobs, r.notifyResults, r.notifyEpochs, r.serviceNotifyJobs)
+		runNotifications(ctx, r.notifyJobs, postNotification, r.notifyEpochs, r.serviceNotifyJobs)
 	}()
-	for range 2 {
+	for range frigateNotificationWorkers {
 		r.networkWorkers.Add(1)
 		go func() {
 			defer r.networkWorkers.Done()
-			runFrigateNotifications(ctx, r.frigateJobs, r.notifyResults)
+			runFrigateNotifications(ctx, r.frigateJobs, postNotification)
 		}()
 	}
 	r.networkWorkers.Add(1)
@@ -340,8 +337,6 @@ func (r *Runtime) Run(ctx context.Context) {
 			r.handleWS(ev)
 		case result := <-r.probeResults:
 			r.handleProbeResult(result)
-		case result := <-r.notifyResults:
-			r.handleNotificationResult(result)
 		case result := <-r.stateWriteResults:
 			r.handleStateWrite(result)
 		case status := <-r.mqttStatuses:

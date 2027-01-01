@@ -111,15 +111,24 @@ func TestFrigateNotificationPagesAndDeliversEveryPhoto(t *testing.T) {
 		ctx: t.Context(), frigate: model.FrigateSettings{URL: frigate.URL, TelegramChat: "-12345", TelegramToken: "12345:mock"},
 		at: at, lookback: 10 * time.Minute, pageFire: true, telegram: true,
 	}
-	results := make(chan notificationResult, 2)
+	var results []notificationResult
 	client := newNotificationClient()
 	defer client.CloseIdleConnections()
-	processFrigateNotification(t.Context(), client, telegram.URL, job, results)
+	processFrigateNotification(client, telegram.URL, job, func(result notificationResult) bool {
+		if len(results) == 0 && len(pageFireEvents) != 1 {
+			t.Error("primary receipt was not posted before the photo follow-ups")
+		}
+		results = append(results, result)
+		return true
+	})
 	if len(results) != 2 || len(pageFireEvents) != count || len(telegramSizes) != 6 || len(pageRequests) != 2 {
 		t.Fatalf("receipts=%d, PageFire=%d, Telegram requests=%d, Frigate pages=%d", len(results), len(pageFireEvents), len(telegramSizes), len(pageRequests))
 	}
-	if result := <-results; result.status != "acknowledged" || result.id != "op" {
+	if result := results[0]; result.status != "acknowledged" || result.id != "op" || result.backgroundLog != "" {
 		t.Fatalf("unexpected primary result: %+v", result)
+	}
+	if diagnostic := results[1]; diagnostic.backgroundLog == "" || diagnostic.id != job.id || diagnostic.epoch != job.epoch {
+		t.Fatalf("unexpected photo diagnostic: %+v", diagnostic)
 	}
 	if first, second := <-pageRequests, <-pageRequests; first != 0 || second != frigatePageSize {
 		t.Fatalf("unexpected Frigate offsets: %d, %d", first, second)
@@ -181,15 +190,18 @@ func TestFrigateUnavailableSendsTextToBothDestinations(t *testing.T) {
 		ctx: t.Context(), frigate: model.FrigateSettings{URL: server.URL, TelegramChat: "12345", TelegramToken: "12345:mock"},
 		at: time.Now(), lookback: 10 * time.Minute, pageFire: true, telegram: true,
 	}
-	results := make(chan notificationResult, 2)
-	processFrigateNotification(t.Context(), server.Client(), server.URL, job, results)
+	var results []notificationResult
+	processFrigateNotification(server.Client(), server.URL, job, func(result notificationResult) bool {
+		results = append(results, result)
+		return true
+	})
 	if len(results) != 2 || len(pageFire) != 1 || len(telegram) != 1 {
 		t.Fatalf("expected two text notifications and an operation result, got %d PageFire and %d Telegram messages", len(pageFire), len(telegram))
 	}
 	if pf, tg := <-pageFire, <-telegram; pf != job.event || tg != job.event.Summary {
 		t.Fatalf("unexpected fallback messages: %+v, %q", pf, tg)
 	}
-	if result := <-results; result.status != "acknowledged" {
+	if result := results[0]; result.status != "acknowledged" {
 		t.Fatalf("unexpected primary result: %+v", result)
 	}
 }

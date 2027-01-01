@@ -435,3 +435,33 @@ The direct-registration API is `RegisterAppFactory(ctx context.Context, factory 
 Restart observability uses the process-lifetime counter `appdgo_automation_restarts_total` and snapshot fields for epoch, recovery phase/reason, last restart time/duration, running/waiting/failed counts and notification error. PageFire receives one service-owned info summary per completed recovery initialization pass when enabled. Notification failure never restarts apps or blocks readiness.
 
 The shipped SimpleTimerOff startup policy starts a fresh full configured countdown when its synchronized start input is already on. Old deadlines are not resumed. Tests cover real local WebSocket reconnects, fresh private objects, old callback/receipt fencing, queue count/byte limits, reserved heartbeat admission and fake notification delivery/failure.
+
+## Completion Mailbox follow-up
+
+The Completion Mailbox gives integration workers one way to return a result to G1. Home Assistant and SQLite are core runtime paths and keep their dedicated channels and lifecycles. The mailbox covers connection tests for MQTT and Frigate, plus PageFire and Frigate notification results.
+
+| Use case | G1 result path | Behavior to preserve |
+|---|---|---|
+| MQTT and Frigate connection probes | Completion Mailbox | One outstanding probe per integration. Clear its busy flag and finish the operation even if the HA session changed. |
+| App PageFire notifications | Completion Mailbox | Release the command lease before checking the execution epoch. Record the receipt or failure and finish through the existing deferred callback path. |
+| PageFire connection test and recovery notifications | Completion Mailbox | Keep the reserved service queue, its priority in the worker, and epoch `0` so results survive execution replacement. |
+| Frigate snapshot notifications | Completion Mailbox | Preserve the early PageFire receipt and later photo diagnostic as separate posts. The diagnostic has its own epoch check. Only the terminal result releases the lease. |
+| HA WebSocket events and command acknowledgements | `wsEvents` | Preserve session correlation, cache updates and reconnect handling. |
+| HA connection probe and REST `SetState` | `probeResults` for the HA probe, `stateWriteResults` for `SetState` | Keep the existing HA probe path and the single ordered state-write worker. |
+| SQLite reads and writes | `dbJobs`, `dbResults` and `dbCallbacks` | Keep transaction acknowledgement, reconnect-independent writes, and the existing `dbCtx` and `workerDone` shutdown path. |
+
+The live MQTT update, status and command channels, runtime requests and ticks keep their current paths.
+
+### Posting and capacity
+
+- Allocate one runtime-owned `r.mailbox = make(chan func(), N)`. One case in the G1 select receives and runs one closure at a time. Workers capture owned result data and call `Post(ctx, fn)`. G1 owns result handling, and app operation callbacks still follow `finish` → `r.deferred` → `deliverCompletion`. Give any worker in `internal/` a sink function supplied by the runtime so the package has no dependency on the root package.
+- G1 keeps the existing nonblocking job admission, rejection and fallback behavior. `Post` waits for space or returns on worker shutdown. A full buffer alone never discards a completion. Use the runtime worker context for posting so an individual job timeout or execution replacement can still return a result and release its lease.
+- Size `N` using the final configured admission limits. Allow two probe results, one shared `MaxOutstanding` command budget, headroom for service notifications based on their reserved queue and worker, and extra space for Frigate diagnostics based on its queue and active worker count. Queue depths size the burst buffer. G1 can refill a job queue while completions are pending, so saturation remains a supported case.
+- Preserve the order in which closures enter the mailbox. Independent workers can finish in either order. Epoch checks stay with the result handlers, and G1 releases a command lease before discarding a stale result.
+
+### Implementation order and verification
+
+1. Add the mailbox and migrate the MQTT and Frigate producers off `probeResults`. Keep the HA producer on its current path.
+2. Migrate PageFire app and service notifications and Frigate snapshot notifications, then remove `notifyResults`.
+
+Use one commit per step. Verify posting order, a full mailbox with nonblocking G1 admission, shutdown with a blocked poster, and a timed-out probe clearing its busy flag. In the notification step, exercise stale-epoch lease release, service results across execution replacement, and the Frigate receipt preceding its diagnostic. Run `go test -race ./...` and `go vet ./...` after each commit. Stop and report if a step requires changing existing behavior.

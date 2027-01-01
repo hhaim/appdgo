@@ -251,7 +251,7 @@ func newNotificationClient() *http.Client {
 	return &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 
-func runNotifications(ctx context.Context, jobs <-chan notificationJob, results chan<- notificationResult, epochs <-chan uint64, serviceJobs <-chan notificationJob) {
+func runNotifications(ctx context.Context, jobs <-chan notificationJob, post func(notificationResult) bool, epochs <-chan uint64, serviceJobs <-chan notificationJob) {
 	client := newNotificationClient()
 	defer client.CloseIdleConnections()
 	var epoch uint64
@@ -264,12 +264,7 @@ func runNotifications(ctx context.Context, jobs <-chan notificationJob, results 
 			result = sendNotification(ctx, client, job, nil)
 			result.epoch = job.epoch
 		}
-		select {
-		case results <- result:
-			return true
-		case <-ctx.Done():
-			return false
-		}
+		return post(result)
 	}
 	for {
 		select {

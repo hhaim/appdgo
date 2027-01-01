@@ -12,6 +12,8 @@ import (
 	"appdgo/internal/model"
 )
 
+const frigateNotificationWorkers = 2
+
 // FrigateNotification selects the destinations for an alarm and its photos.
 // PageFire sends attachments to Pushover using its configured integration.
 type FrigateNotification struct {
@@ -124,7 +126,7 @@ func (c *AppContext) notifyWithFrigateSnapshots(in FrigateNotification, lookback
 	}
 }
 
-func runFrigateNotifications(ctx context.Context, jobs <-chan frigateNotificationJob, results chan<- notificationResult) {
+func runFrigateNotifications(ctx context.Context, jobs <-chan frigateNotificationJob, post func(notificationResult) bool) {
 	client := newNotificationClient()
 	defer client.CloseIdleConnections()
 	for {
@@ -132,18 +134,15 @@ func runFrigateNotifications(ctx context.Context, jobs <-chan frigateNotificatio
 		case <-ctx.Done():
 			return
 		case job := <-jobs:
-			processFrigateNotification(ctx, client, "https://api.telegram.org", job, results)
+			processFrigateNotification(client, "https://api.telegram.org", job, post)
 		}
 	}
 }
 
-func processFrigateNotification(workerCtx context.Context, client *http.Client, telegramURL string, job frigateNotificationJob, results chan<- notificationResult) {
+func processFrigateNotification(client *http.Client, telegramURL string, job frigateNotificationJob, post func(notificationResult) bool) {
 	publish := func(result notificationResult) {
 		result.id, result.epoch = job.id, job.epoch
-		select {
-		case results <- result:
-		case <-workerCtx.Done():
-		}
+		post(result)
 	}
 	ctx, cancel := context.WithTimeout(job.ctx, 2*time.Minute)
 	defer cancel()
